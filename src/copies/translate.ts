@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { callArgs, callClaude, type Caller } from '../claude-call.js';
 import { takeLock } from '../file-lock.js';
 import { safeRead } from '../fs-util.js';
+import { holdsEnvValue } from '../secret-env.js';
 import { keyLine } from '../notes.js';
 import { textLang } from '../read/text-lang.js';
 import { refused } from '../say.js';
@@ -83,15 +84,15 @@ const isPlaced = (piece: Placed | Piece): piece is Placed => 'sent' in piece;
 const hasKey = (text: string): boolean => keyLine(text) !== undefined || keyLine(clean(text)) !== undefined;
 
 /** Why `source` is never sent; undefined when it may be. */
-export function notSent(store: CopyStore, source: CopySource, lang: CopyLang): NotSent | undefined {
+export function notSent(store: CopyStore, source: CopySource, lang: CopyLang, envValues: readonly string[] = []): NotSent | undefined {
   if (textLang(source.text) === lang) return 'language';
-  if (hasKey(source.text)) return 'key';
+  if (hasKey(source.text) || holdsEnvValue(source.text, envValues)) return 'key';
   return hasPlace(store, source) ? undefined : 'place';
 }
 
-/** What the copy of `source` needs; undefined when there is one of its text, or it is never sent. */
-export function planCopy(store: CopyStore, source: CopySource, lang: CopyLang): PlannedCopy | undefined {
-  if (notSent(store, source, lang) !== undefined) return undefined;
+/** What the copy of `source` needs; undefined when there is one of its text, or it is never sent. `envValues`: the project's .env values to keep out (ADR 0034). */
+export function planCopy(store: CopyStore, source: CopySource, lang: CopyLang, envValues: readonly string[] = []): PlannedCopy | undefined {
+  if (notSent(store, source, lang, envValues) !== undefined) return undefined;
   const prompt = promptText(lang);
   const pieces = piecesOf(source.text).map((piece) => placed(piece, source.label, lang, prompt));
   if (readCopy(store, source)) {

@@ -6,6 +6,7 @@
 import { appendFileSync } from 'node:fs';
 import { safeRead } from '../fs-util.js';
 import { MAX_DESCRIPTION, MAX_NOTE_BYTES, NOTE_NAME, oneLine } from '../notes.js';
+import { holdsEnvValue } from '../secret-env.js';
 import { clean } from '../shared/clean-text.js';
 import { committedCheck, committedLines, committedText, hasPrivateKey, personalLine, repositoryPath, type Personal } from './checks.js';
 import { looksLikeKey, MAX_PROPOSALS } from './curator-items.js';
@@ -110,8 +111,9 @@ const refuse = (why: string): never => {
   throw new Refusal(why);
 };
 
-/** One line of a file as the curator sees it: the key check is on the whole line, before it is cut. */
-const seen = (line: string): string => (looksLikeKey(line) ? '[a line that looks like a key was left out]' : clean(line).slice(0, MAX_LINE));
+/** One line of a file as the curator sees it: the key and .env checks are on the whole line, before it is cut. */
+const seen = (line: string, values: readonly string[]): string =>
+  looksLikeKey(line) ? '[a line that looks like a key was left out]' : holdsEnvValue(line, values) ? '[a line that holds a project secret was left out]' : clean(line).slice(0, MAX_LINE);
 
 type Args = Record<string, unknown>;
 const textOf = (args: Args, name: string): string => (typeof args[name] === 'string' ? args[name] : '');
@@ -129,20 +131,20 @@ export function readLog(file: string): Logged[] {
   });
 }
 
-function findInCode({ root, tag }: Job, args: Args): string {
+function findInCode({ root, tag }: Job, args: Args, values: readonly string[]): string {
   const text = textOf(args, 'text');
   if (!text.trim() || /[\0\n\r]/.test(text) || text.length > MAX_LINE) return refuse(`\`text\` is a plain text of one line, at most ${MAX_LINE} characters.`);
   const path = args.path === undefined ? undefined : pathOf(args, 'path');
   const found = committedLines(root, text, path) ?? refuse('git did not answer.');
   if (!found.length) return 'No committed file rein reads has that text there.';
   const more = found.length > MAX_FOUND ? `\n${found.length - MAX_FOUND} more: look in one folder, or for a longer text.` : '';
-  const lines = found.slice(0, MAX_FOUND).map((one) => `${clean(one.file)}:${one.line}: ${seen(one.text)}`);
+  const lines = found.slice(0, MAX_FOUND).map((one) => `${clean(one.file)}:${one.line}: ${seen(one.text, values)}`);
   return `<code-${tag}>\n${lines.join('\n')}\n</code-${tag}>${more}`;
 }
 
 const pathOf = (args: Args, name: string): string => repositoryPath(textOf(args, name)) ?? refuse(`\`${name}\` is a path from the root of the repository, without "..".`);
 
-function readCode({ root, tag }: Job, args: Args): string {
+function readCode({ root, tag }: Job, args: Args, values: readonly string[]): string {
   const file = pathOf(args, 'file');
   const text = committedText(root, file);
   if (text === undefined || text.includes('\0') || hasPrivateKey(text)) return refuse('No committed text file of that name that rein reads: it is not there, is not committed, is a link, is too large, or may hold a secret.');
@@ -151,7 +153,7 @@ function readCode({ root, tag }: Job, args: Args): string {
   const from = whole(args.from, 1);
   const shown = lines.slice(from - 1, from - 1 + Math.min(MAX_LINES, whole(args.lines, 60)));
   if (!shown.length) return refuse(`The file has ${lines.length} lines.`);
-  const numbered = shown.map((line, i) => `${from + i}: ${seen(line)}`);
+  const numbered = shown.map((line, i) => `${from + i}: ${seen(line, values)}`);
   return `<code-${tag}>\n${numbered.join('\n')}\n</code-${tag}>\n${lines.length} lines in the file.`;
 }
 
@@ -205,7 +207,7 @@ const isLook = (tool: string): boolean => tool === 'find_in_code' || tool === 'r
 const looksLeft = (before: number): string => `\n${MAX_LOOKS - before - 1} looks left.`;
 
 /** The answer to one call. Every call counts, a refused one too. */
-export function callCuratorTool(job: Job, name: unknown, given: unknown, who: Personal): { text: string; isError?: true } {
+export function callCuratorTool(job: Job, name: unknown, given: unknown, who: Personal, values: readonly string[] = []): { text: string; isError?: true } {
   const tool = CURATOR_TOOLS.find((one) => one.name === name);
   if (!tool) return { text: 'No tool with that name.', isError: true };
   // Counted in the file, so a server that is started again goes on from there.
@@ -217,8 +219,8 @@ export function callCuratorTool(job: Job, name: unknown, given: unknown, who: Pe
   try {
     const args = (given ?? {}) as Args;
     if (typeof args !== 'object' || Object.keys(args).some((key) => !Object.hasOwn(tool.input.properties, key))) refuse('This tool does not take these arguments.');
-    if (tool.name === 'find_in_code') return { text: findInCode(job, args) + looksLeft(looks) };
-    if (tool.name === 'read_code') return { text: readCode(job, args) + looksLeft(looks) };
+    if (tool.name === 'find_in_code') return { text: findInCode(job, args, values) + looksLeft(looks) };
+    if (tool.name === 'read_code') return { text: readCode(job, args, values) + looksLeft(looks) };
     logged.proposal = propose(job, tool.name, args, who, before);
     return { text: 'Written down.' };
   } catch (err) {

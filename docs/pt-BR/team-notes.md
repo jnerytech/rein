@@ -166,9 +166,13 @@ Ela tem 5 minutos. O que é enviado:
 - para cada conferência, algumas linhas em volta do texto dela no arquivo como o último commit o tem, quando não têm
   chave nem nada pessoal.
 
-Uma candidata com o que parece uma chave nunca é enviada. Uma com algo pessoal que o rein reconhece (uma pasta de
-usuário, o nome da sua conta num caminho, um e-mail, o nome da máquina, um endereço ou host privado) fica de fora e
-espera por você no `rein memory`. O mesmo vale para o que ela escreve.
+Uma candidata com o que parece uma chave, ou com um valor do próprio `.env` do projeto (lido nesta máquina, nunca
+impresso), nunca é enviada; o mesmo vale para um fato aceito e para as linhas de uma conferência. Uma com algo pessoal
+que o rein reconhece (uma pasta de usuário, o nome da sua conta num caminho, um e-mail, o nome da máquina, um endereço
+ou host privado) fica de fora e espera por você no `rein memory`. O mesmo vale para o que ela escreve. Um valor que
+**não** está no `.env` não é adivinhado: um segredo que você digita direto numa nota, sem forma de chave conhecida,
+ainda pode ser enviado — e uma revisão automática envia o que pode, para a conta ou o perfil acima, sem perguntar a
+você a cada vez.
 
 ### O curador
 

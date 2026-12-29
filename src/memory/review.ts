@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { callArgs, callClaude, costOf, type Caller } from '../claude-call.js';
+import { holdsEnvValue } from '../secret-env.js';
 import { safeRead } from '../fs-util.js';
 import { keyLine, summary } from '../notes.js';
 import type { FactFile } from './facts.js';
@@ -60,14 +61,14 @@ export function checksOf(candidates: readonly FactFile[], root: string | undefin
 }
 
 /** What the check of a candidate found, with the lines around only when rein may send them. */
-function checked(candidate: FactFile, checks: ReadonlyMap<string, Checked | undefined>, who: Personal): string {
+function checked(candidate: FactFile, checks: ReadonlyMap<string, Checked | undefined>, who: Personal, values: readonly string[]): string {
   const { check } = candidate.note;
   if (!check) return 'no check';
   const result = checks.get(candidate.name);
   if (!result) return `rein could not check ${check.file}, which says nothing about the text`;
   const { found, lines } = result;
   if (!found) return `the text was NOT found in ${check.file} as committed`;
-  const send = lines !== undefined && keyLine(lines) === undefined && !personalLine(lines, who);
+  const send = lines !== undefined && keyLine(lines) === undefined && !personalLine(lines, who) && !holdsEnvValue(lines, values);
   const shown = send ? `:\n${lines}` : '';
   return `the text was found in ${check.file} as committed${shown}`;
 }
@@ -89,10 +90,12 @@ export interface ReviewAsked {
   checks: ReadonlyMap<string, Checked | undefined>;
   who: Personal;
   looks?: ReadonlyMap<string, Look>;
+  /** The values of the project's .env to keep out of what is sent (ADR 0026). */
+  envValues?: readonly string[];
 }
 
 /** The whole question, as it is sent on standard input. */
-export function reviewPrompt({ candidates, facts, checks, who, looks }: ReviewAsked, guide: string = builtinGuide()): string {
+export function reviewPrompt({ candidates, facts, checks, who, looks, envValues = [] }: ReviewAsked, guide: string = builtinGuide()): string {
   // Not guessable by who wrote a candidate, so no text of theirs can close a tag.
   const tag = randomBytes(4).toString('hex');
   const near = related(candidates, facts);
@@ -100,7 +103,7 @@ export function reviewPrompt({ candidates, facts, checks, who, looks }: ReviewAs
   const whole = facts.filter((fact) => near.has(fact.name)).map((fact) => `<fact-${tag} name="${fact.name}">\n${fact.body}\n</fact-${tag}>`);
   const listed = facts.filter((fact) => !near.has(fact.name)).map((fact) => `- ${fact.name} — ${summary(fact.note)}`);
   const asked = candidates.map((candidate) => {
-    const about = [`source: ${candidate.note.source ?? 'none'}`, `type: ${candidate.note.type ?? 'learning'}`, `check: ${checked(candidate, checks, who)}`, ...lookLine(looks?.get(candidate.name))];
+    const about = [`source: ${candidate.note.source ?? 'none'}`, `type: ${candidate.note.type ?? 'learning'}`, `check: ${checked(candidate, checks, who, envValues)}`, ...lookLine(looks?.get(candidate.name))];
     return `<candidate-${tag} id="${candidate.name}">\n${candidate.note.description}\n${about.join('\n')}\n\n${candidate.body}\n</candidate-${tag}>`;
   });
   return [guide.trim(), '## Facts', ...(whole.length || listed.length ? [...whole, ...listed] : ['None yet.']), '## Candidates', ...asked].join('\n\n');

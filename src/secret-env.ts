@@ -2,8 +2,9 @@
  * An application's `.env` as the programs that use it read it, for the passwords a session uses without seeing them
  * (ADR 0037). Not `parseDotenv`: that reads rein's own profile files, and here a value rein reads short, long or not at
  * all is one it would hand over wrong or let through. So quotes may span lines, a comment may follow a value, and each
- * other way a reader may take a line is kept too, to be hidden. Imports nothing.
+ * other way a reader may take a line is kept too, to be hidden. Imports only the text cleaner.
  */
+import { clean } from './shared/clean-text.js';
 
 export interface EnvEntry {
   name: string;
@@ -129,3 +130,48 @@ export function secretParts(value: string): string[] {
   parts.push(...passwordForms(value));
   return [...new Set(parts)];
 }
+
+/** A part of a name, between `_`, that ends like one of these says the value is a secret; `AUTHOR` and `KEYCLOAK` do not. */
+const SECRET_ENDS = ['pass', 'password', 'passwd', 'pwd', 'secret', 'token', 'key', 'cred', 'creds', 'credential', 'credentials', 'auth', 'salt', 'dsn', 'conn', 'connection'];
+/** A name whose last part is one of these says what its value is, not that it is secret. */
+const SAYS_WHAT = new Set('user username name email mail domain host hostname server url uri endpoint realm id issuer audience region port path file dir type mode scope prefix algorithm'.split(' '));
+/** A word such as `postgres`, also where it is a password of development: never looked for. */
+const PLAIN_WORD = /^[a-z]+$/i;
+/** A plain word, a path, an address with no password, an e-mail address or a host name: a message says these. */
+const ORDINARY = [PLAIN_WORD, /^(?:\.{0,2}|~)\//, /^[a-z][a-z0-9+.-]{0,20}:\/\/[^@]*$/i, /^[^\s@]+@[\w-]+(?:\.[\w-]+)+$/, /^(?:[a-z\d-]+\.)+[a-z]{2,24}(?::\d+)?$/i];
+
+function saysSecret(name: string): boolean {
+  const parts = name.toLowerCase().split('_');
+  if (SAYS_WHAT.has(parts.at(-1)!)) return false;
+  // `PGPASS2` ends like `pass`.
+  return parts.map((part) => part.replace(/\d{1,9}$/, '')).some((part) => part === 'pw' || SECRET_ENDS.some((end) => part.endsWith(end)));
+}
+
+/**
+ * A value that looks made by a machine, whatever its name: 16 or more letters and digits with nothing between them, both
+ * cases, and digits in more than one place. A region, a model, an id of a tenant or an ordinary name is none of this.
+ */
+const madeByMachine = (value: string): boolean =>
+  value.length >= 16 && /^[A-Za-z\d+=]+$/.test(value) && /[a-z]/.test(value) && /[A-Z]/.test(value) && (value.match(/\d+/g)?.length ?? 0) > 1;
+
+/**
+ * What of a value is looked for, from 8 characters: the password of an address, a key of a known form, a value made by a
+ * machine, and the value of a name that says it is secret, unless it is one a message says anyway (a plain word, a path,
+ * an address with no password, an e-mail address or a host name). `development` and `localhost` are never looked for.
+ */
+export function soughtIn(name: string, value: string, keys: readonly RegExp[]): string[] {
+  const inAddress = new Set(passwordForms(value));
+  const known = secretParts(value).filter((part) => inAddress.has(part) || madeByMachine(part) || keys.some((key) => key.test(part)));
+  const named = saysSecret(name) && !ORDINARY.some((pattern) => pattern.test(value));
+  return [...known, ...(named ? secretParts(value) : [])].filter((part) => [...part].length >= 8 && !PLAIN_WORD.test(part));
+}
+
+/**
+ * Whether `text` holds one of `values` (the parts of a project's `.env` that `soughtIn` returns, already with their
+ * URL-encoded forms), as it is or once what does not show is taken out, as a key check is; false when there are none.
+ */
+export const holdsEnvValue = (text: string, values: readonly string[]): boolean => {
+  if (!values.length) return false;
+  const cleaned = clean(text);
+  return values.some((value) => text.includes(value) || cleaned.includes(value));
+};

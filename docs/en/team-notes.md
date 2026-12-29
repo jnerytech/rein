@@ -165,9 +165,12 @@ has 5 minutes. What is sent:
 - for each check, a few lines around its text in the file as the last commit has it, when they hold no key and nothing
   personal.
 
-A candidate that holds what looks like a key is never sent. One with something personal that rein recognises (a home
-folder, your account's name in a path, an e-mail address, the machine's name, a private address or host) is left out
-and waits for you in `rein memory`. The same holds for what it writes.
+A candidate that holds what looks like a key, or a value of the project's own `.env` (read on this machine, never
+printed), is never sent; the same holds for an accepted fact and for a check's lines. One with something personal that
+rein recognises (a home folder, your account's name in a path, an e-mail address, the machine's name, a private address
+or host) is left out and waits for you in `rein memory`. The same holds for what it writes. A value that is **not** in
+the `.env` is not guessed at: a secret you type straight into a note, in no known key form, can still be sent — and an
+automatic review sends what it may, to the account or profile above, without asking you each time.
 
 ### The curator
 

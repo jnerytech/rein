@@ -7,6 +7,7 @@ import { placeOf, isNewPlace, type TextPlace } from '../copies/place.js';
 import type { CopySource, CopyStore } from '../copies/store.js';
 import { planCopy, translateCopies, wordsOf, type CopyLang, type PlannedCopy, type Translated } from '../copies/translate.js';
 import type { Caller } from '../claude-call.js';
+import { envSecretValues } from '../egress-secrets.js';
 import { MenuCancelled, UsageError } from '../errors.js';
 import { plain } from '../fs-util.js';
 import type { MenuTexts } from '../menu-texts.js';
@@ -49,8 +50,9 @@ export interface Translation {
 }
 
 /** The copies that take only pieces rein has: a document that was renamed, say. They are written at once, and nothing is sent. `sayKnown` tells what the person has to know of it. */
-export async function writeKnownCopies(sources: readonly CopySource[], { store, lang, texts, ports }: Translation): Promise<{ plans: PlannedCopy[]; sayKnown: () => void }> {
-  const plans = sources.flatMap((source) => planCopy(store, source, lang) ?? []);
+export async function writeKnownCopies(sources: readonly CopySource[], { cwd, store, lang, texts, ports }: Translation): Promise<{ plans: PlannedCopy[]; sayKnown: () => void }> {
+  const envValues = envSecretValues(cwd);
+  const plans = sources.flatMap((source) => planCopy(store, source, lang, envValues) ?? []);
   const known = plans.filter((plan) => plan.jobs.length === 0);
   let result: Translated | undefined;
   if (known.length) {

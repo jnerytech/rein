@@ -280,3 +280,28 @@ describe("the curator's persona", () => {
     expect(loadPersonas(undefined, join(mine, '..')).refused).toEqual([]);
   });
 });
+
+describe("the project's .env values do not reach the curator", () => {
+  it('leaves out an item and a fact summary that hold one, lets the curator run on the rest, and keeps a common value', async () => {
+    const w = world();
+    const secret = 'aB3dE5gH7jK9mN2pQ4';
+    write(join(w.root, '.env'), `API_SECRET=${secret}\nHOST=localhost\n`);
+    // Two accepted facts are to check (a check text no committed file has): one clean, one holding the value.
+    w.accept('clean-fact', 'it runs on localhost', { check: { file: 'build.txt', text: 'gone-clean' } });
+    w.accept('secret-fact', `the token ${secret}`, { check: { file: 'build.txt', text: 'gone-secret' } });
+    // A third accepted fact is not to check, so it is listed to the curator in one line; its summary holds the value.
+    w.accept('summary-fact', 'body', { description: `a note about ${secret}` });
+    await w.run(day(21));
+    expect(w.asked).toHaveLength(1);
+    const ask = w.asked[0]!;
+    // The values reached the curator call, and the item that holds one was left out as a key is.
+    expect(ask.envValues).toContain(secret);
+    expect(ask.items.map(itemId)).toContain('fact:clean-fact');
+    expect(ask.items.map(itemId)).not.toContain('fact:secret-fact');
+    // The prompt built from what the curator received carries neither the dropped item nor the summary that held it.
+    const prompt = curatorPrompt(ask.items, ask.facts, ask.root, ask.who, 'ab12', ask.envValues);
+    expect(prompt).not.toContain(secret);
+    // A common value in a clean fact still goes.
+    expect(prompt).toContain('localhost');
+  });
+});
