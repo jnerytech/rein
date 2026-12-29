@@ -142,5 +142,5 @@ export function askJudgeTerminal(texts: Texts, asked: JudgeAsked): Promise<Judge
           parts: [question.kind === 'offer' ? t.title(index, total) : t.refusedTitle(index, total), '', ...shownParts(t, asked, question.file!)],
           options: question.kind === 'offer' ? options('keep', 'discard', 'later') : options('discard', 'later'),
         };
-  return askOnScreen<'keep' | 'discard' | 'delete' | 'later'>({ ...screen, initialValue: 'later', keys: t.keys });
+  return askOnScreen<'keep' | 'discard' | 'delete' | 'later'>({ about: 'judge', ...screen, initialValue: 'later', keys: t.keys });
 }

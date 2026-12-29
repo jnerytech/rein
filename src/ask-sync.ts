@@ -6,6 +6,7 @@
 import { readSync } from 'node:fs';
 import type { Ask } from './project-connection.js';
 import { InputClosed } from './errors.js';
+import { logEvent } from './log.js';
 import { visible } from './terminal.js';
 
 /** One line from the terminal, without its line break; undefined when the input ends with nothing typed. */
@@ -38,9 +39,12 @@ export function terminalAsk(): Ask | undefined {
   return (question, hint, yes) => {
     // A hint that is a sentence goes on a line of its own.
     process.stdout.write(hint.includes(' ') ? `${visible(question)}\n  ${visible(hint)} ` : `${visible(question)} [${hint}] `);
+    const asked = Date.now();
     const line = readLine(0);
+    const given = yes.includes((line ?? '').toLowerCase());
+    logEvent('question', { how: 'yesno', answer: line === undefined && yes.length > 0 ? 'closed' : given ? 'yes' : 'no', ms: Date.now() - asked });
     // A question with no "yes" only waits for the person, and goes on.
     if (line === undefined && yes.length > 0) throw new InputClosed();
-    return yes.includes((line ?? '').toLowerCase());
+    return given;
   };
 }

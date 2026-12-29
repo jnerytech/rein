@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { logsDir } from '../log.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { requirePassable } from './tmux-text.js';
@@ -196,6 +197,9 @@ const compactionSettings = (run: TeamRun, who: RunMember | TeamRun['lead'], plat
  */
 const promptSettings = (run: TeamRun): object | undefined => (refusesPrompts(run.options.permission) ? { permissions: { denyInsteadOfPrompting: true } } : undefined);
 
+/** No file tool of a session reads or writes rein's log (ADR 0035). */
+const logSettings = (env: NodeJS.ProcessEnv): object => ({ permissions: { deny: [...denyRules('Read', logsDir(env), '/**'), ...denyRules('Edit', logsDir(env), '/**')] } });
+
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
 export function memberArgs(
   run: TeamRun,
@@ -232,7 +236,7 @@ export function memberArgs(
     // The quota meter, only while the team has a limit: without one the session gets no status line of ours.
     settings: mergeSettings(
       mergeSettings(mergeSettings(tools.settings, mergeSettings(notes.settings, compactionSettings(run, member, ports.platform))), mergeSettings(memberTmuxSettings(run.run), promptSettings(run))),
-      mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform)),
+      mergeSettings(mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform)), logSettings(ports.env)),
     ),
     connection: { team: true, network: run.options.network },
   });
@@ -255,7 +259,7 @@ export function leadArgs(
   const notes = teamNotes(run, ports);
   const settings = mergeSettings(
     mergeSettings(leadSettings(), mergeSettings(tools.settings, mergeSettings(notes.settings, compactionSettings(run, run.lead, ports.platform)))),
-    mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)),
+    mergeSettings(mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)), logSettings(ports.env)),
   );
   const personas = complementNames();
   const setup = contextOutOfReach(run.options.repoOnly, run.cwd, ports.env) ? undefined : pendingSetup(run.cwd, personas, ports.env);

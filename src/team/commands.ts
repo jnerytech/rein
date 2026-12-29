@@ -1,4 +1,5 @@
 import { UsageError } from '../errors.js';
+import { logSession } from './session-log.js';
 import { runFolderName } from '../place-rules.js';
 import { heldByWindows } from '../fs-util.js';
 import { menuLanguage } from '../menu-language.js';
@@ -147,7 +148,9 @@ function stopLead(run: TeamRun, ports: TeamPorts): 'stopped' | 'up' | 'none' {
     return 'none';
   }
   if (probe === 'running' && ports.env[RUN_ENV] === run.run) return 'up';
-  return ports.host.stop(id) ? 'stopped' : 'none';
+  if (!ports.host.stop(id)) return 'none';
+  logSession(run, undefined, 'stop', 'tmux', ports.env);
+  return 'stopped';
 }
 
 /** What `stopRun` did to the sessions of a team; `left` when a member's session was left running. */
@@ -202,8 +205,10 @@ export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPor
       continue;
     }
     const closed = closeMemberSession(latest.run, m.name, m.host.id, host);
-    if (closed === 'closed') stopped++;
-    else if (closed === 'other') {
+    if (closed === 'closed') {
+      stopped++;
+      logSession(latest, m, 'stop', 'tmux', ports.env);
+    } else if (closed === 'other') {
       ports.out.warn(`rein: ${textsFor(latest.options.lang).leadTmux.memberLeftAlone(m.name, m.host.id)}`);
       left = true;
     }

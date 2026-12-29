@@ -4,7 +4,8 @@
  * rein's own lines; what does not fit above the answers is printed first.
  */
 import { PassThrough } from 'node:stream';
-import { select, SELECT_INSTRUCTIONS } from './clack.js';
+import { SELECT_INSTRUCTIONS, selectUnlogged } from './clack.js';
+import { logEvent } from './log.js';
 import type { MenuTexts } from './menu-texts.js';
 import { wordKeyHints } from './prompts.js';
 import { visible } from './terminal.js';
@@ -23,6 +24,8 @@ export interface Question<T> {
   /** Where the choice starts: Enter alone takes it. */
   initialValue: T;
   keys: MenuTexts['keys'];
+  /** Which question this is, for the log (ADR 0035). */
+  about: 'preference' | 'fact' | 'judge' | 'review' | 'setup';
 }
 
 const columns = (): number => process.stderr.columns || 80;
@@ -127,7 +130,15 @@ export function explained<T extends string>(options: readonly { value: T; label:
  * Asks one question. The terminal stays in raw mode all along and clack reads a copy of its keys, so clack never changes
  * the mode while a read runs (see `stopReading`). `leave` for Esc, Ctrl+D and the end of the input, `cancel` for Ctrl+C.
  */
-export async function askOnScreen<T extends string>({ parts, options, initialValue, keys: words }: Question<T>): Promise<T | 'leave' | 'cancel'> {
+export async function askOnScreen<T extends string>({ about, ...question }: Question<T>): Promise<T | 'leave' | 'cancel'> {
+  const asked = Date.now();
+  const answer = await askOne(question);
+  const word = answer === 'leave' ? 'left' : answer === 'cancel' || answer === 'yes' || answer === 'no' ? answer : 'choice';
+  logEvent('question', { how: 'screen', q: about, answer: word, ms: Date.now() - asked });
+  return answer;
+}
+
+async function askOne<T extends string>({ parts, options, initialValue, keys: words }: Omit<Question<T>, 'about'>): Promise<T | 'leave' | 'cancel'> {
   const input = process.stdin;
   const keys = new PassThrough();
   let live = false;
@@ -154,7 +165,7 @@ export async function askOnScreen<T extends string>({ parts, options, initialVal
     await new Promise((done) => setTimeout(done, SETTLE_MS));
     live = true;
     // Where the rest of what rein says of the memory goes.
-    const answer = await select<T>({ message, options: [...options] as never, initialValue, input: keys, output: process.stderr });
+    const answer = await selectUnlogged<T>({ message, options: [...options] as never, initialValue, input: keys, output: process.stderr });
     // The one thing that is not a choice is clack's mark of a question that was left.
     if (typeof answer === 'string') return answer as T;
     return cancelled ? 'cancel' : 'leave';

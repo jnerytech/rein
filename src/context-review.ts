@@ -753,6 +753,7 @@ export function terminalReviewIo(): ReviewIo {
       // The screen is loaded by the reviews that have something to ask.
       const { askOnScreen, explained } = await import('./question-screen.js');
       const answer = await askOnScreen<'keep' | 'undo'>({
+        about: 'review',
         parts: [title],
         options: explained([
           { value: 'keep', label: yes, hint: yesHint },

@@ -22,8 +22,7 @@ Options:
   --print-cmd        Print the claude command instead of running it
 
 Other arguments go to claude (e.g. -c, --model opus, "a prompt").
-rein help <command>: one of team, context, persona, project, memory, note,
-  read, report, log
+rein help <command>: one of team, context, persona, project, memory, note, read
 rein help all: every command, option and environment variable`,
     /** Around the part of one command. */
     usage: 'Usage:',
@@ -192,8 +191,7 @@ Opções:
   --print-cmd        Mostra o comando claude em vez de rodá-lo
 
 Outros argumentos vão para o claude (p. ex. -c, --model opus, "um pedido").
-rein help <command>: team, context, persona, project, memory, note, read,
-  report ou log
+rein help <command>: team, context, persona, project, memory, note ou read
 rein help all: todos os comandos, opções e variáveis de ambiente`,
     usage: 'Uso:',
     rest: 'Todos os comandos e opções: rein help all',

@@ -40,12 +40,17 @@ export const COMMAND_WORDS: readonly string[] = [
   'setup', 'show', 'status', 'stop', 'store', 'sweep', 'team', 'tell', 'test', 'undo', 'uninstall', 'use', 'version',
 ];
 
-/** The options of rein whose names are kept, never their values. An option of Claude Code or of a persona is left out. */
+/** The options of rein whose names are kept, never their values. A test keeps it in step with the files that read them. */
 export const OPTION_NAMES: readonly string[] = [
-  '--all', '--all-projects', '--auto', '--context', '--days', '--discard', '--dry-run', '--dynamic', '--effort', '--fresh',
-  '--help', '--json', '--lang', '--last', '--lead', '--members', '--mode', '--model', '--no-env', '--no-worktrees', '--off',
-  '--on', '--permission-mode', '--print-cmd', '--profile', '--profiles', '--pt', '--quota', '--repo-only', '--resume', '--run',
-  '--save', '--tier', '--version', '--worktrees', '--yes',
+  '--all', '--allow', '--append-system-prompt', '--autocompact', '--client', '--context', '--continue', '--days',
+  '--delete', '--discard', '--dry-run', '--dynamic', '--effort', '--files', '--first', '--force', '--fresh', '--help',
+  '--interactive', '--json', '--lang', '--last', '--limit', '--list', '--margins', '--max', '--max-model-calls',
+  '--max-resumes', '--max-wait-hours', '--members', '--mode', '--model', '--name', '--new', '--no-env',
+  '--no-worktrees', '--off', '--only', '--permission-mode', '--persona', '--plain', '--plugin-url', '--print',
+  '--print-cmd', '--profile', '--profiles', '--program', '--project', '--pt', '--quota', '--quota-margins',
+  '--quota-resume', '--recruit-autocompact', '--recruit-effort', '--recruit-model', '--refreshed', '--repo-only',
+  '--restarted', '--resume', '--resumed', '--revived', '--run', '--safe', '--save', '--setting-sources', '--settings',
+  '--system-prompt', '--tier', '--user', '--version', '--worktrees', '--yes',
 ];
 
 /** A name from rein's catalogue of texts, such as `contextErrors.link`; `say.ts` makes sure it is one. */
@@ -76,24 +81,24 @@ export const EVENTS: Readonly<Record<string, Readonly<Record<string, Check>>>> =
     at: list(match(/^[a-z0-9-]{1,40}(\/[a-z0-9-]{1,40}){0,3}\.js:\d{1,6}$/), 5),
   },
   session: {
-    do: word('start', 'resume', 'restart', 'stop'),
-    role: word('lead', 'member', 'solo'),
+    do: word('start', 'restart', 'stop'),
+    role: word('lead', 'member'),
     tier: word('low', 'medium', 'high', 'max'),
     mode: word('yolo', 'default', 'acceptEdits', 'auto', 'plan'),
     own: bool,
-    conn: word('account', 'key', 'gateway'),
+    conn: word('account', 'key', 'gateway', 'provider'),
     host: word('tmux', 'terminal'),
     ok: bool,
   },
   question: {
     how: word('select', 'multiselect', 'confirm', 'text', 'password', 'yesno', 'screen'),
-    q: word('preference', 'fact', 'judge'),
+    q: word('preference', 'fact', 'judge', 'review', 'setup'),
     answer: word('yes', 'no', 'choice', 'left', 'cancel', 'closed'),
     ms: count,
   },
   hook: {
-    hook: word('lead-guard', 'model-calls', 'quota'),
-    why: word('files', 'command', 'outdated', 'unchecked', 'limit', 'stopped'),
+    hook: word('model-calls', 'quota'),
+    why: word('limit', 'stopped'),
   },
 };
 
@@ -258,6 +263,14 @@ export function logRun(argv: readonly string[], env: NodeJS.ProcessEnv = process
   const started = Date.now();
   logEvent('start', startFields(argv, env), env);
   process.on('exit', (code) => logEvent('end', { code, ms: Date.now() - started }, env));
+}
+
+/** Logs how a question of a menu was answered, once it is, and gives the answer on. */
+export async function logQuestion<T>(how: string, asked: Promise<T>, left: (answer: unknown) => boolean): Promise<T> {
+  const since = Date.now();
+  const answer = await asked;
+  logEvent('question', { how, answer: left(answer) ? 'cancel' : typeof answer === 'boolean' ? (answer ? 'yes' : 'no') : 'choice', ms: Date.now() - since });
+  return answer;
 }
 
 /** Where rein's own files are loaded from. */

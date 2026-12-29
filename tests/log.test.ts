@@ -17,6 +17,7 @@ import {
   logEvent,
   logOn,
   logsDir,
+  OPTION_NAMES,
   startFields,
 } from '../src/log.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
@@ -44,9 +45,9 @@ const GOOD: Record<string, Record<string, unknown>> = {
   start: { cmd: ['team', 'resume'], opts: ['--tier'], node: '26.15.0', os: 'linux', arch: 'arm64', tmux: true, term: 'tmux-256color', cols: 80, rows: 24, tty: true, lang: 'pt-BR' },
   end: { code: 2, ms: 1200 },
   error: { text: 'commandErrors.needsValue', kind: 'UsageError', code: 'ENOENT', at: ['team/start.js:12'] },
-  session: { do: 'resume', role: 'member', tier: 'high', mode: 'yolo', own: true, conn: 'gateway', host: 'tmux', ok: false },
+  session: { do: 'start', role: 'member', tier: 'high', mode: 'yolo', own: true, conn: 'gateway', host: 'tmux', ok: false },
   question: { how: 'screen', q: 'fact', answer: 'left', ms: 90 },
-  hook: { hook: 'lead-guard', why: 'command' },
+  hook: { hook: 'quota', why: 'stopped' },
 };
 
 /** What must never get in, whichever field it is put in. */
@@ -83,6 +84,15 @@ describe('the fields of a line', () => {
 describe('the command of a run', () => {
   it('knows every command of rein and its words', () => {
     for (const word of [...Object.keys(COMMANDS), ...Object.values(COMMANDS).flat()]) expect(COMMAND_WORDS).toContain(word);
+  });
+
+  it('keeps the name of every option that rein reads', () => {
+    for (const file of ['args.ts', 'team/args.ts', 'team/quota-flags.ts']) {
+      const source = readFileSync(join(import.meta.dirname, '..', 'src', file), 'utf8');
+      const names = [...source.matchAll(/'(--[a-z][a-z-]*)[=']/g)].map((found) => found[1]!);
+      expect(names.length).toBeGreaterThan(0);
+      for (const name of names) expect(OPTION_NAMES, file).toContain(name);
+    }
   });
 
   it.each([
