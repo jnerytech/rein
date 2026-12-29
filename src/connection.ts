@@ -425,8 +425,20 @@ export const SETTINGS_PRIVATE_PREFIX = 'rein-settings-private:';
 /** The keys of the settings that are a command, which may have a key written in it. */
 const COMMAND_KEYS = ['awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh'];
 
-/** A `--settings` value with each list that may hold a key, inside a command or an address, as the number of its entries. */
-function listsCounted(value: string): string {
+/** The variables of a private `--settings` value that are Claude Code's or rein's, shown as in any other; each other one is the user's, whatever its name says. */
+const PROGRAMS_NAME = /^(ANTHROPIC|CLAUDE|REIN)_/;
+
+/** What passes whole from the user's settings and may have a key in it: a command, an address, an option. */
+const OF_THE_USER = ['statusLine', 'attribution', 'spinnerVerbs'];
+/** The same, by name: which plugin or marketplace is shown, and nothing of it. */
+const NAMED_OF_THE_USER = ['pluginConfigs', 'extraKnownMarketplaces'];
+
+/** `holder` with the value of each of its names hidden, but for those `isShown` lets through. */
+const namesOnly = (holder: Record<string, unknown>, isShown: (name: string) => boolean = () => false): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(holder).map(([name, value]) => [name, isShown(name) ? value : '<hidden>']));
+
+/** A private `--settings` value as names and numbers: each list that may hold a key as the number of its entries, and no value of the user's (ADR 0036, section 4). */
+function outlined(value: string): string {
   const data = JSON.parse(value) as Record<string, unknown>;
   const count = (holder: unknown, name: string): void => {
     const record = holder as Record<string, unknown> | undefined;
@@ -435,7 +447,11 @@ function listsCounted(value: string): string {
   };
   for (const name of ['allow', 'deny', 'ask']) count(data.permissions, name);
   count(data.sandbox, 'excludedCommands');
-  count(data, 'allowedHttpHookUrls');
+  for (const name of ['allowedHttpHookUrls', 'deniedMcpServers', 'allowedMcpServers']) count(data, name);
+  if (isObject(data.hooks)) for (const event of Object.keys(data.hooks)) count(data.hooks, event);
+  for (const name of OF_THE_USER) if (data[name] !== undefined) data[name] = '<hidden>';
+  for (const name of NAMED_OF_THE_USER) if (isObject(data[name])) data[name] = namesOnly(data[name]);
+  if (isObject(data.env)) data.env = namesOnly(data.env, (name) => PROGRAMS_NAME.test(name));
   return JSON.stringify(data);
 }
 
@@ -444,10 +460,10 @@ export function holdsSecret(value: string): boolean {
   return shownSettings(value) !== value;
 }
 
-/** What a command line shows of a `--settings` value: no credential, no password of a proxy, no file's content, and of a private one no rule or hook address. */
+/** What a command line shows of a `--settings` value: no credential, no password of a proxy, no file's content, and of a private one no value of the user's. */
 export function shownSettings(value: string): string {
   if (value.startsWith(SETTINGS_FILE_PREFIX)) return "<your file + rein's fixed values>";
-  if (value.startsWith(SETTINGS_PRIVATE_PREFIX)) return shownSettings(listsCounted(value.slice(SETTINGS_PRIVATE_PREFIX.length)));
+  if (value.startsWith(SETTINGS_PRIVATE_PREFIX)) return shownSettings(outlined(value.slice(SETTINGS_PRIVATE_PREFIX.length)));
   try {
     const data: unknown = JSON.parse(value);
     if (!isObject(data)) return value;

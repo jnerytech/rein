@@ -155,11 +155,27 @@ describe('the settings of a --repo-only session', () => {
   it.each([
     { env: { ANTHROPIC_BASE_URL: 'https://gateway.example.com/v1?key=ghp_FAKEinArule' } },
     { allowedHttpHookUrls: ['https://hooks.example.com/ghp_FAKEinArule'] },
+    { env: { MY_POLICY: 'ghp_FAKEinArule' }, hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'guard' }] }] } },
+    { hooks: { PreToolUse: [{ hooks: [{ type: 'http', url: 'https://hooks.example.com', headers: { Authorization: 'Bearer ghp_FAKEinArule' } }] }] } },
+    { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'guard --key ghp_FAKEinArule' }] }] } },
+    { statusLine: { type: 'command', command: 'line --key ghp_FAKEinArule' } },
+    { attribution: { commit: 'ghp_FAKEinArule' } },
+    { deniedMcpServers: [{ serverUrl: 'https://mcp.example.com/ghp_FAKEinArule' }] },
   ])('neither pass %j on the command line nor print it', (settings) => {
     const { repo } = world(settings);
     const { args, value } = started(repo);
     expect(value.startsWith(SETTINGS_PRIVATE_PREFIX)).toBe(true);
     expect(formatCommand('claude', args)).not.toContain('ghp_FAKEinArule');
+  });
+
+  it('are printed by name: a variable, a plugin, a marketplace, and the hooks of an event by number', () => {
+    const settings = { env: { MY_POLICY: 'ghp_FAKE', ANTHROPIC_BASE_URL: 'https://gw.example.com' }, hooks: { PreToolUse: [{}, {}] }, pluginConfigs: { 'a@b': { options: { level: 'ghp_FAKE' } } }, extraKnownMarketplaces: { b: { source: { url: 'https://x/ghp_FAKE' } } } };
+    expect(JSON.parse(shownSettings(SETTINGS_PRIVATE_PREFIX + JSON.stringify(settings)))).toEqual({
+      env: { MY_POLICY: '<hidden>', ANTHROPIC_BASE_URL: 'https://gw.example.com' },
+      hooks: { PreToolUse: ['<2 hidden>'] },
+      pluginConfigs: { 'a@b': '<hidden>' },
+      extraKnownMarketplaces: { b: '<hidden>' },
+    });
   });
 
   it.each([
