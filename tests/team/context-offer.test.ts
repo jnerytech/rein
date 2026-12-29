@@ -268,7 +268,7 @@ describe('rein team resume --context', () => {
     const session = fakeSession(s, { kept: kept('all') });
     await offerUpdate(s.run(), deps(session.session, s.cwd), { ...s.ports, ask: yes.ask });
     expect(yes.asked).toEqual([t.restart]);
-    expect(s.fake.info.some((line) => line.includes(`Refreshed ${first!.name}`))).toBe(true);
+    expect(s.fake.info.join('\n')).toContain(`1 member restarted with the current context.\n\n    ${first!.name}  its conversation goes on`);
     expect(s.fake.warnings).toEqual([t.busy(second!.name)]);
     expect(s.fake.host.starts.map((start) => start.id)).toEqual([first!.host!.id]);
   });

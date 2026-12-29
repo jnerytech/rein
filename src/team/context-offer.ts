@@ -15,7 +15,7 @@ import { setGitignore } from '../project-storage.js';
 import { contextInUse, declineSetup, gitQuestionRoot, pendingSetup } from '../context-command.js';
 import { saidIn } from '../say.js';
 import { realPorts, type TeamPorts } from './ports.js';
-import { restartMembers } from './refresh.js';
+import { refreshedMessage, restartMembers, type RestartOutcome, type Told } from './refresh.js';
 import { activeMembers, type TeamRun } from './registry.js';
 import { contextOutOfReach } from './repo-only.js';
 import { planResume } from './resume.js';
@@ -128,12 +128,17 @@ export async function offerUpdate(run: TeamRun, deps: OfferDeps, ports: TeamPort
   const up = decision.members.filter((plan) => plan.action === 'keep').map((plan) => plan.member);
   await deps.drop?.();
   if (up.length && ask(t.restart, words.connection.answerHint, words.connection.yesAnswers)) {
-    const report = (name: string, outcome: Parameters<Parameters<typeof restartMembers>[4]>[1]): void => {
-      if ('done' in outcome) out.info(outcome.done);
+    const told: Told[] = [];
+    const report = (name: string, outcome: RestartOutcome): void => {
+      if ('done' in outcome) told.push({ name, outcome });
       else out.warn(outcome.kind === 'busy' ? t.busy(name) : outcome.refused);
     };
-    const rest = restartMembers(run.run, up, false, deps.catalog, report, ports);
-    if (rest.length) out.warn(t.notTried(rest.join(', ')));
+    try {
+      const rest = restartMembers(run.run, up, false, deps.catalog, report, ports);
+      if (rest.length) out.warn(t.notTried(rest.join(', ')));
+    } finally {
+      if (told.length) out.show(refreshedMessage(run.run, told, textsFor(run.options.lang).refresh));
+    }
   }
   if (decision.lead.action === 'alive') out.info(t.leadOpen);
   else if (!up.length) out.info(t.keptDown(new Intl.ListFormat(normalizeLang(deps.lang), { style: 'long', type: 'conjunction' }).format(names), run.run));

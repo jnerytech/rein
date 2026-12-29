@@ -347,7 +347,8 @@ export function refreshMembers(
   if (refused.length) throw notRestarted(latest, refused, rest);
 }
 
-interface Told {
+/** A member that was not refused, for the message. */
+export interface Told {
   name: string;
   outcome: Extract<RestartOutcome, { done: string }>;
 }
