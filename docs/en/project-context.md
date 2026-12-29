@@ -37,11 +37,11 @@ A member on [opencode](opencode.md) gets your `--project` and `--repo` files, an
 Earlier versions kept context in `context/` folders (`~/.config/rein/context/`, `~/.config/rein/projects/<key>/context/`
 and `.rein/context/`). rein does not read them any more: move each file by hand to the `personas/en/` folder of its layer, with the same name.
 
-The same project folder holds the architect's ADRs, in `~/.config/rein/projects/<key>/adr/`: outside the
-repository, shared by every team of the project, and kept by `rein team prune`. When the project already
-keeps its ADRs in the repository (an existing `docs/adr/`, for example) or its context says so, the
-architect saves them there instead. In git they go to `.rein/adr/` by default (see
-[Where rein keeps project files](project-files.md#where-rein-keeps-project-files)).
+The architect's ADRs (decision records) go to `.rein/adr/` in a git project, and to
+`~/.config/rein/projects/<key>/adr/` when rein keeps the project's files outside the repository (see
+[Where rein keeps project files](project-files.md#where-rein-keeps-project-files)). Every team of the project shares
+them, and `rein team prune` keeps them. When the project already keeps its ADRs in the repository (an existing
+`docs/adr/`, for example) or its context says so, the architect saves them there instead.
 
 In the prompt the files follow a header, `## Project context`, that names them. When a session opens, rein
 prints one line per file it loaded, with its layer (`global`, `project` or `repo`, as in the table) and line

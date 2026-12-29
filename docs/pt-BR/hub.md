@@ -19,7 +19,7 @@ não cabe na largura do terminal, ela continua abaixo: os limites de uso passam 
 
 Uma equipe com limite de cota (veja [o limite de cota](limits.md#o-limite-de-cota)) tem mais um grupo nessa linha: `equipe 5h 44/80% · 7d 37/60%`,
 a parte de cada janela usada pela equipe e o seu limite, em amarelo ou vermelho quando a equipe está no nível de aviso, de ponto de salvamento ou de parada. Uma equipe no nível de parada acrescenta
-`nível de parada · renova em 1h05m`. Uma equipe que continua presa depois dessa renovação diz isso, com a condição que falhou: `janela renovada, não retomada: retomada manual`,
+`nível de parada · renova em 1h05m`. Uma equipe que continua retida depois dessa renovação diz isso, com a condição que falhou: `janela renovada, não retomada: retomada manual`,
 ou `janela renovada, ainda não retomada` enquanto nenhuma foi registrada. Um [limite em dólares](limits.md#um-limite-em-dólares) acrescenta o que a
 equipe gastou e o valor, `$4.10/$20` (`$4.10+/$20` quando o rein sabe que falta parte do gasto); uma parada por dólares não tem hora a esperar. O hub só mostra o que o rein registrou; ele não decide nada.
 
@@ -33,13 +33,13 @@ travado, ocioso, saiu, parado), então quem está trabalhando fica no alto.
 | `branch` | A branch git do membro, quando ele trabalha na própria worktree. A coluna só aparece quando algum membro tem uma; uma branch longa perde o começo, não o fim. |
 | `programa` | Onde a sessão roda como programa, `claude` ou outro, como o [opencode](opencode.md). A coluna só aparece numa equipe com um membro em outro programa. |
 | `conta` | Onde a sessão roda: o [perfil de gateway](profiles.md#perfis-numa-equipe), como `nome (host)`, ou, sem perfil, `claude.ai`, `gateway <host>`, `Anthropic API key`, `Anthropic token` ou `cloud provider`. A coluna só aparece quando alguma sessão usa algo diferente do seu login do claude.ai, pelo que o registro sabe (equipes iniciadas antes de isso ser gravado não mostram nada). Uma sessão sem equipe mostra a conta ao lado do modelo, a não ser que seja o seu login do claude.ai. |
-| `estado` | `ocupado`, `ocioso`, `iniciando`, `travado`, `saiu` ou `parado`; para ocupado e ocioso, há quanto tempo. `travado` é um [processo parado](teams.md#uma-sessão-travada). Um membro em outro programa também pode ficar em `erro`, ou esperando, com o motivo: `pergunta` (espera a resposta de uma pessoa), `limitado` (limite de taxa) ou `provedor`. O `rein team status` mantém essas palavras em inglês. |
+| `estado` | `ocupado`, `ocioso`, `iniciando`, `travado`, `saiu` ou `parado`; para ocupado e ocioso, há quanto tempo. `travado` é um [processo parado](teams.md#uma-sessão-travada). Um membro em outro programa também pode ficar em `erro`, ou esperando, com o motivo: `pergunta` (espera a resposta de uma pessoa), `limitado` (limite de taxa) ou `provedor`. Num pipe e no `--json`, o `rein team status` usa as palavras em inglês. |
 | `ctx` | Contexto usado, como uma barra e uma porcentagem do ponto em que a sessão auto-compacta quando a coluna `compacta` mostra um valor (limitado à janela do modelo), senão da janela do modelo; para em 100%. |
 | `tokens` | Contexto usado e a janela de contexto do modelo, em tokens (por exemplo `270.8k/1.0M`). |
 | `compacta` | `@367k · ~Nk livre` (limite e tokens restantes antes da auto-compactação), `não`, ou `auto` (nada registrado). A linha da própria líder mostra o limite real do Claude Code, sem `~`. A de um membro leva um `~`: o Claude Code compacta abaixo da janela em que a sessão foi configurada (a líder configurada em 400k compacta em 367k); por isso o hub tira essa diferença da líder e a subtrai da janela do membro. Sem medida da líder (configurada em `auto`, ou com a auto-compactação desligada), mostra a janela como foi registrada. O `ctx` usa o mesmo valor. |
 | `compactou` | Quantas vezes a sessão auto-compactou até agora (`2×`), contado a partir da transcrição dela; o `/compact` não conta. Em branco para nenhuma, e a coluna só aparece quando alguma sessão já compactou. |
 | `modelo`, `effort` | O modelo e o effort da sessão. |
-| `custo` | Custo estimado da sessão, a partir das contagens de tokens dela e dos preços de tabela embutidos no hub. É uma estimativa, não a sua fatura; o `*` marca um modelo para o qual o hub não tem preço. Uma sessão com [perfil](profiles.md#use-um-gateway-que-fala-a-api-da-openai) `openai` mostra `—`: o hub não conhece os preços do gateway, então esse dinheiro não entra em nenhum total. O total da linha de cima mostra `—` quando só sessões assim têm custo, e a soma seguida de `+` quando alguma ficou de fora. Uma sessão solo com esse perfil também mostra `—`. |
+| `custo` | Custo estimado da sessão, a partir das contagens de tokens dela e dos preços de tabela embutidos no hub. É uma estimativa, não a sua fatura; o `*` marca um modelo para o qual o hub não tem preço. Uma sessão com [perfil](profiles.md#use-um-gateway-que-fala-a-api-da-openai) `openai` mostra `—`: o hub não conhece os preços do gateway, então esse dinheiro não entra em nenhum total. O total da linha de cima mostra `—` quando só sessões assim têm custo, e a soma seguida de `+` quando alguma ficou de fora. Uma sessão avulsa com esse perfil também mostra `—`. |
 | `turnos`, `ferr.`, `saída` | Turnos, chamadas de ferramenta e tokens de saída até agora. Um turno é um turno concluído da conversa principal da sessão (o que você envia e a resposta, com as ferramentas); os turnos dos subagentes não contam. A compactação mantém a contagem; o `/clear` começa uma nova conversa, e a contagem junto. |
 | `idade` | Há quanto tempo a sessão está rodando. |
 | `última` | A última ferramenta que ela usou, e há quanto tempo (por exemplo `Bash há 47s`). |
@@ -168,12 +168,12 @@ líder. Se os passos não entrarem, um aviso curto diz que a pausa não começou
 `/pause`, no projeto ou na sua pasta pessoal, o seu continua valendo e o do rein é `/rein-pause`, com o `--share`
 igual. O hub diz isso quando a sessão começa.
 
-Numa sessão sozinha com uma persona, dentro de um projeto, o `/pause` entrega à sessão poucos passos: terminar ou
+Numa sessão avulsa com uma persona, dentro de um projeto, o `/pause` entrega à sessão poucos passos: terminar ou
 desfazer o passo atual, encerrar os processos que ela iniciou, não fazer commit e escrever
 [a nota dela](team-notes.md#uma-sessão-sem-equipe). No modo `default`, o Claude Code pergunta antes de a nota ser
 escrita. Os seus arquivos ficam como estão, e a resposta dela traz o comando que abre esta conversa de novo,
 `rein --<persona> --resume <id>`: o `--last` pode abrir outra, por exemplo quando a sessão tem um `--name` seu. O
-`/pause --share` é coisa de equipe: peça à sessão, em palavras, um branch para continuar em outro lugar. O `rein --lead`
+`/pause --share` é coisa de equipe: peça à sessão, em palavras, uma branch para continuar em outro lugar. O `rein --lead`
 sozinho não escreve nota, então ali o `/pause` só diz como voltar. Uma sessão sem persona, como o `rein --plain`, ouve
 que não há equipe.
 
@@ -188,15 +188,15 @@ Por padrão o hub é uma linha acima do prompt, em qualquer largura, e nunca que
 rein · opus-5-6 · medium │ ctx 83k/230k 36% · 147k livre │ $1.23 est. · 14 turnos │ 5h 44% (2h10m) · 7d 37% (3d) │ /hub
 ```
 
-Ela mostra o modelo e o esforço, o contexto usado contra o ponto em que a sessão auto-compacta (a porcentagem e os
+Ela mostra o modelo e o effort, o contexto usado contra o ponto em que a sessão auto-compacta (a porcentagem e os
 tokens que faltam; contra a janela do modelo quando a auto-compactação está desligada), o custo estimado, o número
 de prompts enviados e os limites de 5 horas e de 7 dias da sua conta, com o tempo até cada um renovar entre parênteses (amarelo a partir
 de 80%, vermelho a partir de 95%). Com chave de API ou gateway a conta não informa limites, e a linha não mostra nenhum.
 
-Quando a linha não cabe, ela tira peças da menos para a mais importante: o modelo e o esforço, os turnos, o `/hub`,
+Quando a linha não cabe, ela tira peças da menos para a mais importante: o modelo e o effort, os turnos, o `/hub`,
 o nome `rein`, o custo, os limites. O contexto fica. Se o Claude Code não consegue ler os números há um minuto
 ou mais, uma idade discreta (`· 2m`) termina a linha.
 
 O `/hub` troca a linha pelos detalhes, no mesmo lugar e sem moldura: uma linha por item, uma barra para o
-contexto e os limites com quando renovam. O `/hub` de novo volta para a linha (o `/team` é o da líder). O esforço é o que o rein
+contexto e os limites com quando renovam. O `/hub` de novo volta para a linha (o `/team` é o da líder). O effort é o que o rein
 usou ao iniciar a sessão; mudá-lo com `/effort` não aparece.

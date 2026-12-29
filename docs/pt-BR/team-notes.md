@@ -403,7 +403,7 @@ Uma sessão iniciada com uma persona num projeto (`rein --<persona>`, também pe
 personas, e uma pasta que não é projeto não recebem nada. O `rein --lead` sozinho lê e não escreve.
 
 **O que ela lê.** Os fatos aceitos são de todos. Uma nota sobre o andamento do trabalho é carregada só pelo seu próprio tipo:
-uma equipe vê as de equipes, uma sessão sozinha as de sessões sozinhas. Uma linha diz quantas o outro tipo tem, e o
+uma equipe vê as de equipes, uma sessão avulsa as de sessões avulsas. Uma linha diz quantas o outro tipo tem, e o
 `MEMORY.md` lista todas. Uma sessão com um [perfil](profiles.md) de outra empresa envia a essa empresa o que carrega,
 como faz com o código.
 
@@ -417,8 +417,8 @@ de `/clear`, `--last` e `--resume`. Uma sessão numa subpasta ganha 4 caracteres
 mesmo final não dividam a nota. Uma sessão cujo nome o Claude Code inventou usa o começo do id. Uma sessão nova pula um
 número que já tem nota.
 
-**Quem pode mudar o quê.** Enquanto uma sessão sozinha está aberta, só ela escreve a sua nota e as suas candidatas. Ela
-nunca muda a nota de uma equipe. Depois de fechada, outra sessão sozinha ou a líder de uma equipe podem apagar a nota
+**Quem pode mudar o quê.** Enquanto uma sessão avulsa está aberta, só ela escreve a sua nota e as suas candidatas. Ela
+nunca muda a nota de uma equipe. Depois de fechada, outra sessão avulsa ou a líder de uma equipe podem apagar a nota
 dela, e perguntam a você antes. Um `claude` que a sessão abre a partir de um comando Bash não escreve nota: o
 `rein note` recusa.
 Uma sessão que termina o trabalho de uma nota pausada a reescreve, quando é a dela, ou a apaga depois de perguntar a
