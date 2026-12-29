@@ -55,12 +55,13 @@ async function main(): Promise<void> {
     console.log(version());
     return;
   }
+  // The log's place asks git where the repository is, and the command asks the same: once for both. Not in a team's
+  // server, which lives on.
+  if (command !== 'mcp') keepGitPlaces();
   // The log of this run (ADR 0035). Not for `--version`, above, which loads nothing more.
   await startLog();
   // `rein note` is run by sessions, many times: it needs no persona, menu or other command.
   if (command === 'note' && !rest.includes('-h') && !rest.includes('--help')) {
-    // It asks git where the repository is once, as the start of a session does.
-    keepGitPlaces();
     const { runNote } = await import('./team/note-command.js');
     await runNote(rest);
     return;
