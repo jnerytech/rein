@@ -138,7 +138,7 @@ A session cannot say that yes, nor a run with `-p`: until you answer, one line s
 Each one is shown on its own, its exact text first and then its name, who proposed it and the source. Choose with the
 arrows: **Keep**, **Discard** or **Decide later**, where the choice starts, so Enter alone keeps nothing. Esc or Ctrl+D
 leaves that one and the rest waiting, and Ctrl+C does too and cancels the start. A start asks again about what waits
-after 14 days, and `rein memory` asks at once. The accepted ones, 3,000 characters in all, come first in the prompt of every later Claude Code session of
+after 14 days, and `rein memory` asks at once, as [`/restart`](hub.md#restart) does in a lead. The accepted ones, 3,000 characters in all, come first in the prompt of every later Claude Code session of
 the project with a persona. A member on opencode does not get them. The next start says once which
 ones were kept, with the command that takes each back: `rein memory undo <name>`, typed in your terminal.
 
@@ -218,7 +218,7 @@ rein memory curate --on
 
 A review leaves a candidate for you when it cannot or may not decide it: something personal, a change or a replacement
 of a fact that rein may not make by itself, a member on another program, a reason of its own. `rein memory` in your
-terminal shows each one, after the preferences, and asks:
+terminal, or [`/restart`](hub.md#restart) in a lead, shows each one, after the preferences, and asks:
 
 | Answer | What happens |
 | --- | --- |

@@ -139,7 +139,7 @@ Uma sessão não pode dar esse sim, nem uma execução com `-p`: até você resp
 Cada uma aparece sozinha, o texto exato primeiro e depois o nome, quem a propôs e a fonte. Escolha com as setas:
 **Guardar**, **Descartar** ou **Decidir depois**, onde a escolha começa, então só Enter não guarda nada. Esc ou Ctrl+D
 deixa essa e as demais esperando, e Ctrl+C também, e cancela o início. Um início pergunta de novo sobre as que esperam
-depois de 14 dias, e `rein memory` pergunta na hora. As aceitas, 3.000 caracteres ao todo, vêm primeiro no prompt de toda
+depois de 14 dias, e `rein memory` pergunta na hora, como o [`/restart`](hub.md#restart) numa líder. As aceitas, 3.000 caracteres ao todo, vêm primeiro no prompt de toda
 sessão do Claude Code com persona deste projeto a partir daí. Um membro no opencode não as recebe. O próximo início diz uma vez
 quais foram guardadas, com o comando que desfaz cada uma: `rein memory undo <nome>`, digitado no seu terminal.
 
@@ -223,7 +223,7 @@ rein memory curate --on
 
 Uma revisão deixa uma candidata para você quando não consegue ou não pode decidir: algo pessoal, uma mudança ou
 substituição de um fato que o rein não pode fazer sozinho, um membro em outro programa, um motivo dela. O `rein memory` no
-seu terminal mostra cada uma, depois das preferências, e pergunta:
+seu terminal, ou o [`/restart`](hub.md#restart) numa líder, mostra cada uma, depois das preferências, e pergunta:
 
 | Resposta | O que acontece |
 | --- | --- |

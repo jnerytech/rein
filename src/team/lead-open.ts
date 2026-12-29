@@ -2,7 +2,7 @@
  * Where the lead of a team opens and what the user's terminal says of it, for a start, a resume, `attach lead` and
  * `--print-cmd` (ADR 0027, sections 1, 3 and 4). The step of the plan that starts it is made in `start.ts`.
  */
-import { textsFor, type AccountSource } from '../menu-texts.js';
+import { type AccountSource, type MenuTexts, textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
 import { checkFolder, runFolder } from './account.js';
 import { readLeadEnd } from './lead-end.js';
@@ -93,6 +93,12 @@ export function closingNotice(run: string, lang: string, ports: TeamPorts): void
   });
 }
 
+/** How a lead that failed ended, with its last lines. */
+function sayLeadFailed(hostId: string, code: number | undefined, texts: MenuTexts, ports: TeamPorts): void {
+  ports.out.show(attention(code === undefined ? texts.leadTmux.endedUnknown : texts.leadTmux.endedWith(code)));
+  for (const line of ports.host.lastLines?.(hostId) ?? []) ports.out.warn(`  ${line}`);
+}
+
 /**
  * Opens the lead's session in this terminal and waits; then says that the lead goes on, or how it ended: with its last
  * lines when it failed (ADR 0027, section 3). Gives the exit code rein ends with.
@@ -138,10 +144,7 @@ export function openLead({ run, hostId, lang }: { run: string; hostId: string; l
   const code = readLeadEnd(run, ports.env);
   // A stop ends the lead: nothing failed.
   const failed = !record?.stoppedAt && code !== 0;
-  if (failed) {
-    ports.out.show(attention(code === undefined ? texts.leadTmux.endedUnknown : texts.leadTmux.endedWith(code)));
-    for (const line of ports.host.lastLines?.(hostId) ?? []) ports.out.warn(`  ${line}`);
-  }
+  if (failed) sayLeadFailed(hostId, code, texts, ports);
   ports.host.stopIfExited?.(hostId);
   // A first start in which `claude` never ran has forgotten the run: there is nothing to come back to.
   if (record) closingNotice(run, lang, ports);

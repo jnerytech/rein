@@ -9,7 +9,7 @@ import { factHash, reviewDir } from '../../src/memory/accepted.js';
 import { introduce } from '../../src/memory/auto.js';
 import { runMemory } from '../../src/memory/command.js';
 import { type Answer, LATER_DAYS, listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
-import { type MemoryIo, reviewPreferences, startMemory, terminalMemoryIo } from '../../src/memory/start.js';
+import { installAtStart, type MemoryIo, reviewPreferences, startMemory, terminalMemoryIo } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { lookupProject, notesFolder } from '../../src/project.js';
@@ -315,4 +315,16 @@ it('says once that a preference was kept, and rein memory undo takes it back wit
   expect(listPreferences(p.dir, 'accepted').map((one) => one.rule)).toEqual(['Reply in a few lines.']);
   expect(names(p.dir, 'waiting')).toEqual(['short', 'tests']);
   expect(() => undo('../short')).toThrow();
+});
+
+describe('what a start says with a pipe on stdout', () => {
+  it('goes to stderr, whatever its mark: the answer of Claude Code is all that is on stdout', async () => {
+    const p = project();
+    const out = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    installAtStart(p.cwd, p.env, TEXTS);
+    expect(err.mock.calls.flat().join('\n')).toContain('rein installed its memory');
+    expect(out).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
 });

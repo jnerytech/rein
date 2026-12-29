@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { announceContextChanges, markContextSeen, markPersonaSeen, unseenContextChanges } from '../../src/context-command.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { listPreferences, preferencesDir, savePreference } from '../../src/memory/preferences.js';
 import { savePlan } from '../../src/setup/plan.js';
 import { contextDigest, contextText } from '../../src/shared/context-digest.js';
 import { restartRequestPath, waitingDir } from '../../src/shared/restart-files.js';
@@ -315,6 +316,53 @@ describe('a lead in tmux', () => {
     expect(process.exitCode).toBe(130);
     expect(w.ports.host.attached).toEqual([]);
     expect(w.said()).toContain(`rein team resume ${RUN}`);
+  });
+});
+
+describe('what waits in the memory', () => {
+  const dirOf = (w: ReturnType<typeof world>) => preferencesDir(lookupProject(w.cwd, w.ports.env).key, w.ports.env);
+  const propose = (w: ReturnType<typeof world>, later?: string) => savePreference(dirOf(w), 'waiting', { name: 'short', rule: 'Answer in short.', source: 'the user', author: 'lead', ...(later ? { later } : {}) });
+  const asked = (w: ReturnType<typeof world>, occasion: 'asked' | 'attach' = 'asked') => restartLead({ run: RUN, hostId: LEAD, occasion }, w.ports);
+
+  it('a preference kept opens the lead again', async () => {
+    const w = world();
+    propose(w);
+    const { type, screen } = person();
+    const done = asked(w);
+    await type('\u001b[A', '\u001b[A', '\r');
+    await done;
+    expect(screen()).toContain('Answer in short.');
+    expect(listPreferences(dirOf(w), 'accepted').map((one) => one.name)).toEqual(['short']);
+    expect(w.ports.host.starts.map((s) => s.id)).toEqual([LEAD]);
+  });
+
+  it('one decided later leaves the lead as it is, and no attach asks of it again until its days pass', async () => {
+    const w = world();
+    propose(w);
+    const { type, screen } = person();
+    expect(restartWaits(RUN, 'all', w.ports)).toBe(true);
+    expect(restartWaits(RUN, 'draft', w.ports)).toBe(false);
+    const done = asked(w, 'attach');
+    await type('\r');
+    await done;
+    expect(screen()).toContain('Answer in short.');
+    expect(screen()).not.toContain('Nothing waits for you');
+    expect(w.ports.host.starts).toEqual([]);
+    expect(w.ports.host.attached).toEqual([LEAD]);
+    expect(restartWaits(RUN, 'all', w.ports)).toBe(false);
+  });
+
+  it('/restart asks also about one that was put off, and Ctrl+C restarts nothing', async () => {
+    const w = world();
+    propose(w, new Date().toISOString());
+    const { type, screen } = person();
+    const done = asked(w);
+    await type('\u0003');
+    await done;
+    expect(screen()).toContain('Answer in short.');
+    expect(process.exitCode).toBe(130);
+    expect(w.ports.host.starts).toEqual([]);
+    expect(listPreferences(dirOf(w), 'waiting')).toHaveLength(1);
   });
 });
 

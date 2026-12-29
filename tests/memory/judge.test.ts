@@ -13,6 +13,7 @@ import { judgeNotices, leftFacts, reviewCounts } from '../../src/memory/auto.js'
 import { judgeLeft, type JudgeIo } from '../../src/memory/judge.js';
 import type { JudgeAnswer, JudgeAsked } from '../../src/memory/judge-question.js';
 import { listCandidates } from '../../src/memory/inbox.js';
+import { askWaiting, type MemoryIo } from '../../src/memory/start.js';
 import { listReviews, undoReview } from '../../src/memory/undo.js';
 import { takeLock } from '../../src/file-lock.js';
 import { memoryProject, WHO } from '../fakes/memory.js';
@@ -378,5 +379,28 @@ describe('what a start says of them', () => {
     await p.run('keep', 'later');
     expect(notices(p)).toMatchObject({ kept: { day: '2026-12-28', count: 1, undo: ['2026-12-28'] } });
     expect(notices(p)).toEqual({ waiting: 0 });
+  });
+});
+
+describe('what a lead that opens again asks', () => {
+  const io = (answer: JudgeAnswer): MemoryIo => ({ interactive: true, out: () => {}, show: () => {}, ask: async () => 'later', askPreference: async () => 'later', askFacts: async () => 'later', askAgain: async () => 'later', askJudge: async () => answer });
+
+  it('a fact a review left, only for a /restart, and says yes when one was kept', async () => {
+    const p = project();
+    p.left('seen');
+    const ask = (all: boolean, answer: JudgeAnswer = 'later') => askWaiting(p.root, p.env, TEXTS, all, io(answer));
+    expect(await ask(false)).toBe('none');
+    expect(await ask(true)).toBe('later');
+    expect(await ask(true, 'cancel')).toBe('cancel');
+    expect(await ask(true, 'keep')).toBe('yes');
+    expect(p.facts()).toEqual(['seen']);
+    expect(await ask(true)).toBe('none');
+  });
+
+  it('one discarded changes nothing that loads', async () => {
+    const p = project();
+    p.left('seen');
+    expect(await askWaiting(p.root, p.env, TEXTS, true, io('discard'))).toBe('later');
+    expect(p.stillLeft()).toEqual([]);
   });
 });

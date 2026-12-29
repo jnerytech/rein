@@ -136,7 +136,7 @@ describe('a session that opens from a terminal', () => {
   const open = (t: ReturnType<typeof sandbox>, guided?: boolean) => openSessionProject(t.root, new Map(), 'en', { env: { ...t.env, REIN_CLAUDE_BIN: process.execPath }, tty: false, guided });
 
   it('installs where nobody can answer, and a guided one installs nothing', async () => {
-    const said = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
     const t = sandbox();
     await open(t, true);
     expect(t.has('.claude')).toBe(false);

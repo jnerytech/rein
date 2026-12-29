@@ -12,6 +12,7 @@ import { checkoutRoot } from '../locations.js';
 import { askOnScreen, type Part, quoted, wrapped } from '../question-screen.js';
 import { type MenuTexts, textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
+import { askWaiting, hasDuePreference } from '../memory/start.js';
 import type { PersonaCatalog } from '../personas.js';
 import { saidIn } from '../say.js';
 import { canAnswer, offerPlan, projectCatalog, toldLang } from '../setup/offer.js';
@@ -39,6 +40,7 @@ interface Asking {
   catalog: PersonaCatalog;
   texts: MenuTexts;
   ports: TeamPorts;
+  occasion: RestartFrom['occasion'];
 }
 
 /** What came of one thing that waits: nothing did, a yes to load it, left for later, or an answer without which nothing restarts. */
@@ -106,8 +108,11 @@ async function askContext(asking: Asking): Promise<Answer> {
   return 'yes';
 }
 
-/** What can wait for the person, asked in this order: one more is one more entry (preferences and facts, with ADR 0026). */
-const ASKERS: readonly ((asking: Asking) => Promise<Answer>)[] = [askDraft, askContext];
+/** The preferences and the facts that wait (ADR 0026): all of them for a `/restart`, else the preferences that are due. */
+const askMemory = ({ run, texts, ports, occasion }: Asking): Promise<Answer> => askWaiting(run.cwd, ports.env, texts.memory, occasion === 'asked');
+
+/** What can wait for the person, asked in this order: one more is one more entry. */
+const ASKERS: readonly ((asking: Asking) => Promise<Answer>)[] = [askDraft, askMemory, askContext];
 
 /** Whether to open the lead again, asked where nothing was approved. In a plain terminal the lead has closed already. */
 async function askOpenAgain({ texts }: Asking, isClosed: boolean, question: string): Promise<'restart' | 'stay' | 'cancel'> {
@@ -225,7 +230,7 @@ export function restartWaits(id: string, what: 'draft' | 'all', ports: TeamPorts
   try {
     const run = ports.runs.read(id);
     if (hasPlan({ cwd: run.cwd, env: ports.env })) return true;
-    return what === 'all' && unseenOf({ run, ports }).length > 0;
+    return what === 'all' && (unseenOf({ run, ports }).length > 0 || hasDuePreference(run.cwd, ports.env));
   } catch {
     // A run that is gone, or what cannot be looked at, stops nothing: the launch's own notices tell of it.
     return false;
@@ -238,7 +243,7 @@ export async function restartLead(from: RestartFrom, ports: TeamPorts): Promise<
   if (!canAnswer(ports.env)) return stay(run, from, false, ports);
   const texts = textsFor(run.options.lang);
   const catalog = catalogFor(run, projectCatalog(run.cwd, ports.env));
-  const asking: Asking = { run, catalog, texts, ports };
+  const asking: Asking = { run, catalog, texts, ports, occasion: from.occasion };
   const verdict = await askWhatWaits(asking, from);
   if (verdict === 'stay' || verdict === 'cancel') return stay(run, from, verdict === 'cancel', ports);
   // A plan may have written a persona: read again.
