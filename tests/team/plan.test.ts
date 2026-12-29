@@ -53,6 +53,7 @@ describe('a plan run and described', () => {
     expect(lead.startsWith('REIN_TEAM_RUN=imgx-team-01 ')).toBe(true);
     expect(ran.execs[0]!.hooks?.env).toEqual({
       REIN_TEAM_RUN: 'imgx-team-01',
+      REIN_LEAD_PLACE: 'pane',
       // The folders the hub reads, as rein resolved them: it cannot on Windows, which sets no HOME.
       REIN_HUB_TEAMS_DIR: stateDir(ENV),
       REIN_HUB_CLAUDE_DIR: teamFolder(ENV).dir,
@@ -186,8 +187,8 @@ describe('--print-cmd on native Windows', () => {
     const ports = { ...fakePorts(NOW, ENV), platform: 'win32' as const };
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD, printCmd: true }, ports);
     const lead = ports.info.at(-1)!;
-    expect(lead.startsWith("$reinWas0 = $env:REIN_TEAM_RUN; $reinWas1 = $env:REIN_HUB_TEAMS_DIR; $reinWas2 = $env:REIN_HUB_CLAUDE_DIR; $env:REIN_TEAM_RUN = 'imgx-team-01'; $env:REIN_HUB_TEAMS_DIR = '")).toBe(true);
-    expect(lead.endsWith(' } finally { $env:REIN_TEAM_RUN = $reinWas0; $env:REIN_HUB_TEAMS_DIR = $reinWas1; $env:REIN_HUB_CLAUDE_DIR = $reinWas2 }')).toBe(true);
+    expect(lead.startsWith("$reinWas0 = $env:REIN_TEAM_RUN; $reinWas1 = $env:REIN_HUB_TEAMS_DIR; $reinWas2 = $env:REIN_HUB_CLAUDE_DIR; $reinWas3 = $env:REIN_LEAD_PLACE; $env:REIN_TEAM_RUN = 'imgx-team-01'; $env:REIN_HUB_TEAMS_DIR = '")).toBe(true);
+    expect(lead.endsWith(' } finally { $env:REIN_TEAM_RUN = $reinWas0; $env:REIN_HUB_TEAMS_DIR = $reinWas1; $env:REIN_HUB_CLAUDE_DIR = $reinWas2; $env:REIN_LEAD_PLACE = $reinWas3 }')).toBe(true);
     expect(lead).toContain("--append-system-prompt-file '<lead persona + team>'");
   });
 });

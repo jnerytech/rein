@@ -924,6 +924,53 @@ test('in a low terminal the first /team opens the table', async ($, on) => {
   expect(await hubDrawn($, low)).toBe('table')
 })
 
+/** The lines under the prompt that say how to leave the lead or come back, in the table or under the one line. */
+async function placeLines($: Parameters<TestBody>[0], columns = 140, viewport: Terminal = ROOMY) {
+  const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: columns }, viewport, surface: 'terminal' })
+  const drawn = (await ui.findAll({ type: 'Text' })).map(t => t.text).filter(t => /^(\/leave|Closing this terminal|Fechar este terminal)/.test(t))
+  await ui.unmount()
+  return drawn
+}
+
+for (const [place, said] of [
+  ['own', '/leave: go out, the team keeps working · back: rein team attach'],
+  ['pane', '/leave: go out, the team keeps working · back: tmux attach'],
+  ['terminal', 'Closing this terminal ends the lead · back: rein team resume'],
+] as const) {
+  test(`the lead's session says under the table and under the one line how to leave, where it runs in ${place}`, async ($, on) => {
+    world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: place })
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    expect(await placeLines($)).toEqual([said])
+    expect(await placeLines($, 50, { columns: 50, rows: 20 })).toEqual([said])
+  })
+}
+
+test("the line of how to leave is in the team's language, and takes its row from the table, not from the line", async ($, on) => {
+  await withFiles({ ...BIG_FILES, [`${STATE}/rein-forge-01.json`]: BIG_FILES[`${STATE}/rein-forge-01.json`]!.replace('"lang":"en"', '"lang":"pt-BR"') }, async () => {
+    world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'own' })
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, props: { ...WIDE.props, maxRows: 12 }, surface: 'terminal' })
+    const drawn = await tableLines(ui)
+    expect(drawn.lines.at(-1)).toBe('/leave: sair, a equipe continua trabalhando · voltar: rein team attach')
+    expect(drawn.height).toBeLessThanOrEqual(12)
+    await ui.unmount()
+  })
+})
+
+test('with no word from rein of where the lead runs, or a word it does not know, there is no line', async ($, on) => {
+  world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'toString' })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(await placeLines($)).toEqual([])
+})
+
+test("a member's hub says nothing of leaving, whatever its environment holds", async ($, on) => {
+  await withFiles({ [`${HOME}/.claude/sessions/111.json`]: session(111, 'rein-forge-01-developer-01', 'coord-id', 'busy', '600') }, async () => {
+    world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'own' })
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    expect(await placeLines($)).toEqual([])
+  })
+})
+
 test("a run that cannot be read is said in the table's place; the one line leaves the space alone", async ($, on) => {
   world(on, { ...TEAM_ENV, REIN_TEAM_RUN: 'rein-gone-01' })
   engineBand(on)

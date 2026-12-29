@@ -14,7 +14,7 @@ import { checkProjectUnasked } from './connection-check.js';
 import type { HostSpec } from './host.js';
 import { hubFolders, hubPluginArgs } from './hub.js';
 import { writeLeadEnd } from './lead-end.js';
-import { leadSessionId, leadView } from './lead-place.js';
+import { LEAD_PLACE_ENV, leadSessionId, leadView } from './lead-place.js';
 import type { ResumeNote } from './member.js';
 import { modelCallsWatcher } from './model-calls.js';
 import { resumeSuspended } from './pane-resume.js';
@@ -114,6 +114,7 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
         ...emptyForwarded(first.env),
         ...Object.fromEntries(Object.keys(EDITOR_ENV).filter((name) => !first.env[name]).map((name) => [name, undefined])),
         [RUN_ENV]: run.run,
+        [LEAD_PLACE_ENV]: 'own',
         ...hubFolders(stateDir(ports.env), folder.dir),
         ...(translated ? {} : profileEnv(profile, first.env)),
       },

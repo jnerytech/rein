@@ -8,6 +8,13 @@ import { LEAD_NAME } from './definition.js';
 import type { SessionHost, SessionView } from './host.js';
 import { tmuxNameFor } from './registry.js';
 
+/**
+ * Tells the hub of the lead's session where that session runs, for what it says of leaving and coming back: `own`, a
+ * tmux session of rein's; `pane`, one of the person's tmux; `terminal`, the terminal itself. `$TMUX` alone does not
+ * say: an editor opened from tmux passes it on.
+ */
+export const LEAD_PLACE_ENV = 'REIN_LEAD_PLACE';
+
 /** The tmux session of a run's lead: from the run alone, so the record does not change with where the lead runs. */
 export const leadSessionId = (run: string): string => tmuxNameFor(run, LEAD_NAME);
 

@@ -85,6 +85,18 @@ O hub é um mod do Claude Code distribuído dentro do pacote do rein (`mods/rein
 com `--plugin-dir`, quando inicia ou retoma uma equipe, e numa sessão avulsa (abaixo);
 os membros não o carregam. Defina `REIN_HUB=off` para iniciar uma ou outra sem ele; a equipe e a sessão funcionam do mesmo jeito.
 
+## Sair da líder e voltar
+
+Na sessão da líder, uma linha esmaecida abaixo do hub diz como, com a tabela aberta ou fechada, conforme onde a líder roda:
+
+| A líder roda em | A linha |
+| --- | --- |
+| Uma sessão de tmux do rein | `/leave: sair, a equipe continua trabalhando · voltar: rein team attach` |
+| Um painel do seu próprio tmux | `/leave: sair, a equipe continua trabalhando · voltar: tmux attach` |
+| Um terminal comum | `Fechar este terminal encerra a líder · voltar: rein team resume` |
+
+A tabela cede as linhas dela para manter esta. O hub de uma líder aberta por um rein mais antigo não tem essa linha.
+
 ## Quando um membro espera uma resposta
 
 Um membro pode parar em algo que só você responde: um pedido de permissão (em `auto`

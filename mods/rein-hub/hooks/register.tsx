@@ -46,6 +46,13 @@ function hasRoom(viewport: RenderViewport | undefined): boolean {
   return viewport !== undefined && viewport.columns >= OPEN_COLUMNS && viewport.rows >= OPEN_ROWS
 }
 
+/** What the lead's session says under its hub of how to leave and come back; nothing anywhere else, nor when rein did not say where it runs. */
+async function leadPlaceLine($: EngineInterface, s: HubSnapshot): Promise<string | undefined> {
+  if (!s.rows.some(r => r.isSelf && r.isLead)) return undefined
+  const place = await $.env.get('REIN_LEAD_PLACE')
+  return place === 'own' || place === 'pane' || place === 'terminal' ? wordsFor(s.lang).leadPlace[place] : undefined
+}
+
 /** The rows the table may take: half the terminal, so the conversation and the prompt keep the other half. */
 function roomFor(maxRows: number, viewport: RenderViewport | undefined): number {
   return viewport === undefined ? maxRows : Math.min(maxRows, Math.floor(viewport.rows / 2))
@@ -268,15 +275,17 @@ export const register: Register = on => {
     ctx.tableUp.set(e.surface, isOpen)
     if (!isOpen && s.error) return next(e)
     const { Box, Text } = $.ui.resolve(e)
+    const place = await leadPlaceLine($, s)
 
     if (!isOpen) {
       const now = await $.clock.now()
       const waiting = waitLines(s.waits, now, e.props.bodyColumns, wordsFor(s.lang))
-      if (waiting.length === 0) return teamLine(Text, s, now)
+      if (waiting.length === 0 && place === undefined) return teamLine(Text, s, now)
       return (
         <Box flexDirection="column">
           {waiting.map(l => line(Text, l))}
           {teamLine(Text, s, now)}
+          {place !== undefined && placeLine(Text, place)}
         </Box>
       )
     }
@@ -293,7 +302,7 @@ export const register: Register = on => {
     // Read so the second's tick redraws the table; the engine's own time stands in before the first.
     const tickAt = await read($, clock)
     const now = Math.max(tickAt, await $.clock.now())
-    return openTable({ Box, Text }, s, now, { columns: e.props.bodyColumns, maxRows: e.props.maxRows, viewport: e.viewport })
+    return openTable({ Box, Text }, s, now, { columns: e.props.bodyColumns, maxRows: e.props.maxRows, viewport: e.viewport, place })
   })
 }
 
@@ -302,7 +311,7 @@ function openTable(
   { Box, Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>,
   s: HubSnapshot,
   now: number,
-  { columns, maxRows, viewport }: { columns: number; maxRows: number; viewport?: RenderViewport },
+  { columns, maxRows, viewport, place }: { columns: number; maxRows: number; viewport?: RenderViewport; place?: string },
 ) {
   const w = wordsFor(s.lang)
   const max = s.max !== undefined ? `/${s.max}` : ''
@@ -334,7 +343,8 @@ function openTable(
   // Short of room the table drops its blank lines, then the rule, the totals and members, and says
   // what it left out: never a silent cut.
   const totals = modelLines(s.models)
-  const fitted = fitBand(orderRows(shownRows(s)), roomFor(maxRows, viewport) - (top.length - 1) - waiting.length, totals)
+  // The line of how to leave keeps its room: the table gives up its own first.
+  const fitted = fitBand(orderRows(shownRows(s)), roomFor(maxRows, viewport) - (top.length - 1) - waiting.length - (place === undefined ? 0 : 1), totals)
   const t = table(fitted.rows, now, columns, w)
   const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
   const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
@@ -366,7 +376,16 @@ function openTable(
           <Text dimColor>{`${w.updated(fmtDuration(Math.max(0, now - s.at)))} · /team`}</Text>
         </Text>
       </Box>
+      {place !== undefined && placeLine(Text, place)}
     </Box>
+  )
+}
+
+function placeLine(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], place: string) {
+  return (
+    <Text dimColor wrap="truncate-end">
+      {place}
+    </Text>
   )
 }
 

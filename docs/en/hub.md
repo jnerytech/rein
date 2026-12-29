@@ -85,6 +85,18 @@ The hub is a Claude Code mod shipped inside the rein package (`mods/rein-hub`). 
 the lead, with `--plugin-dir`, when it starts or resumes a team, and into a single session (below);
 members don't load it. Set `REIN_HUB=off` to start either without it; the team and the session work the same.
 
+## Leaving the lead and coming back
+
+In the lead's session, one dim line under the hub says how, with the table open or closed, by where the lead runs:
+
+| The lead runs in | The line |
+| --- | --- |
+| A tmux session of rein's | `/leave: go out, the team keeps working · back: rein team attach` |
+| A pane of your own tmux | `/leave: go out, the team keeps working · back: tmux attach` |
+| A plain terminal | `Closing this terminal ends the lead · back: rein team resume` |
+
+The table gives up its own rows to keep this line. The hub of a lead opened by an older rein has no such line.
+
 ## When a member waits for an answer
 
 A member can stop on something only you can answer: a permission prompt (in `auto`

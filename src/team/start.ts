@@ -14,7 +14,7 @@ import { numberMembers, validateTeam, type TeamDef } from './definition.js';
 import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { describeAutoStart } from './auto-check.js';
-import { stopExitedLead, viewOfMember } from './lead-place.js';
+import { LEAD_PLACE_ENV, stopExitedLead, viewOfMember } from './lead-place.js';
 import { accountLabel } from '../shared/run-record.js';
 import type { ResumeNote } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
@@ -259,8 +259,11 @@ export function leadStep(run: TeamRun, catalog: PersonaCatalog, bin: string, res
   if (inTmux) return leadOpen(run, ports.env, { ...inTmux, note }, printCmd ? () => ({ bin, args: build(), label }) : undefined);
   // Without the hub nobody delivers what a member on another program writes, and it cannot be told.
   const otherPrograms = hubPluginArgs().length > 0 && takesNewPrompt(resumeId ?? sessionResumeId(run, run.lead, ports), ports);
-  if (session?.translator && !printCmd) return { ...leadExec(run, bin, [], ports.env, label, session, build), otherPrograms };
-  return { ...leadExec(run, bin, build(), ports.env, label, session), otherPrograms };
+  const translated = session?.translator !== undefined && !printCmd;
+  const step = leadExec(run, bin, translated ? [] : build(), ports.env, label, session, translated ? build : undefined);
+  // For its hub: a lead in a pane of the person's tmux is left as a tmux session is, and one in a terminal is not.
+  const env = { ...step.env, [LEAD_PLACE_ENV]: ports.host.isThisPane?.(ports.env) ? 'pane' : 'terminal' };
+  return { ...step, env, otherPrograms };
 }
 
 /** Runs the lead, with the team's run id in its environment: in this terminal, or in tmux and opened here. */

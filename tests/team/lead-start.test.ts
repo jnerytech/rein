@@ -72,6 +72,16 @@ describe('a start', () => {
     expect(w.ports.warnings.join('\\n').includes('runs in this terminal, not in tmux')).toBe(settings !== undefined);
   });
 
+  it.each([
+    ['terminal', false, { REIN_LEAD_TMUX: 'off' }],
+    ['pane', true, {}],
+  ])('tells the hub of a lead that runs here where that is: a %s', (place, inThisPane, env) => {
+    const w = world(env);
+    w.ports.host.inThisPane = inThisPane;
+    w.start();
+    expect(w.ports.execs[0]!.hooks!.env).toMatchObject({ REIN_LEAD_PLACE: place });
+  });
+
   it('shows the lead in tmux with --print-cmd, with what runs in it and the attach', () => {
     const w = world();
     w.start({ printCmd: true });

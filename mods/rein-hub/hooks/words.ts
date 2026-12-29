@@ -9,6 +9,12 @@ import type { MemberState } from '../types'
 const EN = {
   team: 'team',
   lead: 'lead',
+  /** Under the lead's hub: how to leave it and how to come back, by where it runs (REIN_LEAD_PLACE). */
+  leadPlace: {
+    own: '/leave: go out, the team keeps working · back: rein team attach',
+    pane: '/leave: go out, the team keeps working · back: tmux attach',
+    terminal: 'Closing this terminal ends the lead · back: rein team resume',
+  },
   active: (_n: number): string => 'active',
   up: 'up',
   busy: (_n: number): string => 'busy',
@@ -111,6 +117,11 @@ export type Words = typeof EN
 const PT: Words = {
   team: 'equipe',
   lead: 'líder',
+  leadPlace: {
+    own: '/leave: sair, a equipe continua trabalhando · voltar: rein team attach',
+    pane: '/leave: sair, a equipe continua trabalhando · voltar: tmux attach',
+    terminal: 'Fechar este terminal encerra a líder · voltar: rein team resume',
+  },
   active: n => (n === 1 ? 'ativo' : 'ativos'),
   up: 'no ar',
   busy: n => (n === 1 ? 'ocupado' : 'ocupados'),

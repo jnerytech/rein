@@ -72,7 +72,7 @@ describe("the lead's own process", () => {
     leadProcess(f, {}, { ANTHROPIC_AUTH_TOKEN: KEY, ANTHROPIC_BASE_URL: OTHER, CLAUDE_CONFIG_DIR: '/elsewhere', CLAUDE_CODE_SSE_PORT: '', ENABLE_IDE_INTEGRATION: 'true', XDG_STATE_HOME: f.env.XDG_STATE_HOME });
     expect(f.ports.chdirs).toContain(f.cwd);
     const { env } = f.ports.execs[0]!.hooks!;
-    expect(env).toMatchObject({ ANTHROPIC_AUTH_TOKEN: undefined, ANTHROPIC_BASE_URL: undefined, CLAUDE_CONFIG_DIR: f.folder, REIN_TEAM_RUN: RUN, CLAUDE_CODE_SSE_PORT: undefined });
+    expect(env).toMatchObject({ ANTHROPIC_AUTH_TOKEN: undefined, ANTHROPIC_BASE_URL: undefined, CLAUDE_CONFIG_DIR: f.folder, REIN_TEAM_RUN: RUN, CLAUDE_CODE_SSE_PORT: undefined, REIN_LEAD_PLACE: 'own' });
     // The editor's connection stays where the session was told of it.
     expect(env).not.toHaveProperty('ENABLE_IDE_INTEGRATION');
     expect(f.ports.execs[0]!.args.join(' ')).toContain('rein-hub');
