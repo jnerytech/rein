@@ -521,7 +521,12 @@ Diga à líder o que você quer. Ela divide o trabalho, manda tarefas aos membro
 verificar o resultado e responde a você. Ela pode chamar um especialista com `rein team add <persona>`,
 [trazer de volta](team-lifecycle.md#trazer-de-volta-um-membro-removido) um membro que removeu antes e dispensar um de que não
 precisa mais com [`rein team remove`](team-lifecycle.md#remover-um-membro).
-A líder só fala com você quando precisa de uma decisão ou aprovação, quando você pergunta como vai (uma tabela compacta, uma linha por tarefa ativa), quando um pedido termina (um resumo final) e quando algo trava ou é arriscado. As mensagens de rotina dos membros (verificado, integrado) ela resolve sem repassar. Quando repassa uma, usa um bloco curto e sempre igual (quem e tarefa, situação, o que mudou, evidência, próximo passo e o que ela precisa de você).
+Conforme os membros relatam, a líder conta a você o que mudou em uma tarefa (pronta, com achados, verificada,
+integrada, travada) em um bloco curto e sempre igual: quem e tarefa, situação, o que mudou, evidência, próximo passo
+e o que ela precisa de você. Uma simples confirmação de recebimento ela não repassa. Para receber menos, diga à líder
+ou peça silêncio no [contexto do projeto](project-context.md). Aí ela só fala quando precisa de uma decisão ou
+aprovação, quando você pergunta como vai (uma tabela compacta, uma linha por tarefa ativa), quando um pedido termina
+(um resumo final) e quando algo trava ou é arriscado.
 
 A líder segura os portões, e o ciclo interno roda entre os membros, então a líder recebe resultados, não
 repasses. O texto da equipe para isso é `blocks/<lang>/team-workflow.md`; ele entra no prompt da líder e
@@ -549,7 +554,7 @@ no preâmbulo de cada membro.
 - **Escalonamento.** Uma contestação, ou uma terceira rodada numa tarefa, vai à líder. A líder cutuca um membro que
   ficou quieto (`rein team status` mostra quem está ocioso) e avisa todos quando um membro é removido ou uma tarefa é
   cancelada.
-- **O board.** Quando há um pm, cada briefing, "pronto", "achados enviados", "verificado" e "integrado"
+- **O board.** Quando há um pm, cada briefing, "pronto", "verificado" e "integrado"
   manda também uma linha a ele, que atualiza o board a partir delas.
 
 ## Janela de compactação por sessão

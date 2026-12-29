@@ -518,7 +518,12 @@ Tell the lead what you want. It splits the work, sends tasks to members, follows
 the result verified and reports back. It can bring in a specialist with `rein team add <persona>`,
 [bring back](team-lifecycle.md#bringing-back-a-removed-member) a member it removed earlier, and let go of one it no longer
 needs with [`rein team remove`](team-lifecycle.md#removing-a-member).
-The lead talks to you only when it needs a decision or approval, when you ask how it is going (a compact table, one row per active task), when a request is finished (a closing summary) and when something blocks or is risky. Routine messages from members (verified, integrated) it handles without passing them on. When it does pass one on, it uses one short block that is always the same (who and task, status, what changed, evidence, next step, and what it needs from you).
+As members report, the lead tells you what changed in a task (ready, findings, verified, integrated, blocked) in one
+short block that is always the same: who and task, status, what changed, evidence, next step, and what it needs from
+you. It does not pass on a bare acknowledgement. To hear less, tell the lead, or ask for silence in the
+[project context](project-context.md). It then speaks only when it needs a decision or approval, when you ask how it is
+going (a compact table, one row per active task), when a request is finished (a closing summary) and when something
+blocks or is risky.
 
 The lead holds the gates, and the inner loop runs between the members, so the lead gets outcomes, not
 relays. The team's text for this is `blocks/<lang>/team-workflow.md`; it goes into the lead's prompt and
@@ -546,7 +551,7 @@ every member's preamble.
 - **Escalation.** A dispute, or a third round on one task, goes to the lead. The lead nudges a member that
   went quiet (`rein team status` shows who is idle) and tells everyone when a member is removed or a task is
   cancelled.
-- **The board.** When there is a pm, each brief, "ready", "findings sent", "verified" and "integrated"
+- **The board.** When there is a pm, each brief, "ready", "verified" and "integrated"
   also sends it one line, and it updates the board from them.
 
 ## Compaction window per session

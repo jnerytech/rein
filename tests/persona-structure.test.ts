@@ -169,10 +169,11 @@ describe('team board and short spec templates', () => {
     expect(pm).toMatch(/`D1 \(user, /);
   });
 
-  it("keep the lead's reports to the user to four cases, and the six-field block for what it does pass on", () => {
+  it("have the lead pass on a change of state in the six-field block, and speak in four cases when asked for silence", () => {
     const lead = files.find((f) => f.name === 'lead')!.text;
     expect(lead).toContain('AskUserQuestion');
     expect(lead).toContain('task · who · state · next step');
-    expect(lead).toContain('at most one short line');
+    expect(lead).toContain('**Needs you:**');
+    expect(lead).toContain('wins over this default');
   });
 });
