@@ -8,6 +8,7 @@ import { savePlan } from '../../src/setup/plan.js';
 import { restartRequestPath, waitingDir } from '../../src/shared/restart-files.js';
 import { attachMember } from '../../src/team/commands.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
+import { lookupProject, projectKeyDir } from '../../src/project.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { leadSessionId } from '../../src/team/lead-place.js';
 import { leadOpensAgain, markWaiting, takeRestartRequest } from '../../src/team/lead-wait.js';
@@ -262,6 +263,24 @@ describe('a context file that is gone or cannot be read', () => {
     await done;
     expect(screen()).toContain('Cannot be read, so no session loads it: .rein/personas/en/all.md');
     expect(screen()).not.toContain('Removed:');
+  });
+});
+
+describe('an isolated team', () => {
+  it('is asked about a changed private file of the project, and nothing of the person\'s for every project', () => {
+    const w = world();
+    const personas = new Set(['lead', 'tester']);
+    const project = join(projectKeyDir(lookupProject(w.cwd, w.ports.env).key, w.ports.env), 'personas', 'en', 'all.md');
+    const global = join(w.ports.env.XDG_CONFIG_HOME!, 'rein', 'personas', 'en', 'all.md');
+    write(project, 'a\n');
+    write(global, 'b\n');
+    markContextSeen(w.cwd, [{ layer: 'project', name: 'all', text: 'a' }, { layer: 'global', name: 'all', text: 'b' }], w.ports.env, () => {});
+    write(project, 'changed\n');
+    write(global, 'changed\n');
+    expect(unseenContextChanges(w.cwd, personas, w.ports.env, true).map((file) => file.layer)).toEqual(['project']);
+    rmSync(global);
+    announceContextChanges(w.cwd, personas, w.ports.env, MENU_TEXTS.en.contextReview.announce, () => {}, new Set(), true);
+    expect(unseenContextChanges(w.cwd, personas, w.ports.env).map((file) => file.layer)).toEqual(['global']);
   });
 });
 

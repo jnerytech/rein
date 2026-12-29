@@ -549,7 +549,6 @@ const textHash = (text: string): string => createHash('sha256').update(text).dig
 /** The copy of the text last seen of a context file, by `<layer>/<name>.md`: what a later difference is shown against. */
 const seenCopy = (env: NodeJS.ProcessEnv, key: string, file: string): string => join(projectKeyDir(key, env), 'context-seen', file.replace('/', '-'));
 
-/** Keeps that copy. Without it the whole text is shown instead of a difference, so a folder that cannot be written stops nothing. */
 function dropSeenCopy(env: NodeJS.ProcessEnv, key: string, file: string): void {
   try {
     rmSync(seenCopy(env, key, file), { force: true });
@@ -558,6 +557,7 @@ function dropSeenCopy(env: NodeJS.ProcessEnv, key: string, file: string): void {
   }
 }
 
+/** Keeps that copy. Without it the whole text is shown instead of a difference, so a folder that cannot be written stops nothing. */
 function keepSeenCopy(env: NodeJS.ProcessEnv, key: string, file: string, text: string): void {
   try {
     writeFileAtomic(seenCopy(env, key, file), text, 0o600);
@@ -662,13 +662,13 @@ export interface UnseenContext {
 export function unseenContextChanges(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv, repoOnly = false): UnseenContext[] {
   const project = lookupProject(cwd, env);
   if (project.moved) return [];
-  const { texts, seen, known } = besideSeen(cwd, personas, project.key, env);
+  const { texts, seen, known } = besideSeen(cwd, personas, project.key, env, repoOnly);
   if (!seen) return [];
   const dirs = new Map(contextDirs(checkoutRoot(cwd), project.key, env));
   const files = [...new Set([...Object.keys(texts).filter((file) => !known(file)), ...Object.keys(seen).filter((file) => !(file in texts))])];
   return files.toSorted(byCode).flatMap((file) => {
     const found = seenFile(file, dirs, personas);
-    if (!found || (repoOnly && found.layer !== 'repo')) return [];
+    if (!found || (repoOnly && found.layer === 'global')) return [];
     const copy = safeRead(seenCopy(env, project.key, file));
     // A copy that is not the text that was recorded says nothing of what was seen.
     const before = 'text' in copy && textHash(copy.text) === seen[file] ? copy.text : undefined;
@@ -693,7 +693,8 @@ export function announceContextChanges(cwd: string, personas: ReadonlySet<string
   const dirs = new Map(contextDirs(checkoutRoot(cwd), project.key, env));
   const gone = Object.keys(seen ?? {}).filter((key) => {
     const file = keys.includes(key) ? undefined : seenFile(key, dirs, personas);
-    return file !== undefined && isGone(file.path);
+    // With `repoOnly` the user's for every project were not looked at, so none of them is forgotten.
+    return file !== undefined && !(repoOnly && file.layer === 'global') && isGone(file.path);
   });
   if (!keys.length && !gone.length) return;
   const changed = seen ? keys.filter((key) => seen[key] !== undefined && !known(key)) : [];

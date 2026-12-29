@@ -233,10 +233,10 @@ export async function restartLead(from: RestartFrom, ports: TeamPorts): Promise<
   const run = ports.runs.read(from.run);
   if (!canAnswer(ports.env)) return stay(run, from, false, ports);
   const texts = textsFor(run.options.lang);
-  const catalog = catalogFor(run, projectCatalog(run.cwd, ports.env), personasOf(run));
+  const catalog = catalogFor(run, projectCatalog(run.cwd, ports.env));
   const asking: Asking = { run, catalog, texts, ports };
   const verdict = await askWhatWaits(asking, from);
   if (verdict === 'stay' || verdict === 'cancel') return stay(run, from, verdict === 'cancel', ports);
   // A plan may have written a persona: read again.
-  await reopen({ ...asking, catalog: catalogFor(run, projectCatalog(run.cwd, ports.env), personasOf(run)) }, from, verdict === 'restart');
+  await reopen({ ...asking, catalog: catalogFor(run, projectCatalog(run.cwd, ports.env)) }, from, verdict === 'restart');
 }
