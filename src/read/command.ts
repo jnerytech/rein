@@ -4,17 +4,19 @@
  */
 import { chmodSync, lstatSync, mkdirSync } from 'node:fs';
 import { hostname, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { hasOldCopy, readCopy, type CopySource, type CopyStore } from '../copies/store.js';
 import { plain, shellQuote, writeFileAtomic } from '../fs-util.js';
 import { matchLang } from '../lang.js';
 import { reinStateDir } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
-import { projectPaths } from '../project.js';
+import { projectKeyDir, projectPaths } from '../project.js';
 import { refused } from '../say.js';
 import { printOut, printWhole } from '../terminal.js';
-import { collect } from './collect.js';
+import { collect, type Source } from './collect.js';
 import { readPage, type ReadLang } from './page.js';
-import { renderDocuments } from './render.js';
+import { renderDocuments, type Copied } from './render.js';
+import { textLang } from './text-lang.js';
 
 export interface ReadPorts {
   cwd: string;
@@ -66,10 +68,20 @@ function sayNext(file: string, { env, platform = process.platform, texts: t }: R
   }
 }
 
+/** `source` as the store of copies knows it; undefined for a document that has none (ADR 0034, section 8). */
+const copySource = ({ copies, file, path, text }: Source): CopySource | undefined => copies && { group: copies, name: basename(file), label: path, text };
+
+/** What there is of `source` in the language of the copies in `store`. */
+function copyIn(store: CopyStore, lang: ReadLang, source: Source): Copied | undefined {
+  const known = copySource(source);
+  if (!known || textLang(source.text) === lang) return undefined;
+  return readCopy(store, known) ?? (hasOldCopy(store, known) ? 'changed' : 'new');
+}
+
 export function runRead(ports: ReadPorts): void {
   const { cwd, env, platform = process.platform, texts: t } = ports;
   const lang = (matchLang(ports.lang, ['en', 'pt-BR']) ?? 'en') as ReadLang;
-  const { project, sources, leftOut } = collect(cwd, env, ports.runs);
+  const { project, sources, leftOut } = collect(cwd, env, ports.runs, lang);
   const sayLeftOut = () => {
     if (!leftOut.length) return;
     printOut(t.leftOut(leftOut.length));
@@ -80,8 +92,10 @@ export function runRead(ports: ReadPorts): void {
     sayLeftOut();
     return;
   }
-  const page = readPage({ project, made: new Date(), lang, documents: renderDocuments(sources, lang), leftOut });
-  const file = writePage(env, projectPaths(cwd, env, () => {}).key, page);
+  const { key } = projectPaths(cwd, env, () => {});
+  const store: CopyStore = { folder: join(projectKeyDir(key, env), 'copies', lang), env };
+  const documents = renderDocuments(sources, lang, (source) => (lang === 'en' ? undefined : copyIn(store, lang, source)));
+  const file = writePage(env, key, readPage({ project, made: new Date(), lang, documents, leftOut }));
   printOut(t.written(sources.length));
   printWhole(`  ${plain(file)}`);
   printOut(platform === 'win32' ? `${t.private} ${t.windows}` : t.private);

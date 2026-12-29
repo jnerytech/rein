@@ -3,7 +3,7 @@
 [← rein](README.md) · [English](../en/read.md)
 
 O `rein read` grava um arquivo HTML com as especificações, pesquisas, notas, quadros de tarefas e ADRs (registros de
-decisão) do seu projeto. Abra no navegador para ler, ouvir e treinar a fala.
+decisão) do seu projeto, e com as instruções que você escreveu para as sessões dele. Abra no navegador para ler, ouvir e treinar a fala.
 
 Não testamos com uma voz de verdade: testamos a página num navegador com uma voz de mentira, que não faz som.
 
@@ -79,7 +79,8 @@ Sem voz nenhuma, a página continua servindo para ler.
 ## O que entra na página
 
 Só arquivos Markdown das especificações, pesquisas, notas de sessão, fatos da memória do projeto (aceitos nesta máquina
-ou não), quadros de tarefas e ADRs. Nada mais é aberto, e links simbólicos ficam fora.
+ou não), quadros de tarefas e ADRs, e os arquivos de contexto e as personas deste projeto. Ficam fora os que você guarda
+para todos os projetos e as personas do próprio rein. Nada mais é aberto, e links simbólicos ficam fora.
 
 Um arquivo com cara de ter uma chave fica fora, e o comando diz qual é. O rein conhece só alguns formatos de chave: isso
 **não garante que a página não tenha nenhuma**. Olhe antes de compartilhar. Um arquivo com mais de 1 MB fica fora, assim

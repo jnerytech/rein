@@ -61,6 +61,16 @@ describe('the memory and the record of the user’s yes are not the file tools�
     expect(single(persona, p.root, p.env)).toEqual(expect.arrayContaining(kept(p.root, p.env, join(p.root, '.rein', 'memory'))));
   });
 
+  // ADR 0034: no agent works from a copy. The persona creator still writes some, under the guard of its session.
+  it('nor the reading copies its to read or write, but for the persona creator', () => {
+    const p = project();
+    const { key } = lookupProject(p.root, p.env);
+    const config = join(p.env.XDG_CONFIG_HOME!, 'rein');
+    const copies = [join(config, 'copies'), join(config, 'projects', '*', 'copies'), join(config, 'projects', key, 'copies')].flatMap((folder) => [edit(folder), edit(folder).replace('Edit', 'Read')]);
+    for (const persona of ['developer', undefined]) expect(single(persona, p.root, p.env)).toEqual(expect.arrayContaining(copies));
+    expect(single('persona-creator', p.root, p.env).filter((rule) => rule.includes('/copies/'))).toEqual([]);
+  });
+
   it('in a worktree, neither the main checkout’s folder nor the worktree’s copy', () => {
     const p = project();
     const tree = join(p.base, 'tree');

@@ -2,7 +2,8 @@
 
 [← rein](../../README.md) · [Português (Brasil)](../pt-BR/read.md)
 
-`rein read` writes one HTML file with your project's specs, research, notes, task boards and ADRs (decision records).
+`rein read` writes one HTML file with your project's specs, research, notes, task boards, ADRs (decision records) and
+the instructions you wrote for its sessions.
 Open it in a browser to read them, hear them, and practise saying them.
 
 We have not tried it with a real voice: we tested the page in a browser with a stand-in that makes no sound.
@@ -78,7 +79,8 @@ With no voice at all, the page is still there to read.
 ## What goes into the page
 
 Only Markdown files from your specs, research, session notes, facts of the project's memory (accepted on this machine or
-not), task boards and ADRs. Nothing else is opened, and symbolic links are left out.
+not), task boards and ADRs, and this project's context files and personas. The ones you keep for every project, and
+rein's own personas, stay out. Nothing else is opened, and symbolic links are left out.
 
 A file that looks like it holds a key stays out, and the command names it. rein knows only some formats of key: this is
 **no promise that the page holds none**. Look before you share it. A file over 1 MB stays out, and so does what passes

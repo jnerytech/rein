@@ -6,10 +6,11 @@
 import { basename, dirname, resolve } from 'node:path';
 import { textsFor } from '../menu-texts.js';
 import { codeBlockHtml } from './code-block.js';
+import type { CopyText, Stretch } from '../copies/store.js';
 import type { Source } from './collect.js';
 import { escapeHtml } from './html.js';
 import { Lexer, type Token, type Tokens } from './marked.js';
-import type { ReadDocument, ReadLang } from './page.js';
+import { originalId, type ReadDocument, type ReadLang } from './page.js';
 import { FRONTMATTER, TOO_DEEP } from './markdown.js';
 import { textLang } from './text-lang.js';
 
@@ -36,6 +37,8 @@ interface Page {
   /** The `id` of each document by its file. */
   ids: ReadonlyMap<string, string>;
   headings: number;
+  /** The language of the page's own words. */
+  said: ReadLang;
 }
 
 const children = (token: Token): Token[] => ('tokens' in token ? (token.tokens ?? []) : []);
@@ -186,15 +189,34 @@ function block(token: Token, page: Page): string {
   }
 }
 
+/** `tokens`, with a line above each stretch that stayed in English. A stretch is of the text the tokens were read from. */
+function marked(tokens: readonly Token[], { english, length }: { english: readonly Stretch[]; length: number }, page: Page, note: string): string {
+  const line = `<p class="english" lang="${page.said}">${escapeHtml(note)}</p>\n`;
+  // The reader may count a text otherwise than it is: then what it does not know where to say, it says once, on top.
+  if (english.length && tokens.reduce((sum, { raw }) => sum + raw.length, 0) !== length) return line + blocks(tokens, page);
+  const waiting = [...english];
+  let at = 0;
+  return tokens
+    .map((token) => {
+      const end = at + token.raw.length;
+      const starts = token.type !== 'space' && waiting[0] !== undefined && waiting[0][0] < end;
+      if (starts) waiting.shift();
+      at = end;
+      return (starts ? line : '') + block(token, page);
+    })
+    .join('');
+}
+
 function blocks(tokens: readonly Token[], page: Page): string {
   return tokens.map((token) => block(token, page)).join('');
 }
 
-function rendered(source: Source, id: string, ids: ReadonlyMap<string, string>, lang: ReadLang): ReadDocument {
+function rendered(source: Pick<Source, 'group' | 'path' | 'file' | 'text'>, id: string, ids: ReadonlyMap<string, string>, lang: ReadLang, english?: readonly Stretch[]): ReadDocument {
   const text = source.text.replaceAll('\r\n', '\n');
   const [opening = '', frontmatter] = FRONTMATTER.exec(text) ?? [];
   const markdown = text.slice(opening.length);
-  const page: Page = { lang: textLang(markdown) ?? lang, id, folder: dirname(source.file), ids, headings: 0 };
+  // A copy is in the language of the page, whatever part of it stayed in English.
+  const page: Page = { lang: english ? lang : (textLang(markdown) ?? lang), id, folder: dirname(source.file), ids, headings: 0, said: lang };
   const document = { id, group: source.group, path: source.path, lang: page.lang };
   const name = basename(source.file);
   // What the reader cannot take, such as very deep nesting, is shown as it is written.
@@ -206,14 +228,23 @@ function rendered(source: Source, id: string, ids: ReadonlyMap<string, string>, 
     const said = heading ? plain(children(heading)).trim() : '';
     // Shown as code: it is data about the document, and a voice says only that it is there.
     const about = frontmatter === undefined ? '' : codeBlockHtml(frontmatter, 'yaml', page.lang);
-    return { ...document, title: said === '' ? name : said, html: about + blocks(tokens, page) };
+    return { ...document, title: said === '' ? name : said, html: about + marked(tokens, { english: (english ?? []).map(([from, to]) => [from - opening.length, to - opening.length]), length: markdown.length }, page, textsFor(lang).read.stayedEnglish) };
   } catch {
     return asWritten();
   }
 }
 
-/** The documents of the page, in the order of `sources`; `lang` is the page's. */
-export function renderDocuments(sources: readonly Source[], lang: ReadLang): ReadDocument[] {
+/** What there is of a document in the language of the page: its copy, or why it is in English. */
+export type Copied = CopyText | NonNullable<ReadDocument['english']>;
+
+/** The documents of the page, in the order of `sources`; `lang` is the page's, and `copyOf` says what there is in it of a document. */
+export function renderDocuments(sources: readonly Source[], lang: ReadLang, copyOf: (source: Source) => Copied | undefined = () => undefined): ReadDocument[] {
   const ids = new Map(sources.map((source, at) => [source.file, `d${at + 1}`]));
-  return sources.map((source) => rendered(source, ids.get(source.file)!, ids, lang));
+  return sources.map((source) => {
+    const id = ids.get(source.file)!;
+    const copy = copyOf(source);
+    if (typeof copy !== 'object') return { ...rendered(source, id, ids, lang), ...(copy ? { english: copy } : {}) };
+    const { lang: of, html } = rendered(source, originalId(id), ids, 'en');
+    return { ...rendered({ ...source, text: copy.text }, id, ids, lang, copy.english), original: { lang: of, html } };
+  });
 }

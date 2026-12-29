@@ -2,7 +2,7 @@
  * The words of the page of `rein read` (ADR 0031), in both languages. They are here and not in `src/texts/`, which every
  * command loads. The names under `player` are what `player/player.js` reads.
  */
-import type { LeftOut, ReadGroup, ReadLang } from './page.js';
+import type { LeftOut, ReadDocument, ReadGroup, ReadLang } from './page.js';
 
 export interface PageTexts {
   title: (project: string) => string;
@@ -10,6 +10,12 @@ export interface PageTexts {
   documents: string;
   groups: Record<ReadGroup, string>;
   empty: string;
+  /** Above a reading copy, and above its original. */
+  translated: string;
+  toOriginal: string;
+  original: string;
+  toCopy: string;
+  english: Record<NonNullable<ReadDocument['english']>, string>;
   leftOut: (count: number) => string;
   why: Record<LeftOut['why'], string>;
   controls: string;
@@ -60,10 +66,22 @@ export function pageTexts(lang: ReadLang): PageTexts {
       research: say('Research', 'Pesquisas'),
       notes: say('Notes', 'Notas'),
       facts: say('Facts, accepted here or not', 'Fatos, aceitos aqui ou não'),
+      instructions: say('Instructions of the sessions', 'Instruções das sessões'),
       boards: say('Task boards', 'Quadros de tarefas'),
       adrs: say('Decisions', 'Decisões'),
     },
     empty: say('This project has no documents yet.', 'Este projeto ainda não tem documentos.'),
+    translated: say(
+      'Translated by a model, so it may be wrong. The agents read the original.',
+      'Traduzido por um modelo, então pode ter erro. Os agentes leem o original.',
+    ),
+    toOriginal: say('See the original', 'Ver o original'),
+    original: say('The original.', 'O original.'),
+    toCopy: say('See the translation', 'Ver a tradução'),
+    english: {
+      new: say('English: not translated yet.', 'Em inglês: ainda não traduzido.'),
+      changed: say('English: changed since the translation.', 'Em inglês: mudou depois da tradução.'),
+    },
     leftOut: (count) => say(`Left out: ${count}`, `Ficaram de fora: ${count}`),
     why: {
       key: say('has what looks like a key', 'tem algo que parece uma chave'),

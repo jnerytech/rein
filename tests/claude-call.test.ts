@@ -53,5 +53,5 @@ describe('callClaude', () => {
 
 it('callArgs leaves out tools, settings, servers and skills, whatever the question adds', () => {
   const args = callArgs({ program: 'claude', env: {}, settings: { a: 1 } }, 'sonnet', ['--effort', 'low']);
-  expect(args).toEqual(['-p', '--model', 'sonnet', '--no-session-persistence', '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--effort', 'low', '--settings', '{"a":1}']);
+  expect(args).toEqual(['-p', '--model', 'sonnet', '--no-session-persistence', '--effort', 'low', '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--settings', '{"a":1}']);
 });

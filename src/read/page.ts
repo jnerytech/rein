@@ -9,7 +9,7 @@ import { escapeHtml } from './html.js';
 import { pageTexts } from './page-texts.js';
 
 export type ReadLang = 'en' | 'pt-BR';
-export type ReadGroup = 'specs' | 'research' | 'notes' | 'facts' | 'boards' | 'adrs';
+export type ReadGroup = 'specs' | 'research' | 'notes' | 'facts' | 'instructions' | 'boards' | 'adrs';
 
 export interface ReadDocument {
   /** `d1`, `d2`, … in the order of the page. */
@@ -23,7 +23,14 @@ export interface ReadDocument {
   lang: ReadLang;
   /** Safe HTML, as section 3 of the ADR lists it. */
   html: string;
+  /** The same document as it was written, when this one is its reading copy (ADR 0034). */
+  original?: Pick<ReadDocument, 'lang' | 'html'>;
+  /** Why it is in English on a page that is not: no copy yet, or one of an older text. */
+  english?: 'new' | 'changed';
 }
+
+/** The `id` of the original of a document. */
+export const originalId = (id: string): string => `${id}-original`;
 
 export interface LeftOut {
   path: string;
@@ -40,7 +47,7 @@ export interface ReadInput {
   leftOut: readonly LeftOut[];
 }
 
-const GROUPS: readonly ReadGroup[] = ['specs', 'research', 'notes', 'facts', 'boards', 'adrs'];
+const GROUPS: readonly ReadGroup[] = ['specs', 'research', 'notes', 'facts', 'instructions', 'boards', 'adrs'];
 const LANGS: readonly ReadLang[] = ['pt-BR', 'en'];
 const SPEEDS = ['0.6', '0.75', '0.9', '1', '1.25', '1.5', '2'];
 
@@ -63,8 +70,19 @@ export function readPage({ project, made, lang, documents, leftOut }: ReadInput)
     return links.length ? `<h2>${escapeHtml(t.groups[group])}</h2><ul>${links.join('')}</ul>` : '';
   }).join('');
   const out = leftOut.map(({ path, why }) => `<li>${escapeHtml(path)}: ${escapeHtml(t.why[why])}</li>`).join('');
+  const article = (id: string, of: string, doc: Pick<ReadDocument, 'lang' | 'html' | 'path'>, note: string): string =>
+    `<article id="${escapeHtml(id)}" data-of="${escapeHtml(of)}" lang="${doc.lang}"><p class="path" lang="${lang}">${escapeHtml(doc.path)}</p>\n${note}<div class="text">${doc.html}</div></article>`;
+  const about = (words: string): string => `<p class="copy" lang="${lang}">${words}</p>\n`;
   const articles = documents
-    .map((doc) => `<article id="${escapeHtml(doc.id)}" lang="${doc.lang}"><p class="path" lang="${lang}">${escapeHtml(doc.path)}</p>\n<div class="text">${doc.html}</div></article>`)
+    .flatMap((doc) => {
+      const { id, path, original, english } = doc;
+      if (!original) return [article(id, id, doc, english ? about(escapeHtml(t.english[english])) : '')];
+      // Two articles and a link between them: the player shows one at a time, and the browser's "back" works.
+      return [
+        article(id, id, doc, about(`${escapeHtml(t.translated)} <a href="#${escapeHtml(originalId(id))}">${escapeHtml(t.toOriginal)}</a>`)),
+        article(originalId(id), id, { ...original, path }, about(`${escapeHtml(t.original)} <a href="#${escapeHtml(id)}">${escapeHtml(t.toCopy)}</a>`)),
+      ];
+    })
     .join('\n');
   return `<!doctype html>
 <html lang="${lang}">

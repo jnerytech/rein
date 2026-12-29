@@ -16,12 +16,12 @@ export interface Caller {
   settings?: object;
 }
 
-/** The arguments of such a call to `model`, with those that are the question's own. */
+/** The arguments of such a call to `model`, with those that are the question's own. Of a flag given twice claude takes the last, so what leaves things out comes after them. */
 export function callArgs(caller: Caller, model: string, own: readonly string[]): string[] {
   return [
     '-p', '--model', model, '--no-session-persistence',
-    '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands',
     ...own,
+    '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands',
     ...(caller.settings ? ['--settings', JSON.stringify(caller.settings)] : []),
   ];
 }
@@ -37,7 +37,7 @@ export interface Call {
   stop?: AbortSignal;
 }
 
-/** What `claude` printed. It throws when it ended badly, late or with too much. */
+/** What `claude` printed. It throws when it ended badly, late or with too much, with what it had printed as `output`. */
 export function callClaude(caller: Caller, { args, input, timeoutMs, maxBytes, stop }: Call): Promise<string> {
   const cwd = mkdtempSync(join(tmpdir(), 'rein-call-'));
   const done = new Promise<string>((resolve, reject) => {
@@ -51,13 +51,26 @@ export function callClaude(caller: Caller, { args, input, timeoutMs, maxBytes, s
     });
     // A `claude` that ends before it has read the question: its exit says why.
     child.stdin.on('error', () => {});
-    child.on('error', reject);
+    let failure: Error | undefined;
+    // Told to stop, it is still there for a moment, and Windows removes no folder that a process is in.
+    child.on('error', (err) => {
+      if (child.pid === undefined) reject(err);
+      else failure = err;
+    });
     child.on('close', (code, signal) => {
-      if (code !== 0) return reject(new Error(signal ? `claude did not answer in time, or said too much (${signal})` : `claude ended with ${code}`));
+      if (failure) return reject(failure);
       // Whole, since a chunk can end inside a letter.
-      resolve(Buffer.concat(chunks).toString('utf8'));
+      const output = Buffer.concat(chunks).toString('utf8');
+      if (code !== 0) return reject(Object.assign(new Error(signal ? `claude did not answer in time, or said too much (${signal})` : `claude ended with ${code}`), { output }));
+      resolve(output);
     });
     child.stdin.end(input);
   });
-  return done.finally(() => rmSync(cwd, { recursive: true, force: true }));
+  return done.finally(() => {
+    try {
+      rmSync(cwd, { recursive: true, force: true, maxRetries: 3 });
+    } catch {
+      // An empty folder of the system's temporary ones: the answer counts for more.
+    }
+  });
 }
