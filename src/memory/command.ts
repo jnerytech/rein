@@ -15,7 +15,7 @@ import { withPath } from '../terminal.js';
 import { factsOf, reviewDir } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
 import { startAsked } from './background.js';
-import { costByMonth, countUndone, curatorFailure, leftFacts, MAX_ASKED, type NotRun, reviewCounts, runReview, setAutoReview, TRIGGER_COUNT, TRIGGER_DAYS, waitingFacts, wording, type ReviewOptions, consent, memoryChoice } from './auto.js';
+import { costByMonth, countUndone, curatorFailure, leftFacts, MAX_ASKED, type NotRun, reviewCounts, runReview, setAutoReview, TRIGGER_COUNT, TRIGGER_DAYS, waitingFacts, wording, type ReviewOptions, consent, memoryChoice, turnedOff } from './auto.js';
 import type { Plan } from './apply.js';
 import { installMemory, type Left as LeftFile, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
 import { thisMachine, toCheck } from './checks.js';
@@ -179,8 +179,15 @@ function switchAuto(on: boolean, everywhere: boolean, terminal: boolean, { cwd, 
   // It would undo a person's `--off`, and says yes to a cost.
   if (on && insideSession(env)) throw refused((t) => t.commandErrors.curateOnBySession);
   const forgot = setAutoReview(on, cwd, env, everywhere, !insideSession(env));
-  const message = texts.curate[on ? 'on' : 'off'](everywhere);
-  if (!on) return forgot ? { ...message, text: [...(message.text ?? []), texts.curate.forgot] } : message;
+  const off = turnedOff(cwd, env);
+  if (!on) {
+    // Off in every project too: `--on` alone would not turn it on here.
+    const message = texts.curate.off(everywhere, !everywhere && off.everywhere);
+    return forgot ? { ...message, text: [...(message.text ?? []), texts.curate.forgot] } : message;
+  }
+  // Their `--on` for one project is kept, and nothing runs while every project is off.
+  if (off.everywhere) return texts.curate.offEverywhere();
+  const message = everywhere && off.some ? texts.curate.onWhereNotOff(off.here) : texts.curate.on(everywhere);
   // Their `--on` is their yes to what the line says, where they read it: it is said in full the first time.
   if (terminal && consent(cwd, env, now)) {
     const line = texts.readsToo();

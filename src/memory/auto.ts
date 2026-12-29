@@ -219,6 +219,16 @@ export function setAutoReview(on: boolean, cwd: string, env: NodeJS.ProcessEnv =
   return forgot;
 }
 
+/**
+ * Where the curator is turned off: for every project, for the project of `cwd` on its own, and for any project on its
+ * own. A project runs only when neither applies to it.
+ */
+export function turnedOff(cwd: string, env: NodeJS.ProcessEnv): { everywhere: boolean; here: boolean; some: boolean } {
+  const off = (file: string): boolean => readState(file).off === true;
+  const here = off(stateFile(lookupProject(cwd, env).key, env));
+  return { everywhere: off(everywhereFile(env)), here, some: here || projectKeys(env).some((key) => off(stateFile(key, env))) };
+}
+
 export type MemoryChoice = 'on' | 'without' | 'off';
 
 /** What the person chose for the curator of the project of `cwd`. */

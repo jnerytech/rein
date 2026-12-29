@@ -276,12 +276,28 @@ export const memoryEn = {
         text: ['On any account, also one billed by use.'],
         next: [{ say: 'To turn it off:', commands: [scoped(OFF, everywhere)] }],
       }),
+      /** `--on --all-projects` while a project is off on its own: `here` when it is this one. */
+      onWhereNotOff: (here: boolean): Message => ({
+        mark: 'done',
+        title: 'rein looks after the memory by itself in every project where you did not turn it off.',
+        text: ['On any account, also one billed by use.', here ? 'It stays off in this project.' : ''],
+        next: [...(here ? [{ say: 'To turn it on here:', commands: ['rein memory curate --on'] }] : []), { say: 'To turn it off:', commands: [scoped(OFF, true)] }],
+      }),
+      offEverywhere: (): Message => ({
+        mark: 'attention',
+        title: 'It stays off: it is off in every project.',
+        next: [{ say: 'To turn it on:', commands: [scoped('rein memory curate --on', true)] }],
+      }),
       reads: 'It also reads what you type in the sessions rein starts here.',
       forgot: 'What it kept of your conversations is deleted.',
-      off: (everywhere: boolean): Message => ({
+      off: (everywhere: boolean, both: boolean): Message => ({
         mark: 'done',
         title: `rein does not look after the memory by itself ${everywhere ? 'in any project' : 'in this project'}.`,
-        next: [{ say: 'To turn it on, also on an account billed by use:', commands: [scoped('rein memory curate --on', everywhere)] }],
+        next: [
+          both
+            ? { say: 'It is off in every project too. To turn it on here, run both:', commands: ['rein memory curate --on', scoped('rein memory curate --on', true)] }
+            : { say: 'To turn it on, also on an account billed by use:', commands: [scoped('rein memory curate --on', everywhere)] },
+        ],
       }),
     },
     /** What `rein memory undo` did. */
@@ -602,12 +618,27 @@ export const memoryPt: typeof memoryEn = {
         text: ['Em qualquer conta, também numa cobrada por uso.'],
         next: [{ say: 'Para desligar:', commands: [scoped(OFF, everywhere)] }],
       }),
+      onWhereNotOff: (here) => ({
+        mark: 'done',
+        title: 'O rein cuida sozinho da memória em todos os projetos em que você não desligou isso.',
+        text: ['Em qualquer conta, também numa cobrada por uso.', here ? 'Neste projeto continua desligado.' : ''],
+        next: [...(here ? [{ say: 'Para ligar aqui:', commands: ['rein memory curate --on'] }] : []), { say: 'Para desligar:', commands: [scoped(OFF, true)] }],
+      }),
+      offEverywhere: () => ({
+        mark: 'attention',
+        title: 'Continua desligado: está desligado em todos os projetos.',
+        next: [{ say: 'Para ligar:', commands: [scoped('rein memory curate --on', true)] }],
+      }),
       reads: 'Ele também lê o que você digita nas sessões que o rein abre aqui.',
       forgot: 'O que ele guardou das suas conversas foi apagado.',
-      off: (everywhere) => ({
+      off: (everywhere, both) => ({
         mark: 'done',
         title: `O rein não cuida sozinho da memória ${everywhere ? 'em nenhum projeto' : 'neste projeto'}.`,
-        next: [{ say: 'Para ligar, também numa conta cobrada por uso:', commands: [scoped('rein memory curate --on', everywhere)] }],
+        next: [
+          both
+            ? { say: 'Também está desligado em todos os projetos. Para ligar aqui, rode os dois:', commands: ['rein memory curate --on', scoped('rein memory curate --on', true)] }
+            : { say: 'Para ligar, também numa conta cobrada por uso:', commands: [scoped('rein memory curate --on', everywhere)] },
+        ],
       }),
     },
     undo: {

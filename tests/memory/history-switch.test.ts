@@ -28,7 +28,7 @@ function world() {
   const said = (): void => keepHeard(p.key, env, factHash('made-up'), 'made-up words', NOW);
   const kept = () => [existsSync(recordsFile(p.key, env)), heardOf(p.key, env)[factHash('made-up')]?.words];
   const ports: CuratePorts = { lock: () => () => {}, reviewer: () => Promise.reject(new Error('no run here')), terminal: true };
-  const curate = async (flags: string[], more: Partial<CuratePorts> = {}, from: NodeJS.ProcessEnv = env) => wordsOf(await runMemoryCurate(flags, { ...ports, ...more }, p.root, from, NOW));
+  const curate = async (flags: string[], more: Partial<CuratePorts> = {}, from: NodeJS.ProcessEnv = env, texts = MENU_TEXTS.en) => wordsOf(await runMemoryCurate(flags, { ...ports, ...more }, p.root, from, NOW, texts));
   const status = () => wordsOf(...runMemory(['status'], p.root, env, NOW));
   return { ...p, env, record, said, kept, curate, status };
 }
@@ -98,6 +98,54 @@ describe('--on and --off', () => {
     consent(w.root, w.env, NOW);
     await w.curate(['--off', '--all-projects']);
     expect([historyState(w.key, w.env).off, historyState(other, w.env).off]).toEqual([true, true]);
+  });
+});
+
+describe.each([
+  { lang: 'en', stays: 'It stays off: it is off in every project.', runs: 'rein looks after', notHere: 'It stays off in this project.', whereNotOff: 'in every project where you did not turn it off.', both: 'run both:', all: 'by itself in every project.' },
+  { lang: 'pt-BR', stays: 'Continua desligado: está desligado em todos os projetos.', runs: 'O rein cuida', notHere: 'Neste projeto continua desligado.', whereNotOff: 'em todos os projetos em que você não desligou isso.', both: 'rode os dois:', all: 'da memória em todos os projetos.' },
+] as const)('what --on and --off say runs, in $lang', (says) => {
+  const texts = MENU_TEXTS[says.lang];
+  const ON_ALL = 'rein memory curate --on --all-projects';
+
+  it('does not say it runs here while every project is off, and does not turn that on', async () => {
+    const w = world();
+    const curate = (...flags: string[]) => w.curate(flags, {}, w.env, texts);
+    await curate('--off', '--all-projects');
+    const said = await curate('--on');
+    expect(said).toContain(says.stays);
+    expect(said).toContain(ON_ALL);
+    expect(said).not.toContain(says.runs);
+    // Nothing was read here either, so the line about that was not shown.
+    expect(historyState(w.key, w.env)).toEqual({});
+    expect(memoryChoice(w.root, w.env)).toBe('off');
+    await curate('--on', '--all-projects');
+    expect(memoryChoice(w.root, w.env)).toBe('on');
+  });
+
+  it('gives both commands after an --off here while every project is off', async () => {
+    const w = world();
+    const curate = (...flags: string[]) => w.curate(flags, {}, w.env, texts);
+    await curate('--off', '--all-projects');
+    const said = await curate('--off');
+    expect(said).toContain(says.both);
+    expect(said).toContain(ON_ALL);
+  });
+
+  it('does not say every project after --on --all-projects where one is off on its own', async () => {
+    const w = world();
+    const curate = (...flags: string[]) => w.curate(flags, {}, w.env, texts);
+    expect(await curate('--on', '--all-projects')).toContain(says.all);
+    await curate('--off');
+    const here = await curate('--on', '--all-projects');
+    expect(here).toContain(says.whereNotOff);
+    expect(here).toContain(says.notHere);
+    await curate('--on');
+    const elsewhere = memoryProject();
+    setAutoReview(false, elsewhere.root, w.env);
+    const there = await curate('--on', '--all-projects');
+    expect(there).toContain(says.whereNotOff);
+    expect(there).not.toContain(says.notHere);
   });
 });
 
