@@ -14,7 +14,7 @@ import { reinConfigDir } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import type { Message } from '../message.js';
 import { factRoot, keyLine, notesProblem } from '../notes.js';
-import { lookupProject, mayHaveNotes, notesFolder } from '../project.js';
+import { lookupProject, mayHaveNotes, notesFolder, projectKeys } from '../project.js';
 import { clean } from '../shared/clean-text.js';
 import { holdsEnvValue } from '../secret-env.js';
 import type { CurateAnswer } from '../shared/memory-progress.js';
@@ -27,8 +27,8 @@ import { committedCheck, personalLine, thisMachine, toCheck, type Personal } fro
 import type { askCurator } from './curator.js';
 import { factItems, leftItems, MAX_PROPOSALS, type Memory } from './curator-items.js';
 import type { Pass } from './curator-pass.js';
-import { historyState } from './history-record.js';
-import { dropOldWords, heardOf, newWords, TRIGGER_CHARS, wordsForRun, type RunWords } from './history-run.js';
+import { historyState, isRead, writeHistoryState } from './history-record.js';
+import { dropOldWords, forgetHistory, heardOf, newWords, TRIGGER_CHARS, wordsForRun, type RunWords } from './history-run.js';
 import { INBOX, listCandidates, moveSubjects, purgeDone } from './inbox.js';
 import { listPreferences, preferencesDir } from './preferences.js';
 import { progressOf, type Progress } from './progress.js';
@@ -198,11 +198,67 @@ export function countUndone(key: string, env: NodeJS.ProcessEnv = process.env): 
 
 /**
  * `rein memory curate --on` and `--off`, for the project of `cwd` or, `everywhere`, for all. A person's `--on` is also their
- * yes to an account billed by use, so no session's gets here (`switchAuto`).
+ * yes to an account billed by use, so no session's gets here (`switchAuto`). What is read of the conversations goes with
+ * it; only a `person`'s `--off` deletes what was kept of them, and true then says that something could be.
  */
-export function setAutoReview(on: boolean, cwd: string, env: NodeJS.ProcessEnv = process.env, everywhere = false): void {
-  const file = everywhere ? everywhereFile(env) : stateFile(lookupProject(cwd, env).key, env);
+export function setAutoReview(on: boolean, cwd: string, env: NodeJS.ProcessEnv = process.env, everywhere = false, person = false): boolean {
+  const own = lookupProject(cwd, env).key;
+  const file = everywhere ? everywhereFile(env) : stateFile(own, env);
   writeJsonAtomic(file, { ...readState(file), off: !on });
+  let forgot = false;
+  for (const key of everywhere ? projectKeys(env) : [own]) {
+    const history = historyState(key, env);
+    // Where the person was never told, nothing was recorded.
+    if (history.told === undefined) continue;
+    const off = !on || readState(everywhereFile(env)).off === true || readState(stateFile(key, env)).off === true;
+    writeHistoryState(key, env, { ...history, off });
+    if (on || !person) continue;
+    forgetHistory(key, env);
+    forgot = true;
+  }
+  return forgot;
+}
+
+export type MemoryChoice = 'on' | 'without' | 'off';
+
+/** What the person chose for the curator of the project of `cwd`. */
+export function memoryChoice(cwd: string, env: NodeJS.ProcessEnv = process.env): MemoryChoice {
+  const { key } = lookupProject(cwd, env);
+  if (readState(stateFile(key, env)).off === true || readState(everywhereFile(env)).off === true) return 'off';
+  return historyState(key, env).without ? 'without' : 'on';
+}
+
+/**
+ * The person's choice in the menu, where its words say what is read: "on" from there is also their being told. It gives no
+ * yes to an account billed by use, which only `--on` does. True when something could have been kept and was deleted.
+ */
+export function chooseMemory(choice: MemoryChoice, cwd: string, env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): boolean {
+  if (choice === 'off') return setAutoReview(false, cwd, env, false, true);
+  const { key } = lookupProject(cwd, env);
+  const file = stateFile(key, env);
+  const state = readState(file);
+  if (state.off === true) writeJsonAtomic(file, { ...state, off: undefined });
+  const history = historyState(key, env);
+  const off = readState(everywhereFile(env)).off === true;
+  if (choice === 'on') {
+    writeHistoryState(key, env, { told: history.told ?? now.getTime(), off });
+    return false;
+  }
+  writeHistoryState(key, env, { ...history, off, without: true });
+  forgetHistory(key, env);
+  return history.told !== undefined;
+}
+
+/**
+ * Whether the line about the conversations is to be shown now, which marks the person as told: they count from here. Only
+ * ever asked where a person reads it (ADR 0026, note of 2026-12-28, section 4).
+ */
+export function consent(cwd: string, env: NodeJS.ProcessEnv, now: Date): boolean {
+  const { key } = lookupProject(cwd, env);
+  const history = historyState(key, env);
+  if (history.told !== undefined || history.without || memoryChoice(cwd, env) === 'off') return false;
+  writeHistoryState(key, env, { told: now.getTime() });
+  return true;
 }
 
 /** What a run came to, for the person: what waits for them is said apart. */
@@ -373,7 +429,7 @@ function notDue(memory: Memory, { overQuota }: Pick<ReviewOptions, 'overQuota'>,
 export function reviewDue(cwd: string, env: NodeJS.ProcessEnv, now: Date, overQuota?: boolean): boolean {
   const { key } = lookupProject(cwd, env);
   // With no candidate, no fact and no word of the person there is nothing to look after.
-  if (!mayHaveNotes(cwd, env, INBOX) && !mayHaveNotes(cwd, env, FACTS) && historyState(key, env).told === undefined) return false;
+  if (!mayHaveNotes(cwd, env, INBOX) && !mayHaveNotes(cwd, env, FACTS) && !isRead(historyState(key, env))) return false;
   const folder = notesFolder({ cwd, options: {} }, env);
   if (notesProblem(folder)) return false;
   return notDue({ folder, key, env, repository: factRoot(folder, cwd) }, { overQuota }, now) === undefined;
@@ -446,7 +502,7 @@ interface FirstLook {
 
 /** What the person said that this run reads; none where the account of the run cannot be had. */
 async function words({ key, env, repository }: Memory, who: Personal, { asks, envValues }: FirstLook): Promise<RunWords | undefined> {
-  if (repository === undefined || historyState(key, env).told === undefined) return undefined;
+  if (repository === undefined || !isRead(historyState(key, env))) return undefined;
   try {
     return wordsForRun(key, await asks(), repository, who, envValues);
   } catch {

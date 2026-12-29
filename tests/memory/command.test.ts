@@ -12,6 +12,8 @@ import { wordsOf } from '../fakes/memory.js';
 
 const NOW = new Date('2026-12-24T12:00:00Z');
 
+const UNREAD = 'No conversation is read yet: rein says so first, at a start in a terminal.';
+
 function project() {
   const base = realpathSync(tmpDir('rein-memory-'));
   const cwd = join(base, 'shop');
@@ -28,7 +30,7 @@ function project() {
 describe('rein memory status', () => {
   it('prints in the language asked for, the reasons to check too', () => {
     const p = project();
-    expect(p.status(MENU_TEXTS['pt-BR'])).toBe(`A memória deste projeto ainda não tem fatos.\n\n  A memória fica em ${p.folder}.`);
+    expect(p.status(MENU_TEXTS['pt-BR'])).toBe(`A memória deste projeto ainda não tem fatos.\n\n  A memória fica em ${p.folder}.\n  Nenhuma conversa é lida ainda: o rein avisa antes, ao abrir uma sessão num terminal.`);
     p.add('old', { modified: '2026-01-01T00:00:00.000Z' });
     expect(p.status(MENU_TEXTS['pt-BR']).split('\n')).toEqual([
       'A memória deste projeto tem 1 fato. 1 está por conferir.',
@@ -37,12 +39,13 @@ describe('rein memory status', () => {
       '',
       `  A memória fica em ${p.folder}.`,
       '  1 fato não indica um trecho de arquivo que o confirme.',
+      '  Nenhuma conversa é lida ainda: o rein avisa antes, ao abrir uma sessão num terminal.',
     ]);
   });
 
   it('counts the notes with a subject, and says why each to check is', () => {
     const p = project();
-    expect(p.status()).toBe(`This project's memory has no facts yet.\n\n  The memory is in ${p.folder}.`);
+    expect(p.status()).toBe(`This project's memory has no facts yet.\n\n  The memory is in ${p.folder}.\n  ${UNREAD}`);
     p.add('fine', { source: 'the user', type: 'decision' });
     p.add('old', { modified: '2026-01-01T00:00:00.000Z' });
     p.add('wrong', { source: 'the CI file', check: { file: 'ci.yml', text: 'node' } });
@@ -55,6 +58,7 @@ describe('rein memory status', () => {
       '',
       `  The memory is in ${p.folder}.`,
       '  2 facts name no text of a file that would confirm them.',
+      `  ${UNREAD}`,
     ]);
     expect(p.status()).toContain('    old    older than 90 days (source: written before reviews)');
     expect(p.status()).toContain('    wrong  its check does not find the text in ci.yml as committed (source: the CI file)');

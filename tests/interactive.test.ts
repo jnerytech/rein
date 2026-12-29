@@ -576,6 +576,15 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(asked[0]!.initialValue).not.toBe('read');
   });
 
+  it('asks what the memory curator does, with what it reads said first', async () => {
+    project();
+    answers = around('memory', 'without');
+    await runInteractive(catalog, 'claude', cwd);
+    const question = asked.find((a) => a.message.startsWith('What should the memory curator'))!;
+    expect(question.options!.map((o) => o.label)).toEqual(['Look after the memory, and read what you type here', 'Look after the memory, without your conversations', 'Nothing: it is off']);
+    expect(asked.filter((a) => a.message === 'Project settings').at(-1)!.options!.map((o) => o.label)).toContain('Memory curator: on, without your conversations');
+  });
+
   it('is not remembered as the next default, and Start comes back on it', async () => {
     project();
     answers = around();
@@ -597,6 +606,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Board: one per team',
       ...(WINDOWS ? [] : [`Worktrees: ${defaultWorktrees()} (the default)`]),
       'What comes in from outside',
+      'Memory curator: on',
       'Profiles',
     ]);
     expect(hasEscHint(screen)).toBe(true);
@@ -919,6 +929,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Board: um por equipe',
       ...(WINDOWS ? [] : [`Pasta das worktrees: ${defaultWorktrees()} (o padrão)`]),
       'O que entra de fora',
+      'Curador da memória: ligado',
       'Documentos traduzidos para você ler: sim',
       'Perfis',
     ]);

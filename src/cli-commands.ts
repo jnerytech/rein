@@ -34,6 +34,7 @@ async function curateMemory(argv: string[], lang: string | undefined): Promise<v
         return { reviewer: reviewerFor(profile), ...(profile ? { origin: profile.origin.text } : {}), ...(profile?.close ? { close: () => profile.close!() } : {}) };
       },
       overQuota: team !== undefined && (await import('./team/review.js')).isOverQuota(team),
+      terminal: Boolean(process.stdout.isTTY),
     }, undefined, undefined, undefined, menuLanguage(lang).texts),
   );
 }

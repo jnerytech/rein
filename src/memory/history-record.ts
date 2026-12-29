@@ -26,15 +26,20 @@ const stateFile = (key: string, env: NodeJS.ProcessEnv): string => join(historyD
 export interface HistoryState {
   /** When the person was told that conversations are read. Without it none is. */
   told?: number;
-  /** The person turned it off. */
+  /** The curator is off, so nothing is read for it. */
   off?: boolean;
+  /** The person chose a curator that does not read their conversations. */
+  without?: boolean;
 }
+
+/** Whether conversations are recorded and read: the person was told, and neither switch says no. */
+export const isRead = ({ told, off, without }: HistoryState): boolean => told !== undefined && !off && !without;
 
 export function historyState(key: string, env: NodeJS.ProcessEnv): HistoryState {
   const read = safeRead(stateFile(key, env));
   try {
-    const { told, off } = JSON.parse('text' in read ? read.text : '{}') as HistoryState;
-    return { ...(typeof told === 'number' ? { told } : {}), ...(off === true ? { off } : {}) };
+    const { told, off, without } = JSON.parse('text' in read ? read.text : '{}') as HistoryState;
+    return { ...(typeof told === 'number' ? { told } : {}), ...(off === true ? { off } : {}), ...(without === true ? { without } : {}) };
   } catch {
     // A file rein cannot read says that nobody was told.
     return {};
@@ -44,7 +49,8 @@ export function historyState(key: string, env: NodeJS.ProcessEnv): HistoryState 
 export function writeHistoryState(key: string, env: NodeJS.ProcessEnv, state: HistoryState): void {
   mkdirSync(historyDir(key, env), { recursive: true, mode: 0o700 });
   // What was said while it was off must be in no stretch: turned on again, the records start anew.
-  if (historyState(key, env).off && !state.off) rmSync(recordsFile(key, env), { force: true });
+  const before = historyState(key, env);
+  if ((before.off || before.without) && !state.off && !state.without) rmSync(recordsFile(key, env), { force: true });
   writeJsonAtomic(stateFile(key, env), state);
 }
 
@@ -161,9 +167,8 @@ export interface HookInput {
 
 /** One record of a session of the project `key`, at its start, after each answer and at its end. */
 export function recordSession(key: string, input: HookInput, env: NodeJS.ProcessEnv, now: number = Date.now()): void {
-  const { told, off } = historyState(key, env);
   // Nothing before the person was told. And the words given to `claude -p` may be a script's.
-  if (told === undefined || off || env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli') return;
+  if (!isRead(historyState(key, env)) || env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli') return;
   const { session_id: session, transcript_path: file } = input;
   const cwd = env.CLAUDE_PROJECT_DIR;
   if (typeof session !== 'string' || !CONVERSATION_ID.test(session) || !cwd || lookupProject(cwd, env).key !== key) return;
@@ -173,6 +178,17 @@ export function recordSession(key: string, input: HookInput, env: NodeJS.Process
   const begins = source === 'startup' || source === 'clear';
   const record: SessionRecord = { session, cwd, at: begins ? 0 : now, account: accountOf(env, cwd) ?? null, ...(begins || source === 'resume' ? { start: true } : {}) };
   append(key, env, recordsFile(key, env), JSON.stringify(record));
+}
+
+/** The accounts each recorded conversation was had with, by its id: for what `rein memory status` counts. */
+export function recordedAccounts(key: string, env: NodeJS.ProcessEnv): Map<string, Set<string>> {
+  const sessions = new Map<string, Set<string>>();
+  for (const { session, account } of readRecords(key, env)) {
+    const accounts = sessions.get(session) ?? new Set();
+    if (account) accounts.add(account);
+    sessions.set(session, accounts);
+  }
+  return sessions;
 }
 
 function readRecords(key: string, env: NodeJS.ProcessEnv): SessionRecord[] {

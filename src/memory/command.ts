@@ -15,10 +15,12 @@ import { withPath } from '../terminal.js';
 import { factsOf, reviewDir } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
 import { startAsked } from './background.js';
-import { costByMonth, countUndone, curatorFailure, leftFacts, MAX_ASKED, type NotRun, reviewCounts, runReview, setAutoReview, TRIGGER_COUNT, TRIGGER_DAYS, waitingFacts, wording, type ReviewOptions } from './auto.js';
+import { costByMonth, countUndone, curatorFailure, leftFacts, MAX_ASKED, type NotRun, reviewCounts, runReview, setAutoReview, TRIGGER_COUNT, TRIGGER_DAYS, waitingFacts, wording, type ReviewOptions, consent, memoryChoice } from './auto.js';
 import type { Plan } from './apply.js';
 import { installMemory, type Left as LeftFile, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
 import { thisMachine, toCheck } from './checks.js';
+import { historyState, isRead } from './history-record.js';
+import { historyFigures } from './history-run.js';
 import { listCandidates } from './inbox.js';
 import type { Caller } from '../claude-call.js';
 import { insideSession } from '../connection.js';
@@ -35,6 +37,8 @@ export interface CuratePorts {
   reviewer: (profile: { name?: string; noEnv?: boolean }) => Promise<{ reviewer: Caller; origin?: string; close?: () => Promise<void> }>;
   /** The session that asks is of a team whose quota limit warns or stops. */
   overQuota?: boolean;
+  /** A person reads what is printed here: without one, `--on` tells nobody about the conversations. */
+  terminal?: boolean;
 }
 
 type Texts = MenuTexts['memory'];
@@ -61,6 +65,17 @@ function memoryFolder({ cwd, env }: Context, doing: 'noteRead' | 'noteWrite'): s
 function leftOutside(folder: string, key: string, env: NodeJS.ProcessEnv): { count: number; folder: string } {
   const kept = join(projectKeyDir(key, env), 'memory');
   return { count: folder === kept ? 0 : filesOfFacts(join(kept, FACTS)).length, folder: join(kept, FACTS) };
+}
+
+/** What `status` says of the person's conversations. */
+function conversations({ cwd, env, texts }: Context, key: string): string[] {
+  const t = texts.status.conversations;
+  const choice = memoryChoice(cwd, env);
+  if (choice === 'off') return [];
+  if (choice === 'without') return [t.without];
+  if (historyState(key, env).told === undefined) return [t.notTold];
+  const { others, over, unmarked } = historyFigures(key, env, lookupProject(cwd, env).root);
+  return [t.read, others ? t.others(others) : '', over ? t.over(over) : '', unmarked ? t.unmarked(unmarked) : ''];
 }
 
 function status(context: Context): Message {
@@ -93,6 +108,7 @@ function status(context: Context): Message {
       held.length ? t.notLoaded(held.map((one) => (one.why === 'key' ? t.holdsKey(one.name) : one.name)).join(', ')) : '',
       reviews ? t.reviews(reviews, known, undone) : '',
       noLook ? t.noLook(noLook.day, noLook.why) : '',
+      ...conversations(context, key),
       costs.length ? t.cost(costs) : '',
       outside.count ? withPath((path) => t.outside(outside.count, path), outside.folder) : '',
     ],
@@ -159,11 +175,18 @@ function inRepository(command: 'install' | 'uninstall', flags: readonly string[]
   return [context.texts.install[on ? 'everywhere' : 'nowhere']()];
 }
 
-function switchAuto(on: boolean, everywhere: boolean, { cwd, env, texts }: Context): Message {
+function switchAuto(on: boolean, everywhere: boolean, terminal: boolean, { cwd, env, now, texts }: Context): Message {
   // It would undo a person's `--off`, and says yes to a cost.
   if (on && insideSession(env)) throw refused((t) => t.commandErrors.curateOnBySession);
-  setAutoReview(on, cwd, env, everywhere);
-  return texts.curate[on ? 'on' : 'off'](everywhere);
+  const forgot = setAutoReview(on, cwd, env, everywhere, !insideSession(env));
+  const message = texts.curate[on ? 'on' : 'off'](everywhere);
+  if (!on) return forgot ? { ...message, text: [...(message.text ?? []), texts.curate.forgot] } : message;
+  // Their `--on` is their yes to what the line says, where they read it: it is said in full the first time.
+  if (terminal && consent(cwd, env, now)) {
+    const line = texts.readsToo();
+    return { ...message, text: [...(message.text ?? []), line.title!, ...(line.text ?? [])] };
+  }
+  return isRead(historyState(lookupProject(cwd, env).key, env)) ? { ...message, text: [...(message.text ?? []), texts.curate.reads] } : message;
 }
 
 function notRunWhy(why: Exclude<NotRun, 'notes'>, t: Texts['curate']['why']): string {
@@ -208,7 +231,7 @@ async function curate(flags: readonly string[], context: Context, ports: CurateP
   const [flag, ...extra] = rest;
   if (extra.length || (flag !== undefined && !['--auto', '--off', '--on', '--start'].includes(flag)) || (everywhere && flag !== '--off' && flag !== '--on')) throw badLine(USAGE);
   if (flag === '--off' || flag === '--on') {
-    return switchAuto(flag === '--on', everywhere, context);
+    return switchAuto(flag === '--on', everywhere, ports.terminal === true, context);
   }
   // Of the panel's `/curate` alone, so the usage does not name it.
   if (flag === '--start') {

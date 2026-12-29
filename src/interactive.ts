@@ -33,6 +33,7 @@ import { answerLanguage, askAnswerLanguage } from './answer-language.js';
 import { RefusedError } from './errors.js';
 import { readBoardMode } from './storage.js';
 import { insideSession } from './connection.js';
+import { chooseMemory, memoryChoice, type MemoryChoice } from './memory/auto.js';
 import { saveTranslation, translationChoice } from './project-answers.js';
 import { isProject, specsTracked, storageState } from './project.js';
 import { planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage } from './project-storage.js';
@@ -125,12 +126,12 @@ function hasProfilesFile(cwd: string): boolean {
   return read.choice.project !== undefined || [read.profiles, read.refused, read.errors].some((found) => found.length > 0);
 }
 
-type SettingsItem = 'bring' | 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'log' | 'claudeLog' | 'translation' | 'profiles';
+type SettingsItem = 'bring' | 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'log' | 'claudeLog' | 'translation' | 'memory' | 'profiles';
 
 /** What the settings screen shows, and what choosing an item switches from. */
 function settingsState(cwd: string, t: MenuTexts) {
   const state = storageState(cwd, process.env, t.storage);
-  return { ...state, specs: specsTracked(state.root), board: readBoardMode(state.root).mode, logs: logState(cwd), translation: !translationChoice(cwd).off };
+  return { ...state, specs: specsTracked(state.root), board: readBoardMode(state.root).mode, logs: logState(cwd), translation: !translationChoice(cwd).off, memory: memoryChoice(cwd) };
 }
 
 type SettingsState = ReturnType<typeof settingsState>;
@@ -160,6 +161,26 @@ async function changeWorktrees(cwd: string, t: MenuTexts): Promise<void> {
   // Confirming the place there is keeps what the user allowed for it.
   const same = own !== undefined && (own === 'repo' ? value === 'repo' : value === own.dir);
   note(setWorktrees(cwd, { value, copyIgnored: same && copyIgnored === true }, { texts: t.storage, place: t.place }).join('\n'), t.settings.done);
+}
+
+/** What the memory curator does here, said with what it reads before it is asked. Esc changes nothing. */
+async function changeMemory(choice: MemoryChoice, cwd: string, t: MenuTexts): Promise<void> {
+  const line = t.memory.readsToo();
+  note([line.title, ...(line.text ?? [])].join('\n'), t.settings.memoryMenu);
+  const picked = await askStep(
+    select<MemoryChoice>({
+      message: t.settings.memoryAsk,
+      options: (['on', 'without', 'off'] as const).map((value) => ({ value, label: t.settings.memoryOptions[value] })),
+      initialValue: choice,
+    }),
+    t,
+  );
+  if (picked === BACK) return;
+  const forgot = chooseMemory(picked, cwd);
+  // Off in every project stays off here: this screen is for one.
+  const now = memoryChoice(cwd);
+  const stays = now === 'off' && picked !== 'off' ? t.settings.memoryOffEverywhere : t.settings.memoryState(now);
+  note([stays, ...(forgot ? [t.memory.curate.forgot] : [])].join('\n'), t.settings.done);
 }
 
 /** Writes or removes rein's `.gitignore` for this project's files, or says whose rule ignores them. */
@@ -222,6 +243,9 @@ async function changeSetting(item: SettingsItem, state: SettingsState, cwd: stri
     case 'board':
       note(setBoardMode(state.root, state.board === 'run' ? 'project' : 'run', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
       break;
+    case 'memory':
+      await changeMemory(state.memory, cwd, t);
+      break;
     case 'translation':
       saveTranslation(cwd, { off: state.translation });
       break;
@@ -245,10 +269,12 @@ interface SettingsShown {
   profilesHere: boolean;
   /** `rein read` has a translation to turn on or off: for the language of the menu, and for a person (ADR 0034, section 3). */
   translates: boolean;
+  /** No session around the menu: what the curator reads is the person's to choose. */
+  person: boolean;
 }
 
 /** The question of the settings screen, each item with its state. */
-function askSettings(cwd: string, state: SettingsState, { profilesHere, translates }: SettingsShown, at: SettingsItem, t: MenuTexts): Promise<SettingsItem | typeof BACK> {
+function askSettings(cwd: string, state: SettingsState, { profilesHere, translates, person }: SettingsShown, at: SettingsItem, t: MenuTexts): Promise<SettingsItem | typeof BACK> {
   wordKeyHints(t, true);
   const ignoreLabels = state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther;
   return askStep(
@@ -263,6 +289,8 @@ function askSettings(cwd: string, state: SettingsState, { profilesHere, translat
           ? []
           : [{ value: 'worktrees' as const, label: worktreesLine(cwd, process.env, t.storage, t.settings.worktreesState) }]),
         { value: 'bring', label: t.bring.menu },
+        // The person's own choice: a session that opened the menu gets none.
+        ...(person ? [{ value: 'memory' as const, label: t.settings.memoryState(state.memory) }] : []),
         ...(translates ? [{ value: 'translation' as const, label: t.settings.translationState(state.translation) }] : []),
         // With `REIN_LOG=0` both are off whatever is chosen here, so there is nothing to switch.
         ...(process.env.REIN_LOG === '0'
@@ -289,7 +317,7 @@ function askSettings(cwd: string, state: SettingsState, { profilesHere, translat
 async function settingsMenu(cwd: string, t: MenuTexts, lang: string): Promise<void> {
   let at: SettingsItem = 'files';
   // Asked once: the item stays on this screen after it made the first profile.
-  const shown = { profilesHere: !hasProfilesFile(cwd), translates: matchLang(lang, ['en', 'pt-BR']) === 'pt-BR' && !insideSession(process.env) };
+  const shown = { profilesHere: !hasProfilesFile(cwd), translates: matchLang(lang, ['en', 'pt-BR']) === 'pt-BR' && !insideSession(process.env), person: !insideSession(process.env) };
   for (;;) {
     const state = settingsState(cwd, t);
     if (state.notes.length > 0) note(state.notes.join('\n'), t.settings.message);

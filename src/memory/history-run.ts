@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { safeRead, writeFileAtomic } from '../fs-util.js';
 import { thisMachine, type Personal } from './checks.js';
 import { chooseWords, type Choice, type Position, type Said } from './history.js';
-import { accountOf, conversationsOf, historyDir, historyState, ownPrompts, recordsFile } from './history-record.js';
+import { accountOf, conversationsOf, historyDir, historyState, isRead, ownPrompts, recordedAccounts, recordsFile } from './history-record.js';
 
 const KEPT_DAYS = 90;
 /** With this much said since its last run, a run is due by itself. */
@@ -78,10 +78,30 @@ export interface Asked {
 
 /** How many characters the person said that no run of the account of `env` has read: with many, a run is due. */
 export function newWords(key: string, env: NodeJS.ProcessEnv, root: string): number {
-  // Nothing to read a transcript for where the person was not told.
-  if (historyState(key, env).told === undefined) return 0;
+  // Nothing to read a transcript for where none is read.
+  if (!isRead(historyState(key, env))) return 0;
   const words = wordsForRun(key, { env }, root, thisMachine(root), []);
   return words?.said.reduce((sum, one) => sum + one.said.length, 0) ?? 0;
+}
+
+export interface HistoryFigures {
+  /** Recorded conversations of another account than this one's. */
+  others: number;
+  /** Messages no run had room for. */
+  over: number;
+  /** Conversations rein could not recognise. */
+  unmarked: number;
+}
+
+/** What `rein memory status` says of the conversations, as a run from here would find them. */
+export function historyFigures(key: string, env: NodeJS.ProcessEnv, root: string): HistoryFigures {
+  const account = accountOf(env, root);
+  const reached = Object.values(readJson<Record<string, Reached>>(positionsFile(key, env)));
+  return {
+    others: [...recordedAccounts(key, env).values()].filter((accounts) => accounts.size > 0 && !(account && accounts.has(account))).length,
+    over: reached.reduce((sum, one) => sum + one.over, 0),
+    unmarked: new Set(reached.flatMap((one) => one.unmarked)).size,
+  };
 }
 
 /**
@@ -89,8 +109,9 @@ export function newWords(key: string, env: NodeJS.ProcessEnv, root: string): num
  * cannot tell the account of the run. Only what that same account has seen already.
  */
 export function wordsForRun(key: string, { env: processEnv, settings }: Asked, root: string, who: Personal, envValues: readonly string[]): RunWords | undefined {
-  const { told, off } = historyState(key, processEnv);
-  if (told === undefined || off) return undefined;
+  const state = historyState(key, processEnv);
+  if (!isRead(state)) return undefined;
+  const told = state.told!;
   const env = { ...processEnv, ...(settings as { env?: Record<string, string> } | undefined)?.env };
   const account = accountOf(env, root, { settings: settings ? [settings] : [] });
   if (!account) return undefined;
