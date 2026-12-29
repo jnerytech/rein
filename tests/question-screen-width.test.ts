@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MENU_TEXTS } from '../src/menu-texts.js';
-import { askOnScreen, widthOf } from '../src/question-screen.js';
+import { askOnScreen, rowsOf, widthOf } from '../src/question-screen.js';
 import { terminal } from './fakes/terminal.js';
 
 /** The measure clack uses, which rein does not depend on by name. */
@@ -31,6 +31,26 @@ describe('the width of a character on a screen', () => {
 
   it('is at least one column for a spacing mark', () => {
     expect(assigned.filter((char) => /\p{Mc}/u.test(char) && widthOf(char) < 1)).toEqual([]);
+  });
+});
+
+/** How clack wraps, which rein does not depend on by name either. */
+const { wrapAnsi } = (await import(createRequire(import.meta.resolve('@clack/core')).resolve('fast-wrap-ansi'))) as { wrapAnsi: (text: string, columns: number, options: object) => string };
+
+describe('the rows of a line', () => {
+  it('are clack’s, at every width, for words short, as long as a row and longer', () => {
+    const wrong: string[] = [];
+    // The same lines on every run: the lengths come from a counter.
+    let seed = 1;
+    const next = (below: number): number => (seed = (seed * 48271) % 2147483647) % below;
+    for (let room = 5; room <= 80; room += 5) {
+      for (let n = 0; n < 200; n++) {
+        const line = Array.from({ length: 1 + next(12) }, () => 'x'.repeat(next(3) === 0 ? next(room * 3) : next(room + 2))).join(' ');
+        const clack = wrapAnsi(line, room, { hard: true, trim: false }).split('\n').length;
+        if (rowsOf(line, room) !== clack) wrong.push(`${room}: ${line.split(' ').map((word) => word.length).join(' ')} is ${clack}`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });
 

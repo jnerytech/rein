@@ -100,31 +100,39 @@ export function quoted(text: string, empties: (count: number) => string, marked:
   return out;
 }
 
-/** The rows `line` takes in `room` columns as clack wraps it: at the spaces, which stay, and inside a word only one too long. */
-function rowsOf(line: string, room: number): number {
+/** Where `word` leaves the last row, `used` columns into it, and how many rows it adds: clack breaks only one longer than a row. */
+function placed(word: string, used: number, room: number): { added: number; used: number } {
+  const wide = textWidth(word);
+  if (wide <= room) return used > 0 && wide > 0 && used + wide > room ? { added: 1, used: wide } : { added: 0, used: used + wide };
+  // It starts on a row of its own where that takes fewer.
+  const own = Math.floor((wide - 1) / room) < 1 + Math.floor((wide - (room - used) - 1) / room);
+  let added = own ? 1 : 0;
+  let at = own ? 0 : used;
+  for (const char of word) {
+    if (at + widthOf(char) > room) {
+      added++;
+      at = 0;
+    }
+    at += widthOf(char);
+  }
+  return { added, used: at };
+}
+
+/** The rows `line` takes in `room` columns as clack wraps it: at the spaces, which stay. */
+export function rowsOf(line: string, room: number): number {
   let rows = 1;
   let used = 0;
-  const next = (): void => {
-    rows++;
-    used = 0;
-  };
   for (const [i, word] of line.split(' ').entries()) {
     if (i > 0) {
-      if (used >= room) next();
+      if (used >= room) {
+        rows++;
+        used = 0;
+      }
       used++;
     }
-    const wide = textWidth(word);
-    if (wide <= room) {
-      if (used > 0 && wide > 0 && used + wide > room) next();
-      used += wide;
-      continue;
-    }
-    // It starts on a row of its own where that takes fewer.
-    if (Math.floor((wide - 1) / room) < 1 + Math.floor((wide - (room - used) - 1) / room)) next();
-    for (const char of word) {
-      if (used + widthOf(char) > room) next();
-      used += widthOf(char);
-    }
+    const after = placed(word, used, room);
+    rows += after.added;
+    used = after.used;
   }
   return rows;
 }
