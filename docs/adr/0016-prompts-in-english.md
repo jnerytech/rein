@@ -237,3 +237,12 @@ single session's, from `REIN_HUB_LANG`, which rein sets as it starts one. Both s
 `mods/rein-hub/hooks/words.ts`; a language with no words there shows English. The state words of `rein team status` and
 of `rein mcp` stay in English, since scripts and models read them. The Portuguese words are chosen so that the table
 keeps, at 80 columns, the columns it has in English.
+
+## Note (2026-12-28)
+
+This amends section 2 ("only when the language is not English"). The user asked for the language Claude answers in to
+be an explicit choice, in both menus and in the team file. A chosen language, English included, puts the reply-language
+block last. With none chosen, a second block, `blocks/en/reply-language-mirror.md`, asks Claude to reply in the
+language the person writes in, in every persona session and team member. A plain session and `rein mcp` get the line
+only when a language is chosen or asked for. `options.lang` of a run keeps its meaning, the language of rein's
+messages; `options.langChosen` records that it was chosen for the answers too.

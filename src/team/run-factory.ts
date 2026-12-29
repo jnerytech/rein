@@ -89,6 +89,8 @@ function tuningFields(tuning: Tuning): Tuning {
 
 export interface CreateRunOptions {
   now?: Date;
+  /** The language of rein's messages when the definition chooses none: the menu's, or `--lang`'s. */
+  lang?: string;
   /** Run ids to skip, besides those in the registry (taken by a concurrent start). */
   taken?: string[];
   /** A registry folder to use instead of `ports.runs`. */
@@ -147,7 +149,8 @@ function freeRunId(id: string, cwd: string, members: readonly string[], repo: st
 export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateRunOptions = {}, ports: TeamPorts = realPorts()): TeamRun {
   const { taken = [], tuningOf = NO_TUNING, workspaceOf = ALL_WORKTREES, profiles = NO_PROFILES, programs } = opts;
   const now = opts.now ?? ports.now();
-  const lang = def.lang ?? DEFAULT_LANG;
+  // rein's own messages take `opts.lang` when the definition chooses no language.
+  const lang = def.lang ?? opts.lang ?? DEFAULT_LANG;
   const teamTuning = { model: def.model, effort: def.effort };
   const tuned = (session: { persona: string; model?: string; effort?: string }): Tuning & { pinned: PinnedTuning } => {
     const pinned = pinTuning(session, teamTuning);
@@ -198,6 +201,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
     }),
     options: {
       lang,
+      ...(def.lang === undefined ? {} : { langChosen: true }),
       ...accessOf(def, opts.ownPersonas),
       model: def.model,
       effort: def.effort,

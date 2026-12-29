@@ -279,7 +279,7 @@ describe('team menu: building a team', () => {
     ['Most active members at once (the starting ones included)', 4],
     ['Personas the lead may recruit', 'some'],
     ['Allowed recruits (space to pick, enter to confirm)', ['tester']],
-    ['Language', 'en'],
+    ['What language should Claude answer in?', 'en'],
     ['Cost tier (model and effort of each session)', 'high'],
     ['Advanced options', 'skip'],
     ['Team name (used in session names)', 'dynamic'],
@@ -349,7 +349,7 @@ describe('team menu: building a team', () => {
       'Launch',
       'Change kind (fixed or dynamic)',
       'Change members',
-      'Change language',
+      'Change what language Claude answers in',
       'Change cost tier',
       'Change advanced options',
       'Change name or saving',
@@ -467,7 +467,7 @@ describe('team menu: building a team', () => {
     expect(messages().slice(-4)).toEqual(['Launch?', 'Build a new team', 'Members (space to pick, enter to confirm)', 'Launch?']);
     expect(result).toMatchObject({ def: { members: [{ name: 'reviewer-01', persona: 'reviewer' }] } });
     expect((result as { def: { dynamic?: unknown } }).def.dynamic).toBeUndefined();
-    expect(notes.at(-1)).toContain('Language: English.');
+    expect(notes.at(-1)).toContain('Claude answers in: English.');
   });
 
   it('Ctrl+C at the review cancels everything and saves nothing', async () => {
@@ -719,19 +719,19 @@ describe('team menu: in pt-BR', () => {
     return walk(MENU_TEXTS.en, MENU_TEXTS['pt-BR']);
   }
 
-  it('walks a dynamic team without a word of English, and without asking the language', async () => {
+  it('walks a dynamic team without a word of English, starting on the language given', async () => {
     // Tipo, membros, máximo, recrutas, modelo, effort, avançadas, a lista, o lead, os recrutas, nome, salvar, revisão.
     answers = [
-      'build', 'dynamic', ['developer'], 10, 'all', 'medium', 'open',
+      'build', 'dynamic', ['developer'], 10, 'all', 'pt-BR', 'medium', 'open',
       'lead', NONE, NONE, NONE, 'recruits', NONE, NONE, NONE, 'everyone', NONE, NONE, NONE, 'done', 'idea', 'user', 'launch',
     ];
     const result = await runTeamMenu(catalog, cwd, { back: true, language: language() });
     expect(result).toMatchObject({ kind: 'start', confirmed: true, def: { lang: 'pt-BR' } });
-    expect(messages()).not.toContain('Idioma');
+    expect(messages()).toContain('Em que idioma o Claude deve responder?');
     expect(step('Modelo para a líder').options![0]!.label).toBe('padrão (persona: opus)');
     expect(step('Modelo para os recrutas').options![0]!.label).toBe('padrão (o de cada persona)');
     expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Só este repositório', 'Permissões', 'Limite de cota', 'todos', 'lead', 'developer-01', 'recrutas']);
-    const review = notes.find((n) => n.includes('Idioma: Português (Brasil).'))!;
+    const review = notes.find((n) => n.includes('O Claude responde em: Português (Brasil).'))!;
     expect(review).toMatch(/^nome +persona +modelo·effort +compactação$/m);
     expect(review).toContain('Um limite dinâmico de 10');
     expect(unfold(review)).toContain('Será salva como "idea" para você');
@@ -743,11 +743,11 @@ describe('team menu: in pt-BR', () => {
   });
 
   it('lets the review change the language it was given', async () => {
-    answers = ['build', 'fixed', ['developer'], 'medium', 'skip', 'idea', 'none', 'language', 'en', 'cancel'];
+    answers = ['build', 'fixed', ['developer'], 'pt-BR', 'medium', 'skip', 'idea', 'none', 'language', 'en', 'cancel'];
     const result = await run();
     expect(result).toMatchObject({ def: { lang: 'en' } });
-    expect(messages().slice(-3)).toEqual(['Iniciar?', 'Idioma', 'Iniciar?']);
-    expect(notes.at(-1)).toContain('Idioma: English.');
+    expect(messages().slice(-3)).toEqual(['Iniciar?', 'Em que idioma o Claude deve responder?', 'Iniciar?']);
+    expect(notes.at(-1)).toContain('O Claude responde em: English.');
   });
 
   it('asks again, in pt-BR, until a fixed team has a member', async () => {
@@ -766,8 +766,8 @@ describe('team menu: in pt-BR', () => {
     const result = await run();
     expect(result).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(step('Iniciar uma equipe salva').options![0]!.hint).toContain('inválida: Persona desconhecida "nobody" para o membro "x-01".');
-    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Só este repositório', 'Cancelar']);
-    expect(notes[0]).toContain('Idioma: Português (Brasil).');
+    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma das respostas do Claude', 'Mudar o tier de custo', 'Só este repositório', 'Cancelar']);
+    expect(notes[0]).toContain('O Claude responde em: Português (Brasil).');
   });
 
   const lastPath = () => join(process.env.XDG_CONFIG_HOME!, 'rein', 'last.json');
@@ -776,18 +776,20 @@ describe('team menu: in pt-BR', () => {
     writeFileSync(lastPath(), JSON.stringify({ lang }));
   }
 
-  it("starts a saved team that names no language in the menu's, which is English unless given", async () => {
+  it('leaves a saved team that names no language to answer in the one written in, unless one is given', async () => {
     remember('pt-BR');
     saveTeamFile(userTeams(), 'mine', developerTeam);
     answers = ['saved', 'mine', 'launch'];
-    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { lang: 'en' } });
-    expect(notes.at(-1)).toContain('Language: English.');
+    const asWritten = await runTeamMenu(catalog, cwd);
+    expect(asWritten).toMatchObject({ confirmed: true });
+    expect((asWritten as { def: object }).def).not.toHaveProperty('lang');
+    expect(notes.at(-1)).toContain('Claude answers in: the language you write in.');
 
     asked.length = 0;
     answers = ['saved', 'mine', 'launch'];
     expect(await runTeamMenu(catalog, cwd, { language: language() })).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
-    expect(notes.at(-1)).toContain('Idioma: Português (Brasil).');
-    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Só este repositório', 'Cancelar']);
+    expect(notes.at(-1)).toContain('O Claude responde em: Português (Brasil).');
+    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma das respostas do Claude', 'Mudar o tier de custo', 'Só este repositório', 'Cancelar']);
   });
 
   it("keeps a saved team's own language, and remembers none", async () => {
@@ -795,14 +797,14 @@ describe('team menu: in pt-BR', () => {
     saveTeamFile(userTeams(), 'mine', { ...developerTeam, lang: 'en' });
     answers = ['saved', 'mine', 'launch'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ def: { lang: 'en' } });
-    expect(notes.at(-1)).toContain('Language: English.');
+    expect(notes.at(-1)).toContain('Claude answers in: English.');
     // The old value stays as it was, and a change is for this run only.
     expect(JSON.parse(readFileSync(lastPath(), 'utf8')).lang).toBe('pt-BR');
 
     asked.length = 0;
     answers = ['saved', 'mine', 'language', 'pt-BR', 'launch', 'startOnly'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
-    expect(step('Language').initialValue).toBe('en');
+    expect(step('What language should Claude answer in?').initialValue).toBe('en');
     expect(JSON.parse(readFileSync(lastPath(), 'utf8')).lang).toBe('pt-BR');
   });
 
@@ -813,7 +815,7 @@ describe('team menu: in pt-BR', () => {
     expect(step('Retomar uma equipe').options![0]!.hint).toContain('líder parada · 1/1 membro parado · agora há pouco');
 
     asked.length = 0;
-    answers = ['build', 'fixed', ['developer'], 'medium', 'open', 'everyone', NONE, NONE, '\u0000other', CANCEL];
+    answers = ['build', 'fixed', ['developer'], 'pt-BR', 'medium', 'open', 'everyone', NONE, NONE, '\u0000other', CANCEL];
     await expect(run()).rejects.toBeInstanceOf(MenuCancelled);
     const typed = asked.at(-1) as Asked & { validate: (value: string) => string | undefined };
     expect(typed.validate('5')).toMatch(/^Janela de auto-compactação inválida "5" para todos\./);
@@ -833,7 +835,7 @@ describe('team menu: Esc', () => {
     ['Most active members at once (the starting ones included)', 4],
     ['Personas the lead may recruit', 'some'],
     ['Allowed recruits (space to pick, enter to confirm)', ['tester']],
-    ['Language', 'en'],
+    ['What language should Claude answer in?', 'en'],
     [TIER, 'high'],
     ['Advanced options', 'skip'],
     [NAME, 'dynamic'],
@@ -877,7 +879,7 @@ describe('team menu: Esc', () => {
     saveTeamFile(userTeams(), 'mine', developerTeam);
     answers = ['saved', 'mine', 'language', ESC, ESC, ESC, ESC];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
-    expect(messages()).toEqual(['Team', 'Start a saved team', 'Launch?', 'Language', 'Launch?', 'Start a saved team', 'Team']);
+    expect(messages()).toEqual(['Team', 'Start a saved team', 'Launch?', 'What language should Claude answer in?', 'Launch?', 'Start a saved team', 'Team']);
     expect(asked.map((a) => a.hints!.some((h) => h.includes('Esc:')))).toEqual([false, true, true, true, true, true, false]);
   });
 
@@ -1005,6 +1007,40 @@ describe('team menu: where members work', () => {
     expect(messages()).not.toContain(question);
     expect(review()).toContain('All members will work in ');
     expect(review()).toContain('To change where members work, choose "Change where members work".');
+  });
+});
+
+describe('team menu: what language Claude answers in', () => {
+  const question = 'What language should Claude answer in?';
+  const file = () => join(userTeams(), 'mine.json');
+  const written = () => JSON.parse(readFileSync(file(), 'utf8'));
+  const defOf = (result: unknown) => (result as { def: Record<string, unknown> }).def;
+
+  it('is asked of a new team, starting on the language written in, and keeps none in the team file', async () => {
+    answers = ['build', 'fixed', ['developer'], '', 'medium', 'skip', 'mine', 'user', 'cancel'];
+    const result = await runTeamMenu(catalog, cwd);
+    const asks = asked.find((a) => a.message === question)!;
+    expect(asks.initialValue).toBe('');
+    expect(labels(asks)).toEqual(['The one I write in', 'Português (Brasil)', 'English', 'Another one (a language code)']);
+    expect(defOf(result)).not.toHaveProperty('lang');
+    expect(written()).not.toHaveProperty('lang');
+    expect(unfold(notes.join('\n'))).toContain('Claude answers in: the language you write in.');
+  });
+
+  it('takes another language by its code, and keeps it in the team file', async () => {
+    answers = ['build', 'fixed', ['developer'], '\u0000other', 'es', 'medium', 'skip', 'mine', 'user', 'cancel'];
+    expect(defOf(await runTeamMenu(catalog, cwd)).lang).toBe('es');
+    expect(written().lang).toBe('es');
+    expect(unfold(notes.join('\n'))).toContain('Claude answers in: Spanish (es).');
+  });
+
+  it('is changed under Launch for a saved team, also back to the language written in', async () => {
+    saveTeamFile(userTeams(), 'mine', { ...developerTeam, lang: 'pt-BR' });
+    answers = ['saved', 'mine', 'language', '', 'launch', 'saveStart'];
+    const result = await runTeamMenu(catalog, cwd);
+    expect(asked.find((a) => a.message === question)!.initialValue).toBe('pt-BR');
+    expect(defOf(result)).not.toHaveProperty('lang');
+    expect(written()).toEqual(developerTeam);
   });
 });
 

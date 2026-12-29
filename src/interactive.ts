@@ -14,7 +14,7 @@ import { home, reinConfigDir } from './locations.js';
 import { tildePath } from './file-place.js';
 import { clean } from './shared/clean-text.js';
 import type { MenuTexts } from './menu-texts.js';
-import { LANG_LABELS, menuLanguage, type MenuLanguage } from './menu-language.js';
+import { menuLanguage, type MenuLanguage } from './menu-language.js';
 import { ask, askStep, BACK, walk, wordKeyHints, type Step } from './prompts.js';
 import {
   DEFAULT_LANG,
@@ -28,7 +28,8 @@ import {
   type SessionMode,
 } from './options.js';
 import { complementNames, interfaceDescription, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
-import { matchLang } from './lang.js';
+import { normalizeLang } from './lang.js';
+import { answerLanguage, askAnswerLanguage } from './answer-language.js';
 import { RefusedError } from './errors.js';
 import { readBoardMode } from './storage.js';
 import { insideSession } from './connection.js';
@@ -352,6 +353,12 @@ function sessionLine({ session, resumeId, name }: LaunchOptions, saved: string |
   return name ? `${words.new}: ${clean(name)}` : words.new;
 }
 
+/** The persona, and the language of its text where that is not English: a user's own persona may have another. */
+function personaLabel(catalog: PersonaCatalog, persona: string, lang: string): string {
+  const text = resolveVariant(catalog.get(persona)!, lang).variant.lang;
+  return text === DEFAULT_LANG ? persona : `${persona} (${text})`;
+}
+
 /** What the session is, in a few lines: who, with which model, what it may do and where it writes. The command is a choice of the last question. */
 function showSummary(options: LaunchOptions, { catalog, cwd, writes, saved }: { catalog: PersonaCatalog; cwd: string; writes: string[]; saved?: string }, t: MenuTexts): void {
   const words = t.session;
@@ -360,7 +367,8 @@ function showSummary(options: LaunchOptions, { catalog, cwd, writes, saved }: { 
   const unset = options.session === 'new' ? words.claudeModel : words.savedModel;
   const rows = [
     [words.message, sessionLine(options, saved, words)],
-    [words.persona, persona ? `${persona} (${lang})` : words.noneHint],
+    [words.persona, persona ? personaLabel(catalog, persona, lang) : words.noneHint],
+    [t.answers.row, answerLanguage(t, options.langChosen ? lang : undefined)],
     [words.model, [model ?? unset, ...(effort ? [`${words.effort.toLowerCase()} ${effort}`] : [])].join(', ')],
     [words.permissions, `${permission}: ${words.permissionHints[permission]}`],
     ...(writes.length ? writes : [cwd]).map((path) => [writes.length ? words.writes : words.worksIn, clean(tildePath(path, home()))]),
@@ -381,15 +389,15 @@ function showCommand(options: LaunchOptions, { catalog, claudeBin, lang }: { cat
   note(formatCommand(claudeBin, args, promptLabel, 'rein settings', terminalShell()), t.session.command);
 }
 
-/** The last question: start or not, or with `offerLanguage` change the language given on the way in. `show` prints the command, and the question comes again. */
-async function askLaunch(offerLanguage: boolean, show: () => void, t: MenuTexts): Promise<'launch' | 'language' | 'cancel' | typeof BACK> {
+/** The last question: start or not, or change the language of the answers. `show` prints the command, and the question comes again. */
+async function askLaunch(show: () => void, t: MenuTexts): Promise<'launch' | 'language' | 'cancel' | typeof BACK> {
   for (;;) {
     const picked = await askStep(
       select<'launch' | 'language' | 'command' | 'cancel'>({
         message: t.session.launch,
         options: [
           { value: 'launch', label: t.session.launchChoice },
-          ...(offerLanguage ? [{ value: 'language' as const, label: t.session.changeLanguage }] : []),
+          { value: 'language', label: t.answers.change },
           { value: 'command', label: t.session.showCommand },
           { value: 'cancel', label: t.session.cancel, hint: t.session.cancelHint },
         ],
@@ -447,7 +455,11 @@ export async function runInteractive(
   const personaNames = [...catalog.keys()];
   // The answers so far: a step asked again starts on them.
   let persona = validDefault(last.persona, [...personaNames, NONE]);
-  let lang = language.lang;
+  // What Claude answers in, asked in the steps; `--lang` or REIN_LANG is where the question starts.
+  const given = language.given === undefined ? undefined : normalizeLang(language.given);
+  let reply = given;
+  /** The language of the persona's text and of the session: the one chosen for the answers, else the menu's. */
+  const lang = (): string => reply ?? language.lang;
   /** The mode of a guided session: its own choice, with the safe one first, whatever the mode last chosen for common sessions. */
   let guidedPermission: PermissionMode = CONTEXT_NEW_PERMISSION;
   let permission: PermissionMode = last.permission && isPermissionMode(last.permission) ? last.permission : 'yolo';
@@ -465,23 +477,6 @@ export async function runInteractive(
   let options!: LaunchOptions;
   let confirmed = false;
 
-  const langsOf = (): string[] => (persona ? [...catalog.get(persona)!.variants.keys()] : []);
-  /** A language given on the way in, when the persona has a choice to make. */
-  const givenLang = (): string | undefined => {
-    const langs = langsOf();
-    return language.given && langs.length > 1 ? matchLang(language.given, langs) : undefined;
-  };
-  const askLang = (): Promise<string> => {
-    const langs = langsOf();
-    return askStep(
-      select<string>({
-        message: t.session.language,
-        options: langs.map((value) => ({ value, label: LANG_LABELS[value] ?? value })),
-        initialValue: matchLang(lang, langs) ?? validDefault(DEFAULT_LANG, langs),
-      }),
-      t,
-    );
-  };
   const resumeIdOf = (): string | undefined => (sessionChoice.startsWith('id:') ? sessionChoice.slice(3) : undefined);
   const sessionOf = (): SessionMode => (resumeIdOf() ? 'resume' : (sessionChoice as SessionMode));
 
@@ -546,24 +541,14 @@ export async function runInteractive(
     return 'next';
   };
 
-  const langStep: Step = async () => {
-    if (quick) return 'skip';
-    const langs = langsOf();
-    // A language given on the way in is not asked; the last step offers to change it.
-    const given = givenLang();
-    if (given) {
-      if (!langs.includes(lang)) lang = given;
-      return 'skip';
-    }
-    if (langs.length <= 1) {
-      lang = language.lang;
-      return 'skip';
-    }
-    const picked = await askLang();
+  const askReply = async (): Promise<'next' | 'back'> => {
+    const picked = await askAnswerLanguage(t, reply);
     if (picked === BACK) return 'back';
-    lang = picked;
+    reply = picked;
     return 'next';
   };
+
+  const replyStep: Step = async () => (quick ? 'skip' : askReply());
 
   const permissionStep: Step = async () => {
     if (quick) return 'skip';
@@ -582,7 +567,7 @@ export async function runInteractive(
   };
 
   // "default" leaves the field unset: the persona's value applies, else Claude Code's.
-  const declared = (): Tuning => (persona ? personaTuning(catalog.get(persona)!, lang) : {});
+  const declared = (): Tuning => (persona ? personaTuning(catalog.get(persona)!, lang()) : {});
 
   const modelStep: Step = async () => {
     if (quick) return 'skip';
@@ -671,7 +656,8 @@ export async function runInteractive(
       const session = sessionOf();
       const chosen: LaunchOptions = {
         persona: persona || undefined,
-        lang,
+        lang: lang(),
+        ...(reply === undefined ? {} : { langChosen: true }),
         permission: launchMode(),
         model: model || undefined,
         effort: effort || undefined,
@@ -684,15 +670,14 @@ export async function runInteractive(
       options = withPromptRefresh(chosen, claudeBin);
 
       showSummary(options, { catalog, cwd, writes: guidedFiles(), saved: savedSessions().find(({ id }) => id === resumeIdOf())?.name }, t);
-      const decision = await askLaunch(Boolean(givenLang()), () => showCommand(options, { catalog, claudeBin, lang }, t), t);
+      const decision = await askLaunch(() => showCommand(options, { catalog, claudeBin, lang: lang() }, t), t);
       if (decision === BACK) return 'back';
       if (decision !== 'language') {
         confirmed = decision === 'launch';
         return 'next';
       }
       // Esc on the language list leaves the language as it was.
-      const picked = await askLang();
-      if (picked !== BACK) lang = picked;
+      await askReply();
     }
   };
 
@@ -701,7 +686,7 @@ export async function runInteractive(
     guidedPermission = CONTEXT_NEW_PERMISSION;
     guided = plan;
     persona = CREATOR;
-    lang = language.lang;
+    reply = given;
     model = NONE;
     effort = NONE;
     sessionChoice = 'new';
@@ -733,9 +718,9 @@ export async function runInteractive(
     return answered(picked, (chosen) => {
       const target = contextTarget(cwd, chosen, undefined);
       // Read when they are asked for: the last step may still change the session's language.
-      const copies = () => copyPaths('context', [chosen], lang, cwd);
+      const copies = () => copyPaths('context', [chosen], lang(), cwd);
       // The maintainer is offered in the default mode only, so the prompt is made once the mode is chosen.
-      startGuided({ prompt: (mode) => contextNewPrompt([chosen], [target], copies(), lang, maintainerOffer(cwd, catalog, mode)), target: [target], copies });
+      startGuided({ prompt: (mode) => contextNewPrompt([chosen], [target], copies(), lang(), maintainerOffer(cwd, catalog, mode)), target: [target], copies });
     });
   };
 
@@ -795,7 +780,7 @@ export async function runInteractive(
     profileChoice = picked;
     return 'next';
   };
-  const steps = [personaStep, continueStep, langStep, permissionStep, modelStep, effortStep, profileStep, sessionStep, nameStep, launchStep];
+  const steps = [personaStep, continueStep, replyStep, permissionStep, modelStep, effortStep, profileStep, sessionStep, nameStep, launchStep];
   let start = validDefault(last.start, START_CHOICES) ?? 'persona';
   // Where the cursor starts on Start: back from the settings, on them.
   let at: MenuRow = start;

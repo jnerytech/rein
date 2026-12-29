@@ -214,17 +214,19 @@ function copyLines(targets: readonly ContextTarget[], copies: readonly string[],
 export function contextNewLaunch(
   request: ContextNewRequest,
   personas: ReadonlySet<string>,
-  lang: string = DEFAULT_LANG,
+  chosen?: string,
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
   maintainer?: MaintainerOffer,
 ): { options: LaunchOptions; targets: ContextTarget[]; copies: string[] } {
+  const lang = chosen ?? DEFAULT_LANG;
   if (!personas.has(CREATOR)) throw usage((t) => t.contextErrors.creatorMissing(CREATOR));
   const targets = request.names.map((name) => contextTarget(cwd, name, request.layer, env));
   const copies = copyPaths('context', request.names, lang, cwd, env);
   const options: LaunchOptions = {
     persona: CREATOR,
     lang,
+    ...(chosen === undefined ? {} : { langChosen: true }),
     permission: request.permission ?? CONTEXT_NEW_PERMISSION,
     session: 'new',
     passthrough: [...creatorModeFlags(request.permission ?? CONTEXT_NEW_PERMISSION), ...CONTEXT_NEW_FLAGS, contextNewPrompt(request.names, targets, copies, lang, maintainer)],

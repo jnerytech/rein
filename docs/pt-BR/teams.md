@@ -95,7 +95,8 @@ só as escolhas que existem:
 - **Montar uma equipe nova**: **Membros fixos** (você escolhe os membros agora) ou **Dinâmica** (a líder
   recruta conforme precisar; veja [Equipes dinâmicas](team-lifecycle.md#equipes-dinâmicas)).
 
-Uma equipe nova pergunta os membros (a líder sempre está lá) e o idioma. Num repositório git, pergunta depois onde os
+Uma equipe nova pergunta os membros (a líder sempre está lá) e
+[em que idioma o Claude responde](usage.md#idioma-das-respostas). Num repositório git, pergunta depois onde os
 membros que escrevem código trabalham: **Cada um numa pasta própria (git worktree)**, a resposta já marcada, que ocupa
 mais disco, ou **Todos nesta pasta**, onde dividem os arquivos e a branch
 ([worktrees](worktrees.md#onde-os-membros-trabalham-git-worktrees)). Então vem o
@@ -119,18 +120,18 @@ Antes de a equipe abrir, o rein pode pedir que você aceite preferências e fato
 Antes de iniciar, o rein mostra um resumo: uma tabela com a persona, o modelo·effort (`*` marca o valor da
 persona no tier da equipe) e a janela de compactação (`400k`; `do claude` quando o rein não passa nenhuma) de cada sessão, o
 tier (`Tier de custo: medium.`), onde os membros trabalham e, com worktrees, a pasta em que são criadas (ou por que
-não há), como os nomes de sessão são formados, as escolhas dos recrutas (equipe dinâmica), o modo de permissão, o idioma (`Idioma: Português (Brasil).`) e, para uma equipe que você escolheu salvar, `Será
+não há), como os nomes de sessão são formados, as escolhas dos recrutas (equipe dinâmica), o modo de permissão, em que idioma o Claude responde (`O Claude responde em: o idioma em que você escrever.`) e, para uma equipe que você escolheu salvar, `Será
 salva como "<name>" … ao Iniciar ou Cancelar (Ctrl+C não salva).` Depois pergunta:
 
 | Escolha | O que faz |
 | --- | --- |
 | **Iniciar** | Inicia a equipe. |
-| **Mudar o tipo (fixa ou dinâmica)**, **Mudar os membros** (**Mudar os membros iniciais** numa equipe dinâmica), **Mudar o recrutamento** (equipe dinâmica), **Mudar o idioma**, **Mudar o tier de custo**, **Mudar onde os membros trabalham** (num repositório git), **Mudar as opções avançadas**, **Mudar os perfis** (num projeto com perfis), **Mudar o nome ou onde salvar** | Pergunta de novo só essa parte e volta ao resumo. Só para equipes novas, exceto **Mudar o idioma**, **Mudar o tier de custo**, **Mudar onde os membros trabalham** e **Mudar os perfis**, que as equipes salvas também oferecem. |
+| **Mudar o tipo (fixa ou dinâmica)**, **Mudar os membros** (**Mudar os membros iniciais** numa equipe dinâmica), **Mudar o recrutamento** (equipe dinâmica), **Mudar o idioma das respostas do Claude**, **Mudar o tier de custo**, **Mudar onde os membros trabalham** (num repositório git), **Mudar as opções avançadas**, **Mudar os perfis** (num projeto com perfis), **Mudar o nome ou onde salvar** | Pergunta de novo só essa parte e volta ao resumo. Só para equipes novas, exceto **Mudar o idioma das respostas do Claude**, **Mudar o tier de custo**, **Mudar onde os membros trabalham** e **Mudar os perfis**, que as equipes salvas também oferecem. |
 | **Cancelar** | Sai sem iniciar nada. |
 
 Uma equipe nova é salva quando você sai do resumo, com **Iniciar** ou **Cancelar**. Ctrl+C não salva nada.
 
-O resumo de uma equipe salva diz onde os membros trabalham e oferece **Iniciar**, **Mudar o idioma**, **Mudar o tier de
+O resumo de uma equipe salva diz onde os membros trabalham e oferece **Iniciar**, **Mudar o idioma das respostas do Claude**, **Mudar o tier de
 custo**, **Mudar onde os membros trabalham** (num repositório git), **Só este repositório**, **Mudar os
 perfis** (num projeto com perfis) e **Cancelar**. As mudanças ali valem para esta partida até você dizer o contrário: em **Iniciar** ou **Cancelar**, o rein pergunta
 uma vez se deve salvá-las no arquivo da equipe.
@@ -476,9 +477,10 @@ roda no terminal roda ali; um membro cuja pasta não existe não ganha sessão. 
 PowerShell: veja [os comandos impressos](usage.md#opções).
 
 **Idioma.** Os prompts de uma equipe (as personas, o preâmbulo dos membros, o prompt de equipe da líder e a primeira mensagem
-que cada membro recebe) são em inglês, que é o que um modelo lê melhor. `--lang` define o idioma em que os membros respondem e
-o do que o rein imprime. Ele é escolhido do mesmo jeito que numa sessão avulsa (veja
-[`--lang`](usage.md#uso)), então `--lang pt` dá a equipe inteira em português para você.
+que cada membro recebe) são em inglês, que é o que um modelo lê melhor. Sem uma escolha, a líder e os membros respondem
+no idioma em que você escreve. `--lang`, ou `lang` no arquivo da equipe, define o idioma em que respondem e
+o do que o rein imprime, como numa sessão avulsa (veja [Idioma das respostas](usage.md#idioma-das-respostas)),
+então `--lang pt` dá a equipe inteira em português para você.
 
 **Modelo e effort por sessão.** Sem `--model`/`--effort`, cada sessão roda com o que a persona dela tem
 no [tier de custo](usage.md#tiers-de-custo) da equipe. Em `medium`, o padrão,

@@ -1,0 +1,1 @@
+Reply to the user in the language they write in, whatever the language of these instructions and of the files. Write code, comments, commit messages and files in the language the project already uses; in English when it has none.

@@ -165,7 +165,7 @@ export async function finishPendingReview(personas: ReadonlySet<string>, texts: 
  * One session for the files of `names` (`all` and personas), in the project's default layer, as `rein context new` runs it. The caller has opened the project.
  * `profileOf` gives the `.env` profile the session runs with (ADR 0018), asked once the session really starts; without one the session is as it was.
  */
-export async function guidedContextSession(names: string[], catalog: PersonaCatalog, lang: string | undefined, profileOf: () => ProfileSession | undefined | Promise<ProfileSession | undefined> = () => undefined): Promise<ContextSessionResult> {
+export async function guidedContextSession(names: string[], catalog: PersonaCatalog, lang: string | undefined, profileOf: () => ProfileSession | undefined | Promise<ProfileSession | undefined> = () => undefined, chosen = false): Promise<ContextSessionResult> {
   const { texts } = menuLanguage(lang);
   const personas = complementNames();
   await finishPendingReview(personas, texts);
@@ -174,7 +174,7 @@ export async function guidedContextSession(names: string[], catalog: PersonaCata
   const profile = await withTranslator(await profileOf(), process.env, texts);
   try {
     const maintainer = maintainerOffer(process.cwd(), catalog);
-    const { options, targets, copies } = contextNewLaunch({ names }, new Set(catalog.keys()), lang ?? DEFAULT_LANG, process.cwd(), process.env, maintainer);
+    const { options, targets, copies } = contextNewLaunch({ names }, new Set(catalog.keys()), chosen ? lang : undefined, process.cwd(), process.env, maintainer);
     for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
     const guard = contextNewSession(targets, personas, bin, texts, { permission: options.permission, copies, maintainer });
     // `runSession` stops the translator as soon as claude ends, before the review; this covers a start that failed before it.

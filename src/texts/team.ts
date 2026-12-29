@@ -124,7 +124,6 @@ export const teamEn = {
     anyPersona: 'Any persona',
     choosePersonas: 'Choose them',
     allowed: 'Allowed recruits (space to pick, enter to confirm)',
-    language: 'Language',
 
     /** Who a model, effort or window question is about, after "for". */
     who: { everyone: 'everyone', lead: 'the lead', recruits: 'recruits' },
@@ -209,7 +208,6 @@ export const teamEn = {
     changeMembers: 'Change members',
     changeStartingMembers: 'Change starting members',
     changeRecruiting: 'Change recruiting',
-    changeLanguage: 'Change language',
     changeTier: 'Change cost tier',
     changeAdvanced: 'Change advanced options',
     changeName: 'Change name or saving',
@@ -332,7 +330,6 @@ export const teamPt: typeof teamEn = {
     anyPersona: 'Qualquer persona',
     choosePersonas: 'Escolher quais',
     allowed: 'Recrutas permitidos (espaço marca, enter confirma)',
-    language: 'Idioma',
 
     who: { everyone: 'todos', lead: 'a líder', recruits: 'os recrutas' },
     entry: { everyone: 'todos', lead: 'lead', recruits: 'recrutas' },
@@ -412,7 +409,6 @@ export const teamPt: typeof teamEn = {
     changeMembers: 'Mudar os membros',
     changeStartingMembers: 'Mudar os membros iniciais',
     changeRecruiting: 'Mudar o recrutamento',
-    changeLanguage: 'Mudar o idioma',
     changeTier: 'Mudar o tier de custo',
     changeAdvanced: 'Mudar as opções avançadas',
     changeName: 'Mudar o nome ou onde salvar',

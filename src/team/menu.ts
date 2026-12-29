@@ -1,6 +1,6 @@
 import { multiselect, note, outro, select, text, type Option } from '../clack.js';
 import { parseWindow, resolveWindow } from '../command.js';
-import { LANG_LABELS, menuLanguage, type MenuLanguage } from '../menu-language.js';
+import { menuLanguage, type MenuLanguage } from '../menu-language.js';
 import { ask, askStep, BACK, choose, type Choice, waitStep, walk, wordKeyHints, type Step } from '../prompts.js';
 import { tildePath } from '../file-place.js';
 import { claudeBin } from '../launch.js';
@@ -19,7 +19,8 @@ import {
   LEAD_PERSONA,
   type Tuning,
 } from '../personas.js';
-import { matchLang } from '../lang.js';
+import { normalizeLang } from '../lang.js';
+import { answerLanguage, askAnswerLanguage } from '../answer-language.js';
 import { saidIn } from '../say.js';
 import { cleanState, isHeld, normalizeQuota, withoutIdleMargins, parseLimits, QUOTA_WINDOWS, type QuotaOptions } from '../shared/quota.js';
 import { setQuota } from './quota.js';
@@ -119,13 +120,6 @@ function fold(text: string, width: number = (process.stdout.columns || 80) - 8):
 }
 
 type Group = 'resume' | 'saved' | 'build';
-
-const langOptions = (langs: string[]): Choice<string>[] => langs.map((value) => ({ value, label: LANG_LABELS[value] ?? value }));
-
-/** The languages any of these personas comes in. */
-function languagesOf(catalog: PersonaCatalog, personas: string[]): string[] {
-  return [...new Set(personas.flatMap((p) => [...catalog.get(p)!.variants.keys()]))];
-}
 
 /** The teams the menu can offer: those saved, and the runs of this folder that can be resumed, the ones stopped on purpose last. */
 interface Offered {
@@ -248,8 +242,7 @@ interface SavedScreen {
   team: SavedTeam & { def: TeamDef };
   /** The team as it is to start. */
   def: TeamDef;
-  langs: string[];
-  /** The language as the screen first showed it: one only filled in for a file without it is not a change. */
+  /** The language as the screen first showed it: one given on the way in is not a change. */
   shownLang: string | undefined;
   pick: TeamPick;
   profileSteps: Step[];
@@ -260,39 +253,38 @@ type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'repoOnly' | '
 
 function openSaved(t: MenuTexts, catalog: PersonaCatalog, cwd: string, team: SavedScreen['team'], language: MenuLanguage): SavedScreen {
   const def: TeamDef = { ...team.def, members: numberMembers(team.def.members) };
-  const recruitable = def.dynamic ? (def.dynamic.allow ?? [...catalog.keys()]) : [];
-  const langs = languagesOf(catalog, [LEAD_PERSONA, ...def.members.map((m) => m.persona), ...recruitable]);
-  // As `rein team <name>` does, a language given on the way in wins over the team file's. A file
-  // that names none takes the menu's.
-  if (language.given || !def.lang) def.lang = matchLang(language.lang, langs) ?? language.lang;
+  // As `rein team <name>` does, a language given on the way in wins over the team file's. A file that names none
+  // leaves the answers in the language the person writes in.
+  if (language.given) def.lang = normalizeLang(language.given);
   const pick = teamPickOf(cwd, team.name, process.env);
   // A profile is Claude Code's: one kept for a member from before it ran on another program is not used.
   for (const name of otherPrograms(def)) delete pick.byMember[name];
   const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => onClaude(def), () => team.name);
   const hasProfiles = sessionProfiles(cwd, process.env).profiles.length > 0;
-  return { t, catalog, cwd, team, def, langs, shownLang: def.lang, pick, profileSteps, hasProfiles };
+  return { t, catalog, cwd, team, def, shownLang: def.lang, pick, profileSteps, hasProfiles };
 }
 
 /** The team's file with what this screen changed, or undefined when nothing did. */
 function editedTeam({ team, def, shownLang }: SavedScreen): TeamDef | undefined {
-  const lang = def.lang !== shownLang ? def.lang : undefined;
+  const spoken = def.lang !== shownLang;
   const tier = (def.tier ?? DEFAULT_TIER) !== (team.def.tier ?? DEFAULT_TIER) ? def.tier : undefined;
   const worktrees = (def.worktrees !== false) !== (team.def.worktrees !== false) ? def.worktrees !== false : undefined;
   const repoOnly = Boolean(def.repoOnly) !== Boolean(team.def.repoOnly) ? Boolean(def.repoOnly) : undefined;
-  if (lang === undefined && tier === undefined && worktrees === undefined && repoOnly === undefined) return undefined;
+  if (!spoken && tier === undefined && worktrees === undefined && repoOnly === undefined) return undefined;
   const edited = changedTeam(team.def, { tier, worktrees });
-  if (lang !== undefined) edited.lang = lang;
+  if (spoken && def.lang !== undefined) edited.lang = def.lang;
+  if (spoken && def.lang === undefined) delete edited.lang;
   if (repoOnly === true) edited.repoOnly = true;
   if (repoOnly === false) delete edited.repoOnly;
   return edited;
 }
 
 /** Shows the team and asks what to do with it. */
-function askSavedChoice({ t, catalog, cwd, team, def, langs, pick, hasProfiles }: SavedScreen): Promise<SavedChoice | typeof BACK> {
+function askSavedChoice({ t, catalog, cwd, team, def, pick, hasProfiles }: SavedScreen): Promise<SavedChoice | typeof BACK> {
   const words = t.team;
   const warnings = validateTeam(def, new Set(catalog.keys()), t.problems).concat(autoLines(t, def, { team: team.name, cwd, profile: teamPickFlags(pick) }));
   const shown = summary(t, def, cwd, `${runFolderName(cwd)}-${team.name}-NN`, warnings, catalog);
-  const spoken = langs.length > 1 ? `\n${t.summary.language(LANG_LABELS[def.lang!] ?? def.lang!)}` : '';
+  const spoken = `\n${t.answers.summary(answerLanguage(t, def.lang))}`;
   const profiles = hasProfiles ? `\n${teamPickState(t, pick, sessionProfiles(cwd, process.env).first)}` : '';
   const inGit = 'base' in gitBase(cwd);
   const change = inGit ? `\n${t.summary.changeWorkplaceHow(words.changeWorkplace)}` : '';
@@ -302,7 +294,7 @@ function askSavedChoice({ t, catalog, cwd, team, def, langs, pick, hasProfiles }
     words.launch,
     [
       { value: 'launch', label: words.launchChoice },
-      ...(langs.length > 1 ? [{ value: 'language' as const, label: words.changeLanguage }] : []),
+      { value: 'language', label: t.answers.change },
       { value: 'tier', label: words.changeTier },
       ...(inGit ? [{ value: 'worktrees' as const, label: words.changeWorkplace, hint: def.worktrees === false ? words.worktreesOff : undefined }] : []),
       { value: 'repoOnly', label: words.repoOnly, hint: def.repoOnly ? words.repoOnlyOn : undefined },
@@ -320,11 +312,11 @@ async function changeSavedWorktrees(t: MenuTexts, def: TeamDef): Promise<void> {
   if (on === false) def.worktrees = false;
 }
 
-async function changeSaved({ t, catalog, def, langs, pick, profileSteps }: SavedScreen, what: Exclude<SavedChoice, 'launch' | 'cancel'>): Promise<void> {
+async function changeSaved({ t, catalog, def, pick, profileSteps }: SavedScreen, what: Exclude<SavedChoice, 'launch' | 'cancel'>): Promise<void> {
   if (what === 'language') {
-    const current: string = matchLang(def.lang!, langs) ?? DEFAULT_LANG;
-    const picked = await choose(t, t.team.language, langOptions(langs), current);
-    if (picked !== BACK) def.lang = picked;
+    const picked = await askAnswerLanguage(t, def.lang);
+    if (picked === undefined) delete def.lang;
+    else if (picked !== BACK) def.lang = picked;
   } else if (what === 'tier') {
     const tier = await askTier(t, def, catalog, def.tier ?? DEFAULT_TIER);
     if (tier !== BACK) def.tier = tier;
@@ -669,7 +661,8 @@ interface Draft {
   max: number;
   recruits: 'all' | 'some';
   allow: string[];
-  lang: string;
+  /** What Claude answers in; absent: in the language the person writes in. */
+  reply?: string;
   tier: Tier;
   /** Whether members that write code get a git worktree each (ADR 0005, section 8). */
   worktrees: boolean;
@@ -693,7 +686,7 @@ function chosenHint(d: Draft, key: string): string | undefined {
 /** The definition the draft describes. */
 function draftDef(d: Draft): TeamDef {
   const def = teamFromPersonas(d.members);
-  def.lang = d.lang;
+  if (d.reply !== undefined) def.lang = d.reply;
   def.tier = d.tier;
   if (!d.worktrees) def.worktrees = false;
   if (d.repoOnly) def.repoOnly = true;
@@ -762,7 +755,7 @@ async function buildTeam(
     max: DEFAULT_DYNAMIC_MAX,
     recruits: 'all',
     allow: [],
-    lang: language.lang,
+    reply: language.given === undefined ? undefined : normalizeLang(language.given),
     tier: DEFAULT_TIER,
     worktrees: true,
     repoOnly: false,
@@ -770,6 +763,9 @@ async function buildTeam(
     chosen: {},
     save: defaultTeamSource(cwd),
   };
+
+  /** The language of rein's messages of the team and of its persona texts: the one chosen for the answers, else the menu's. */
+  const textLang = (): string => d.reply ?? language.lang;
 
   const drawn = drawnName(cwd);
   // Claude's name ideas, asked for as soon as the members are known so they are ready by the name step.
@@ -781,7 +777,8 @@ async function buildTeam(
     if (d.dynamic) return Promise.resolve([]);
     // They go to the account of the Claude Code folder, after the stops and the question of `rein team` (ADR 0012, section 10):
     // while one of them is still to come, rein's own ideas do.
-    if (account?.lang !== d.lang) account = { lang: d.lang, pending: describeTeamAccount(realPorts(), { kind: 'new', cwd, lang: d.lang }) };
+    const lang = textLang();
+    if (account?.lang !== lang) account = { lang, pending: describeTeamAccount(realPorts(), { kind: 'new', cwd, lang }) };
     if (account.pending !== undefined) return Promise.resolve([]);
     // They go where the team will (ADR 0018): the profile it would start with, found without a question; when that cannot be, rein's own ideas do.
     let profile;
@@ -805,11 +802,6 @@ async function buildTeam(
     return ideas.names;
   };
 
-  const langsOf = (): string[] => {
-    const allowed = d.recruits === 'some' ? d.allow : names;
-    const recruitable = d.dynamic ? allowed : [];
-    return languagesOf(catalog, [LEAD_PERSONA, ...d.members, ...recruitable]);
-  };
   const maxChoices = (): number[] => {
     const choices = MAX_CHOICES.filter((n) => n >= d.members.length);
     return choices.length ? choices : [d.members.length];
@@ -879,24 +871,11 @@ async function buildTeam(
     return 'next';
   };
 
-  const langQuestion: Step = async () => {
-    const langs = langsOf();
-    if (langs.length <= 1) {
-      d.lang = DEFAULT_LANG;
-      return 'skip';
-    }
-    const lang = await choose(t, words.language, langOptions(langs), matchLang(d.lang, langs) ?? DEFAULT_LANG);
-    if (lang === BACK) return 'back';
-    d.lang = lang;
+  const replyStep: Step = async () => {
+    const picked = await askAnswerLanguage(t, d.reply);
+    if (picked === BACK) return 'back';
+    d.reply = picked;
     return 'next';
-  };
-  /** A language given on the way in is not asked; the review offers to change it. */
-  const langStep: Step = async (returning) => {
-    const langs = langsOf();
-    const given = language.given && langs.length > 1 ? matchLang(language.given, langs) : undefined;
-    if (!given) return langQuestion(returning);
-    if (!langs.includes(d.lang)) d.lang = given;
-    return 'skip';
   };
 
   /** What the NONE option of a model or effort question says, for `key`. */
@@ -990,12 +969,12 @@ async function buildTeam(
   const advancedList = async (): Promise<'done' | 'back'> => {
     const entries = [
       { key: 'everyone', who: words.who.everyone, label: words.entry.everyone, persona: {} as Tuning },
-      { key: 'lead', who: words.who.lead, label: words.entry.lead, persona: declaredTuning(catalog, LEAD_PERSONA, d.lang, d.tier) },
+      { key: 'lead', who: words.who.lead, label: words.entry.lead, persona: declaredTuning(catalog, LEAD_PERSONA, textLang(), d.tier) },
       ...teamFromPersonas(d.members).members.map((m) => ({
         key: m.name,
         who: m.name,
         label: m.name,
-        persona: declaredTuning(catalog, m.persona, d.lang, d.tier),
+        persona: declaredTuning(catalog, m.persona, textLang(), d.tier),
       })),
       ...(d.dynamic ? [{ key: 'recruits', who: words.who.recruits, label: words.entry.recruits, persona: {} as Tuning }] : []),
     ];
@@ -1120,7 +1099,7 @@ async function buildTeam(
       steps: [membersStep, maxIfExceeded],
     },
     ...(d.dynamic ? [{ value: 'recruiting' as const, label: words.changeRecruiting, steps: [maxStep, recruitsStep, allowStep] }] : []),
-    ...(langsOf().length > 1 ? [{ value: 'language' as const, label: words.changeLanguage, steps: [langQuestion] }] : []),
+    { value: 'language', label: t.answers.change, steps: [replyStep] },
     { value: 'tier', label: words.changeTier, steps: [tierStep] },
     ...('base' in gitBase(cwd)
       ? [{ value: 'workplace' as const, label: words.changeWorkplace, steps: [async (returning: boolean) => (keepsWorktrees(t, draftDef(d)) ? 'next' : workplaceStep(returning))] }]
@@ -1137,16 +1116,13 @@ async function buildTeam(
   let decision: 'launch' | 'cancel' | undefined;
   /** The team as the review shows it. */
   const showReview = (): void => {
-    // A change elsewhere can leave the language out of reach (or the only one).
-    const langs = langsOf();
-    if (langs.length <= 1 || !langs.includes(d.lang)) d.lang = langs.includes(DEFAULT_LANG) || langs.length <= 1 ? DEFAULT_LANG : langs[0]!;
     const def = draftDef(d);
     let saving: string = words.notSaved;
     if (d.save !== 'none') saving = d.save === 'project' ? words.willSaveProject(d.name!) : words.willSaveUser(d.name!, sourceDir('user'));
     const warnings = validateTeam(def, new Set(catalog.keys()), t.problems).concat(autoLines(t, def, { team: d.name!, cwd, profile: teamPickFlags(pick) }));
     const shown = summary(t, def, cwd, `${runFolderName(cwd)}-${d.name}-NN`, warnings, catalog);
     const profiles = hasProfiles ? `\n${teamPickState(t, pick, sessionProfiles(cwd, process.env).first)}` : '';
-    note(fold(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}${profiles}\n${saving}`), t.summary.title);
+    note(fold(`${shown}\n${t.answers.summary(answerLanguage(t, d.reply))}${profiles}\n${saving}`), t.summary.title);
   };
 
   const reviewStep: Step = async () => {
@@ -1174,7 +1150,7 @@ async function buildTeam(
     }
   };
 
-  const steps = [kindStep, membersStep, maxStep, recruitsStep, allowStep, langStep, workplaceStep, tierStep, advancedStep, ...profileSteps, nameStep, saveStep, reviewStep];
+  const steps = [kindStep, membersStep, maxStep, recruitsStep, allowStep, replyStep, workplaceStep, tierStep, advancedStep, ...profileSteps, nameStep, saveStep, reviewStep];
   if ((await walk(steps)) === 'back') return BACK;
 
   const def = draftDef(d);

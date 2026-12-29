@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:f
 import { dirname, join } from 'node:path';
 import { unknownPersona } from './args.js';
 import { LocalizedError } from './errors.js';
-import { readBlock, replyLanguage } from './blocks.js';
+import { readBlock, replyInstruction } from './blocks.js';
 import { claudeProgram } from './claude-bin.js';
 import { buildClaudeArgs, detachFlag, forwardsFlag, MCP_PRIVATE_PREFIX, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, resumesConversation, shouldNameSession } from './command.js';
 import {
@@ -477,7 +477,7 @@ function personaPrompt(catalog: PersonaCatalog, id: string, options: LaunchOptio
     lang: options.lang,
   });
   const text = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
-  return withProjectContext(text, persona.name, options, paths.key, extras, replyLanguage(options.lang));
+  return withProjectContext(text, persona.name, options, paths.key, extras, replyInstruction(options.lang, options.langChosen === true));
 }
 
 /** The folder of a `--settings` file as Claude Code takes it, a link followed; of one that no path leads to (a pipe), the path's. */
@@ -621,8 +621,10 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   if (options.persona) {
     ({ prompt, files, own } = personaPrompt(catalog, options.persona, options, extras));
   } else {
-    // `rein --plain` has no text of rein's to add to; a session with an appendix (a team's, a creator's) ends with the reply language.
-    prompt = extras.appendix ? [extras.appendix, replyLanguage(options.lang)].filter(Boolean).join('\n\n') : undefined;
+    // `rein --plain` has no text of rein's to add to, but a language chosen is said to it. A session with an appendix
+    // (a team's, a creator's) ends with the reply language, chosen or not.
+    const says = extras.appendix !== undefined || options.langChosen === true;
+    prompt = says ? [extras.appendix, replyInstruction(options.lang, options.langChosen === true)].filter(Boolean).join('\n\n') : undefined;
   }
   if (extras.passthrough) options = { ...options, passthrough: extras.passthrough(files) };
   const name =

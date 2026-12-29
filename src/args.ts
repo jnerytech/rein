@@ -451,7 +451,8 @@ function parseCommand(
   const flags = readLaunchFlags(argv, personaNames);
   if ('action' in flags) return flags;
   const { persona, permission, printCmd, last, passthrough, repoOnly } = flags;
-  const lang = flags.lang ?? (env.REIN_LANG || DEFAULT_LANG);
+  const chosen = flags.lang ?? (env.REIN_LANG || undefined);
+  const lang = chosen ?? DEFAULT_LANG;
   if (flags.list) return { action: 'list', lang };
   refuseRepoOnly(flags);
   if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
@@ -465,7 +466,7 @@ function parseCommand(
     printCmd,
     last,
     modeTyped: flags.modeTyped,
-    options: { persona, lang, permission, session: 'new', passthrough: joined, ...(repoOnly ? { repoOnly } : {}) },
+    options: { persona, lang, ...(chosen === undefined ? {} : { langChosen: true }), permission, session: 'new', passthrough: joined, ...(repoOnly ? { repoOnly } : {}) },
     // The arguments to give rein for the whole of the request to arrive.
     ...(cut ? { cut: cut.args ? { first: cut.first, args: [...typedOptions(flags, profile), ...cut.args] } : cut } : {}),
   };
