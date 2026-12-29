@@ -5,7 +5,7 @@
 A sessão da líder mostra o **hub do rein** acima do prompt: uma tabela com uma linha por sessão
 (a líder e todo membro que ainda está na equipe). Ela não tem moldura e fica no lugar enquanto a conversa
 rola acima. Digite `/team` na líder para trocar a tabela por um resumo de uma linha, e de novo para trazê-la de volta.
-Um comando seu com o nome de um dos do hub (`/team`, `/hub`, `/pause`, `/leave`) continua sendo seu: o do rein passa a
+Um comando seu com o nome de um dos do hub (`/team`, `/hub`, `/pause`, `/leave`, `/restart`) continua sendo seu: o do rein passa a
 ter `rein-` antes do nome, como `/rein-team`, e o hub diz isso quando a sessão começa.
 
 ![A tela da líder enquanto o developer-01 trabalha: a tabela do hub acima do prompt, com o estado, o contexto, o modelo e o custo de cada sessão](../images/team-working.pt-BR.svg)
@@ -108,6 +108,26 @@ com as teclas do tmux que desconectam. Num terminal comum ele não muda nada e d
 Se você tem um comando seu chamado `/leave`, no projeto ou na sua pasta pessoal, o seu fica e o do rein é
 `/rein-leave`: a linha o nomeia, e o hub diz isso quando a sessão começa. Com os dois nomes ocupados, a linha nomeia as
 teclas do tmux.
+
+## `/restart`
+
+A líder lê o contexto do projeto, e a configuração da equipe, quando começa. Na sessão da líder, o `/restart` a abre de
+novo com o que mudou, quando o turno da líder termina. O seu terminal sai da líder e pergunta o que está esperando:
+
+- **Uma configuração que uma sessão rascunhou** com `/rein:setup` ou `rein setup save`, como o `rein team resume` mostra.
+- **Arquivos de contexto alterados fora de uma revisão**, cada um com a diferença. Um sim os carrega. Sem ele, nada reinicia.
+
+Depois o rein fecha a líder, reinicia os membros ociosos cujo contexto mudou (e nomeia um ocupado, com o comando para
+depois) e abre a líder na mesma conversa. Quando nada espera, ele pergunta se abre a líder de novo ou segue como está. O
+`rein team attach` pergunta o mesmo antes de tomar o terminal, quando algo espera.
+
+Onde a líder roda num terminal comum, o `/restart` encerra a sessão e o `rein` que roda ali a abre de novo. Lá, um `/exit`
+sozinho também mostra uma configuração que espera, antes de encerrar.
+
+Sem nenhum rein esperando neste terminal, o `/restart` não encerra nada e diz isso. É o caso depois de um `tmux attach`
+seu, ou quando você rodou o rein de dentro do tmux: saia com `/leave` e rode `rein team attach`. Se você tem um comando
+seu chamado `/restart`, o seu fica e o do rein é `/rein-restart`. Uma líder aberta por um rein mais antigo não tem
+`/restart`.
 
 ## Quando um membro espera uma resposta
 

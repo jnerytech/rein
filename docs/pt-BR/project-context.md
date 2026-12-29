@@ -240,8 +240,8 @@ novo. Depois da revisão:
 - **A equipe está parada:** o rein diz quais arquivos foram mantidos e segue com a retomada.
 - **Há membros ativos:** o rein pergunta uma vez se reinicia agora os ociosos (o código do `rein team refresh`). Um membro
   ocupado fica como está, e o rein diz para rodar `rein team refresh <membro>` quando ele estiver ocioso.
-- **A líder ainda roda**, num terminal ou no tmux: o rein não consegue reiniciá-la. Digite `/exit` nela e rode
-  `rein team resume`. Fechar o terminal não para uma líder que roda no tmux.
+- **A líder ainda roda**, num terminal ou no tmux: este comando não a reinicia. Digite [`/restart`](hub.md#restart)
+  nela. Fechar o terminal não para uma líder que roda no tmux.
 
 `--context` precisa de um terminal, roda na pasta da própria equipe e não combina com `--print-cmd`.
 
@@ -250,8 +250,8 @@ novo. Depois da revisão:
 Uma sessão em execução mantém o contexto com que começou. Cada sessão de uma equipe registra
 quais arquivos carregou; quando eles passam a diferir dos arquivos no disco, o `rein team status` diz o nome dela,
 com o comando que a reinicia, e o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) coloca um `!` ao lado do nome dela. Uma sessão que começa
-ou é retomada carrega os arquivos atuais: os membros por meio de `rein team refresh` (abaixo), e a líder depois que você digita `/exit` nela
-e roda `rein team resume`.
+ou é retomada carrega os arquivos atuais: os membros por meio de `rein team refresh` (abaixo), e a líder depois que você digita
+[`/restart`](hub.md#restart) nela.
 
 ## Refresh dos membros
 
@@ -275,8 +275,7 @@ O rein não reinicia um membro no [opencode](opencode.md): para dar o contexto n
   projeto atuais, e quais arquivos de contexto ele tem; ele espera por trabalho em vez de continuar por conta própria.
 - Um membro que não está rodando é deixado em paz, já que o `rein team resume` o inicia com os arquivos atuais.
   Um membro removido não pode receber refresh, e o `--all` o pula.
-- A líder não é reiniciada. Ela pega os arquivos novos quando inicia de novo: digite `/exit` nela e rode
-  `rein team resume`.
+- A líder não é reiniciada. Ela pega os arquivos novos quando inicia de novo: digite [`/restart`](hub.md#restart) nela.
 - É preciso um Claude Code capaz de compor de novo o prompt de uma sessão retomada (`--system-prompt-snapshot`);
   com um mais antigo, nada é reiniciado.
 - Um reinício faz o membro perder o cache do prompt: a próxima requisição dele grava a conversa inteira no cache

@@ -238,8 +238,8 @@ new. After the review:
 - **The team is down:** rein says which files were kept and goes on with the resume.
 - **Members are up:** rein asks once whether to restart the idle ones now (the code of `rein team refresh`). A busy
   member is left alone, and rein says to run `rein team refresh <member>` when it is idle.
-- **The lead is still running**, in a terminal or in tmux: rein cannot restart it. Type `/exit` in it, then run
-  `rein team resume`. Closing the terminal does not stop a lead that runs in tmux.
+- **The lead is still running**, in a terminal or in tmux: this command does not restart it. Type
+  [`/restart`](hub.md#restart) in it. Closing the terminal does not stop a lead that runs in tmux.
 
 `--context` needs a terminal, runs from the team's own folder and does not go with `--print-cmd`.
 
@@ -248,8 +248,8 @@ new. After the review:
 A running session keeps the context it started with. Each session of a team records
 which files it took; once they differ from the files on disk, `rein team status` names it,
 with the command that restarts it, and the [rein hub](hub.md#watching-the-team-the-rein-hub) puts `!` beside its name. A session that starts
-or resumes loads the current files: members through `rein team refresh` (below), and the lead after you type `/exit` in it
-and run `rein team resume`.
+or resumes loads the current files: members through `rein team refresh` (below), and the lead after you type
+[`/restart`](hub.md#restart) in it.
 
 ## Refreshing members
 
@@ -273,8 +273,7 @@ rein does not restart a member on [opencode](opencode.md): to give it new contex
   context, and which context files it has; it waits for work instead of continuing on its own.
 - A member that is not running is left alone, since `rein team resume` starts it with the current files.
   A removed one cannot be refreshed, and `--all` skips it.
-- The lead is not restarted. It takes the new files when it starts again: type `/exit` in it, then run
-  `rein team resume`.
+- The lead is not restarted. It takes the new files when it starts again: type [`/restart`](hub.md#restart) in it.
 - It needs a Claude Code that can compose a resumed session's prompt again (`--system-prompt-snapshot`);
   with an older one nothing is restarted.
 - A restart loses the member's prompt cache: its next request writes the whole conversation to the cache
