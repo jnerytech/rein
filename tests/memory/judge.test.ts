@@ -160,6 +160,20 @@ describe('what is asked about', () => {
     ]);
   });
 
+  it('offers as new, under its own name, a new fact whose chosen name cannot be one', async () => {
+    const p = project();
+    const target = p.fact('tests', 'npm test');
+    p.left('a-new-one', 'a good text', { why: { code: 'unfit' }, proposal: { id: 'a-new-one', outcome: 'create', name: 'Bad Name!' } });
+    p.left('a-replacement', 'another text', { proposal: { id: 'a-replacement', outcome: 'replace', fact: 'tests', name: 'Bad Name!' }, target });
+    p.fact('tests', 'edited since');
+    await p.run('keep', 'keep');
+    expect(p.asked.map(({ question }) => [question.id, question.kind, question.outcome, question.file!.name])).toEqual([
+      ['a-new-one', 'offer', 'create', 'a-new-one'],
+      ['a-replacement', 'offer', 'create', 'a-replacement'],
+    ]);
+    expect(p.facts()).toEqual(['a-new-one', 'a-replacement', 'tests']);
+  });
+
   it('shows what is too long to be a fact with no way to keep it', async () => {
     const p = project();
     p.left('long', 'x'.repeat(9000), { why: { code: 'long' } });
@@ -247,6 +261,13 @@ describe('the answers', () => {
     expect(p.titles().slice(0, 2)).toEqual([TEXTS.judge.changed('a'), TEXTS.judge.changed('c')]);
     // Another candidate waits for the next review; one whose name was taken stays in the list.
     expect([p.inbox(), p.stillLeft()]).toEqual([['a', 'c'], ['c']]);
+  });
+
+  it('says nothing was written without printing a name that looks like a key', async () => {
+    const p = project();
+    p.left(KEY.toLowerCase().replaceAll('_', '-'), 'shown');
+    await p.run(() => (p.put('inbox', KEY.toLowerCase().replaceAll('_', '-'), 'swapped in'), 'keep'));
+    expect(p.titles()[0]).toBe(TEXTS.judge.changed(TEXTS.judge.noName));
   });
 
   it('replaces a fact and keeps the old one in the archive', async () => {

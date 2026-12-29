@@ -315,9 +315,12 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
       const hash = factHash(candidate.text);
       if (byProgram.has(candidate.name)) return { hash, why: { code: 'program', program: candidate.note.program! }, read: false };
       if (!judged.has(candidate.name)) return isLeft(state.waiting, candidate) ? state.waiting![candidate.name] : undefined;
-      const proposal = decisions.find((decision) => decision.id === candidate.name);
+      const found = decisions.find((decision) => decision.id === candidate.name);
+      // Without its words, which `why` holds cut and checked; and none of it with what looks like a key.
+      const { reason: _words, ...rest } = found ?? { id: candidate.name, outcome: 'leave' as const };
+      const proposal = found && keyLine(Object.values(rest).join('\n')) === undefined ? rest : undefined;
       const target = facts.find((fact) => fact.name === proposal?.fact);
-      return { hash, why: judged.get(candidate.name) ?? { code: 'unfit' }, read: proposal !== undefined, ...(proposal ? { proposal } : {}), ...(target ? { target: factHash(target.text) } : {}) };
+      return { hash, why: judged.get(candidate.name) ?? { code: 'unfit' }, read: found !== undefined, ...(proposal ? { proposal } : {}), ...(target ? { target: factHash(target.text) } : {}) };
     };
     const waiting = Object.fromEntries(listCandidates(folder).flatMap((candidate) => {
       const kept = entry(candidate);

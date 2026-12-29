@@ -5,11 +5,12 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { claudeMemoryDir } from '../../src/claude-store.js';
 import { prepare } from '../../src/launch.js';
+import { reviewDir } from '../../src/memory/accepted.js';
 import { type Answer, LATER_DAYS, listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
 import { type MemoryIo, reviewPreferences, startMemory, terminalMemoryIo } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { lookupProject } from '../../src/project.js';
+import { lookupProject, notesFolder } from '../../src/project.js';
 import { systemPrompt } from '../fakes/prompt.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -50,6 +51,19 @@ function project() {
 const names = (dir: string, state: 'waiting' | 'accepted') => listPreferences(dir, state).map((one) => one.name);
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('what a start says of facts kept by hand', () => {
+  it('gives each command that undoes them a line of its own', async () => {
+    const p = project();
+    write(join(notesFolder({ cwd: p.cwd, options: {} }, p.env), 'facts', 'a.md'), 'a\n');
+    write(join(reviewDir(p.key, p.env), 'state.json'), JSON.stringify({ kept: { day: '2026-12-27', count: 2, undo: ['2026-12-27-2', '2026-12-27'] } }));
+    const t = p.terminal('no');
+    await startMemory(p.cwd, p.env, TEXTS, [], t.io);
+    expect(t.said).toContain('    rein memory undo 2026-12-27-2');
+    expect(t.said).toContain('    rein memory undo 2026-12-27');
+    expect(t.said.filter((line) => line.includes('\n'))).toEqual([]);
+  });
+});
 
 describe("Claude Code's memory", () => {
   it('is off in a session with a persona, and stays in rein --plain', () => {

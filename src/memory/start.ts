@@ -88,13 +88,11 @@ export function terminalMemoryIo(texts: Texts): MemoryIo {
     askFacts: async (asked) => (await import('./fact-screen.js')).askFactsTerminal(texts, asked),
     askAgain: async () => (await import('./fact-screen.js')).askAgainTerminal(texts),
     askJudge: async (asked) => (await import('./judge-question.js')).askJudgeTerminal(texts, asked),
-    // The marks as clack draws its own, which it does not without Unicode.
     show: async (message) => {
-      const { unicodeOr } = await import('../clack.js');
       // The questions leave no line after them; from the second message on, `showMessage` sets them apart.
       if (!shown) process.stderr.write('\n');
       shown = true;
-      showMessage(message, unicodeOr('y', 'n') === 'y');
+      showMessage(message);
     },
   };
 }
@@ -196,7 +194,14 @@ export async function startMemory(
   const message = ask.person ? takeMessage(cwd, env, texts) : undefined;
   if (message) say(message);
   // How many wait for the person, and what they kept by hand; a start asks of neither.
-  if (ask.person) for (const line of judgeNotices(cwd, env, texts, Boolean(message))) say(line);
+  if (ask.person) {
+    for (const notice of judgeNotices(cwd, env, texts, Boolean(message))) {
+      // A command keeps a line of its own, as it is pasted.
+      const [first, ...commands] = notice.split('\n');
+      say(first!);
+      for (const command of commands) io.out(command);
+    }
+  }
   if ((await askPreferences(cwd, env, ask.preferences)) || (await askFacts(cwd, env, ask.facts))) return true;
   // Not for a run that only prints, nor from inside a session.
   if (insideSession(env) || forwardsFlag(passthrough, '-p', '--print') || env.CI) return false;

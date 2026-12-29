@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { acceptFacts, factsOf, loadedFacts } from '../../src/memory/accepted.js';
+import { acceptFacts, factsOf, loadedFacts, reviewDir } from '../../src/memory/accepted.js';
 import { BATCH, runReview, setAutoReview, takeMessage, type ReviewOptions } from '../../src/memory/auto.js';
 import type { Decision } from '../../src/memory/apply.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
@@ -147,6 +147,25 @@ describe('a review that runs by itself', () => {
     expect(await r.run()).toMatchObject({ line: 'memory review failed: claude gave no answer in the format asked for' });
     expect(r.has('facts')).toBe(false);
     expect(r.has('inbox/fact-01.md')).toBe(true);
+  });
+
+  it('keeps of a proposal neither the model’s words nor anything that looks like a key', async () => {
+    const r = review();
+    r.candidates(10);
+    const key = `sk-ant-${'b'.repeat(30)}`;
+    r.decide([
+      { id: 'fact-01', outcome: 'leave', reason: `it holds ${key}` },
+      { id: 'fact-02', outcome: 'create', name: 'Bad Name!', reason: 'a long explanation' },
+      { id: 'fact-03', outcome: 'create', name: key },
+      ...discards(4),
+    ]);
+    await r.run();
+    const state = readFileSync(join(reviewDir(r.key, r.env), 'state.json'), 'utf8');
+    expect(state).not.toContain(key);
+    expect(state).not.toContain('a long explanation');
+    const { waiting } = JSON.parse(state) as { waiting: Record<string, { proposal?: Decision; read: boolean }> };
+    expect(waiting['fact-02']).toMatchObject({ read: true, proposal: { outcome: 'create', name: 'Bad Name!' } });
+    expect([waiting['fact-03']!.read, waiting['fact-03']!.proposal]).toEqual([true, undefined]);
   });
 
   it('does not count again what it left for the user', async () => {

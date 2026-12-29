@@ -87,6 +87,9 @@ function unread(t: Judge, { why, read }: Question): string[] {
 function shownParts(t: Judge, { question, who, seen }: JudgeAsked, file: Shown): Part[] {
   const { note, body } = file;
   const { found, lines } = personal(t, file, who);
+  // A field that holds something personal has the mark of the text on that line.
+  const field = (heading: string, value: string | undefined, what: keyof Judge['aboveParts']): Part[] =>
+    part(t, heading, value, what, new Set(personalLines(value ?? '', who).map((one) => one.line)));
   const { old, change } = question;
   // What was left for another reason still says what is personal in it.
   const also = question.why.code !== 'personal' && found.length ? [t.why.leftToYou(found.join('; '))] : [];
@@ -97,16 +100,16 @@ function shownParts(t: Judge, { question, who, seen }: JudgeAsked, file: Shown):
     ...(change ? [] : part(t, '', body, 'text', lines)),
     '',
     t.name(file.name, note.author === undefined ? undefined : named(note.author)),
-    ...part(t, t.description, note.description, 'description'),
-    ...part(t, t.source, note.source, 'source'),
-    ...part(t, t.paths, note.paths?.join('\n'), 'paths'),
-    ...part(t, t.check, note.check ? `${note.check.file}: ${note.check.text}` : undefined, 'check'),
+    ...field(t.description, note.description, 'description'),
+    ...field(t.source, note.source, 'source'),
+    ...field(t.paths, note.paths?.join('\n'), 'paths'),
+    ...field(t.check, note.check ? `${note.check.file}: ${note.check.text}` : undefined, 'check'),
     '',
     ...changed,
     ...reason(t, question, found),
     ...also,
     ...unread(t, question),
-    ...(lines.size ? [t.marked] : []),
+    ...(found.length ? [t.marked] : []),
     ...(question.removed ? [t.hidden(question.removed)] : []),
     ...(found.length && seen ? [t.gitSees] : []),
     ...(question.targetChanged ? [t.targetChanged] : []),

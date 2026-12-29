@@ -91,7 +91,10 @@ describe('the screen of a fact a review left', () => {
   it('names every personal line and field, in Portuguese too', async () => {
     size(60);
     const asked = question('see /home/ana/notes\nat 192.168.1.20', { why: { code: 'personal' }, removed: 3 }, { source: 'mail of bob@client.example.com' });
-    const words = flat((await ask(asked, [ENTER], { lang: 'pt-BR' })).screen);
+    const { screen } = await ask(asked, [ENTER], { lang: 'pt-BR' });
+    // A field that holds something personal is marked as a line of the text is.
+    expect(lines(screen)).toContain('>! mail of bob@client.example.com');
+    const words = flat(screen);
     for (const part of [
       'a linha 1 do texto tem uma pasta pessoal',
       'a linha 2 do texto tem um endereço de rede privada',

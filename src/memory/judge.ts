@@ -155,9 +155,11 @@ export function questionsOf(cwd: string, folder: string, key: string, env: NodeJ
       allowPersonal: () => true,
     });
   let planned = plan();
-  // What cannot be written as proposed is offered as a new fact, planned with all the others again.
+  // What cannot be written as proposed is offered as a new fact, planned with all the others again; a new one with the
+  // name the review chose is offered again under its own.
   const unfit = planned.left.filter((one) => one.code?.code === 'unfit' || one.code?.code === 'key' || one.code?.code === 'long');
-  const retried = items.filter((item) => item.decision.outcome !== 'create' && unfit.some((one) => one.id === item.id));
+  const asProposed = (decision: Decision): boolean => decision.outcome !== 'create' || decision.name !== undefined;
+  const retried = items.filter((item) => asProposed(item.decision) && unfit.some((one) => one.id === item.id));
   if (retried.length) {
     for (const item of retried) Object.assign(item, { decision: { id: item.id, outcome: 'create' }, unfit: true });
     planned = plan();
@@ -291,7 +293,7 @@ export interface JudgeIo {
 /** What is said after the answers: how many of each, how to take back what was kept, and where the rest is. */
 async function summed(io: JudgeIo, written: Written, waiting: number, folder: string): Promise<void> {
   const t = io.texts.judge;
-  for (const name of written.changed) await io.show({ mark: 'attention', title: t.changed(name), text: [t.changedText] });
+  for (const name of written.changed) await io.show({ mark: 'attention', title: t.changed(keyLine(name) === undefined ? name : t.noName), text: [t.changedText] });
   await io.show({
     mark: 'done',
     title: t.summary(written.kept, written.discarded, waiting),
