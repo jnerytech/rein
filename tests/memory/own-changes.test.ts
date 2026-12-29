@@ -19,7 +19,7 @@ function sandbox(settings?: object) {
   sh(root, 'init', '-q', '-b', 'main');
   sh(root, 'add', '.');
   sh(root, 'commit', '-q', '-m', 'start');
-  const install = () => installMemory(root, { env });
+  const install = () => installMemory(root, { env, asked: true });
   return {
     root,
     install,

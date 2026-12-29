@@ -266,8 +266,9 @@ git não vê nada disso.
 
 ## Os arquivos da memória no seu repositório
 
-Na primeira vez que uma sessão com persona, ou uma equipe, começa ou é retomada num repositório git, o rein escreve ali
-alguns arquivos da memória dele. Ele não pergunta nada, mesmo onde ninguém pode responder, e avisa numa linha com o
+Na primeira vez que uma sessão com persona, ou uma equipe, começa ou é retomada num repositório git em que a `.rein/`
+fica escondida do git, o rein escreve ali alguns arquivos da memória dele. Onde o git os veria, ele não escreve nenhum
+até você rodar `rein memory install`. Ele não pergunta nada, mesmo onde ninguém pode responder, e avisa numa linha com o
 comando que desfaz. Faz isso uma vez para cada projeto numa máquina. O rein só escreve arquivos: nunca os põe no stage,
 nem faz commit ou push.
 
@@ -281,13 +282,13 @@ precisam de nenhum deles.
 | A entrada `SessionStart` dele | `.claude/settings.local.json` | `.claude/settings.json` |
 | O que o `git status` mostra | Nada: o rein põe os arquivos dele em `.git/info/exclude` | Os arquivos, para você fazer o commit |
 
-Ou seja, nada do rein entra num repositório a menos que você tenha escolhido mostrar a `.rein/` com
-[`rein project store --no-gitignore`](project-files.md#compartilhando-o-rein-pelo-git). Depois de mudar essa escolha, rode
-`rein memory install` para levar os arquivos ao lugar certo.
+Ou seja, nada do rein entra na `.claude/` para os outros a menos que você tenha mostrado a `.rein/` com
+[`rein project store --no-gitignore`](project-files.md#compartilhando-o-rein-pelo-git) e depois rodado
+`rein memory install`. Rode-o também depois de mudar essa escolha, para levar os arquivos ao lugar certo.
 
 Com o rein instalado, o script pede ao rein os fatos que você aceitou nesta máquina. Sem o rein, ele imprime o índice
 dos fatos que está no commit, como informação. Numa sessão que o rein abriu ele não imprime nada. Ele precisa do Node:
-numa máquina sem Node aparece um erro de hook e a sessão segue.
+numa máquina sem Node, não faz nada e não diz nada.
 
 O script encontra o rein instalado com npm, asdf, mise, Volta ou pnpm. Quando há um `rein` no seu `PATH` e o pacote dele
 não é encontrado, uma linha na sessão avisa que os fatos não foram carregados.

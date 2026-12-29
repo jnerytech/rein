@@ -23,6 +23,7 @@ For what is `old` or `missing`, one thing at a time:
 - When it says the command needs `sudo`, give the person the line for a terminal of theirs.
 - To update a rein that is there, look at `runningTeams` first, or run `rein team list` where that rein has no `rein setup`: with one running, say which, and that the person stops it before (`rein team stop`).
 - With `-` as the row, tell them what the remark says and wait.
+- `git-identity` is the name and e-mail that git writes in each commit. Give the person the commands to run in a terminal of theirs. Ask for neither value here, and go on with the setup meanwhile.
 - Never write an install command yourself, and run nothing piped from the network.
 
 Then run the check again.
@@ -75,7 +76,7 @@ Write instructions for every session (`all`), and for one of rein's own roles on
 Then ask what is left, in one `AskUserQuestion` call:
 
 - Whether to add a maintainer: one session that takes a change from the code to a green CI.
-- For a team whose files go in the repository, when the facts have `choices.isolated` and no chosen role is a persona of their own (`source` `user` or `private` in the facts): "Isolated: only what this repository gives?" Say what a yes leaves out (their own skills, plugins, hooks, MCP servers and CLAUDE.md), that a hook of theirs that stops an action does not run there, and what it saves: sessions start alike and with less to read. Suggest yes, unless they or the project named something of their own that the work needs.
+- For a team whose files go in the repository, when the facts have `choices.isolated` and no chosen role is a persona of their own (`source` `user` or `private` in the facts): "Isolated: only what this repository gives?" Say what a yes leaves out (their own skills, plugins, hooks, MCP servers and CLAUDE.md), that a hook or plugin of theirs that can stop an action stays on, and what it saves: sessions start alike and with less to read. Suggest yes, unless they or the project named something of their own that the work needs.
 
 On a yes to the maintainer, ask which of push, release, deploy, delete, migrate and CI permissions it may do without asking. Its text is a whole persona file: between two `---` lines `name: maintainer`, `description:`, `model: opus`, `effort: medium`, `workspace: worktree`; then the job, the check commands the project has, numbered steps from `git status` to delivering the way the project uses git, and what done means. List each thing it may not do on its own under `## Ask the user before`.
 

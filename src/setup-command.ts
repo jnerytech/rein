@@ -62,6 +62,12 @@ async function finish(reviewed: Awaited<ReturnType<typeof offerPlan>>, bin: stri
 }
 
 /**
+ * What the skill allows ends at the person's next message, so a change they type would have the next save ask. It keeps a
+ * draft and no more. With `=`: apart, the flag would take the prompt too.
+ */
+const SAVES_DRAFT = '--allowedTools=Bash(rein setup save:*)';
+
+/**
  * The setup with Claude, in this terminal (ADR 0033, section 1): a session with the skill running, and its draft shown as
  * soon as it ends. "Change it" opens the same conversation again.
  */
@@ -75,7 +81,7 @@ export async function openSetupSession(language: MenuLanguage, catalog: PersonaC
     // Each time: the session before may have changed the project's settings.
     checkSoloProject([], texts);
     const prompt = isAgain ? 'The person read the plan in rein and wants to change it. Ask what to change, then draft and save it again.' : `/rein:setup Answer in ${languageName(lang)}.`;
-    const options: LaunchOptions = { lang, permission, session: isAgain ? 'resume' : 'new', ...(isAgain ? { resumeId: id } : { sessionId: id }), profile, passthrough: [...setupSkillArgs(), ...creatorModeFlags(permission), prompt] };
+    const options: LaunchOptions = { lang, permission, session: isAgain ? 'resume' : 'new', ...(isAgain ? { resumeId: id } : { sessionId: id }), profile, passthrough: [...setupSkillArgs(), ...creatorModeFlags(permission), SAVES_DRAFT, prompt] };
     const args = prepare(catalog, withSoloHub(options), { solo: logSettings(process.cwd()), debugLog: { who: 'setup', session: id } });
     exportForHub(args, lang);
     const hooks = soloHooks(profile);
