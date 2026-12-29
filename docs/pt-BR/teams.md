@@ -126,19 +126,19 @@ Antes de a equipe abrir, o rein pode pedir que você aceite preferências e fato
 Antes de iniciar, o rein mostra um resumo: uma tabela com a persona, o modelo·effort (`*` marca o valor da
 persona no tier da equipe) e a janela de compactação (`400k`; `do claude` quando o rein não passa nenhuma) de cada sessão, o
 tier (`Tier de custo: medium.`), onde os membros trabalham e, com worktrees, a pasta em que são criadas (ou por que
-não há), como os nomes de sessão são formados, se a equipe é [isolada](isolation.md) e o que isso deixa de fora, as escolhas dos recrutas (equipe dinâmica), o modo de permissão, em que idioma o Claude responde (`O Claude responde em: o idioma em que você escrever.`) e, para uma equipe que você escolheu salvar, `Será
+não há), como os nomes de sessão são formados, se a equipe é [isolada](isolation.md), as escolhas dos recrutas (equipe dinâmica), o modo de permissão, em que idioma o Claude responde (`O Claude responde em: o idioma em que você escrever.`) e, para uma equipe que você escolheu salvar, `Será
 salva como "<name>" … ao Iniciar ou Cancelar (Ctrl+C não salva).` Depois pergunta:
 
 | Escolha | O que faz |
 | --- | --- |
 | **Iniciar** | Inicia a equipe. |
-| **Mudar o tipo (fixa ou dinâmica)**, **Mudar os membros** (**Mudar os membros iniciais** numa equipe dinâmica), **Mudar o recrutamento** (equipe dinâmica), **Mudar o idioma das respostas do Claude**, **Mudar o tier de custo**, **Mudar onde os membros trabalham** (num repositório git), **Isolada**, **Mudar as opções avançadas**, **Mudar os perfis** (num projeto com perfis), **Mudar o nome ou onde salvar** | Pergunta de novo só essa parte e volta ao resumo. Só para equipes novas, exceto **Mudar o idioma das respostas do Claude**, **Mudar o tier de custo**, **Mudar onde os membros trabalham**, **Isolada** e **Mudar os perfis**, que as equipes salvas também oferecem. |
+| **Mudar o tipo (fixa ou dinâmica)**, **Mudar os membros** (**Mudar os membros iniciais** numa equipe dinâmica), **Mudar o recrutamento** (equipe dinâmica), **Mudar o idioma das respostas do Claude**, **Mudar o tier de custo**, **Mudar onde os membros trabalham** (num repositório git), **Mudar as opções avançadas**, **Mudar os perfis** (num projeto com perfis), **Mudar o nome ou onde salvar** | Pergunta de novo só essa parte e volta ao resumo. Só para equipes novas, exceto **Mudar o idioma das respostas do Claude**, **Mudar o tier de custo**, **Mudar onde os membros trabalham** e **Mudar os perfis**, que as equipes salvas também oferecem. |
 | **Cancelar** | Sai sem iniciar nada. |
 
 Uma equipe nova é salva quando você sai do resumo, com **Iniciar** ou **Cancelar**. Ctrl+C não salva nada.
 
 O resumo de uma equipe salva diz onde os membros trabalham e oferece **Iniciar**, **Mudar o idioma das respostas do Claude**, **Mudar o tier de
-custo**, **Mudar onde os membros trabalham** (num repositório git), **Isolada**, **Mudar os
+custo**, **Mudar onde os membros trabalham** (num repositório git), **Mudar os
 perfis** (num projeto com perfis) e **Cancelar**. As mudanças ali valem para esta partida até você dizer o contrário: em **Iniciar** ou **Cancelar**, o rein pergunta
 uma vez se deve salvá-las no arquivo da equipe.
 

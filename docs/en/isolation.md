@@ -16,7 +16,7 @@ in. This page calls such a session **isolated**.
 | See what you have, and what comes in | Run `rein bring` in the project |
 | Bring one thing in, for this project | `rein bring add <kind> <name>` ([Bring your own things in](#bring-your-own-things-in)) |
 | Use everything of yours, for one start | Add `--with-my-setup` |
-| Never isolate this project | Choose **Not isolated** in the project's settings in the menu |
+| Never isolate this project | In the menu, open **Project settings** and select **Isolated from your own setup: yes**. It changes to **no** |
 | Use a connector of claude.ai, or the server of a plugin | [Add it to the project](#use-a-connector-or-the-server-of-a-plugin) |
 
 `rein --plain` is Claude Code as you have it, with nothing of rein's, so it is not isolated.
@@ -34,6 +34,8 @@ every start is now.
 | A persona of yours that you name, or that your team names | Your rein context files for every project |
 | Your [guards](#your-guards) | The skills, plugins and connectors of your claude.ai account |
 | Your login, and [some of your settings](#what-passes-from-your-settings) | |
+
+A `CLAUDE.md`, an `AGENTS.md` or rules in a folder above the project stay out too, and the start names them.
 
 rein's built-in personas, the hub and the team tools work as usual. So do the project's board, specs, research and decision
 records, also when the project keeps them outside the repository.
@@ -55,6 +57,8 @@ alone.
 - **Esc decides nothing:** your guards stay on and the next start asks again, three times at most.
 - With nothing of yours to bring, rein asks nothing. A start with no terminal, with `-p`, or from inside a team asks
   nothing either: your guards come in.
+- **With [Set up this project with Claude](usage.md#interactive-mode), or `/rein:setup`,** the screen does not come first.
+  The plan lists what of yours comes in, with Claude's reason for each, and your yes to the plan answers it.
 - To change the answer later, use `rein bring`.
 
 ## Read what a start says
@@ -103,12 +107,13 @@ rein bring remove skill release-notes           # take it out
 - **For everyone,** commit what rein wrote: a member in its own [worktree](worktrees.md) gets only what is committed. rein
   refuses a file that holds a key or a value of your `.env`, but it does not recognise every password: read what it shows.
 - **A copy of yours has its own name:** `/mine:<name>`. `/<name>` works too while nothing else has that name.
-- **rein does not update a copy.** When your original changes, the list says so. Run `add` again to see what differs. Edit a
-  `claude-md` where it is.
+- **rein does not update a copy.** When your original changes, the list says so. Run `add` again to see what differs, and which
+  files of your copy it deletes. Edit a `claude-md` where it is.
 - **`remove` deletes the copy of a skill, an agent or a command that rein keeps for you.** A copy in the repository, or text
   in a context file, stays: delete it in that file. Until you do, sessions still get it.
 - `add`, `edit` and `remove` work only in a terminal of yours, not from a session.
-- A change is for the sessions that start after it. In a team that runs, type `/restart` in the lead.
+- A change is for the sessions that start after it. In a team that runs, type `/restart` in the lead, or run
+  `rein team refresh` for a member.
 - The list is of one project on your machine. Nothing in a repository can add to it. When another repository takes the same
   path, rein starts over and asks again.
 - A name with spaces, such as a hook's, goes in quotes.
@@ -162,8 +167,8 @@ rein team <name> --with-my-setup               # a team
 ```
 
 - `--with-my-setup` counts for that start. For a team it lasts while the team runs: `resume`, `refresh` and `add` follow it.
-- **Not isolated**, in the project's settings in the menu, is for every start of the project on your machine. You can change
-  it only from your own terminal. A team file cannot turn isolation off.
+- **Isolated from your own setup: no**, in the menu's **Project settings**, is for every start of the project on your
+  machine. Select the row to change it, only from your own terminal. A team file cannot turn isolation off.
 - **A resume goes on as the conversation began,** with `--last`, `--continue`, `--resume <id>` or the menu. A conversation
   that began isolated cannot be resumed with `--with-my-setup`: start a new one.
 - **A conversation you pick in Claude Code's own list** (`rein --resume` with no id) is resumed **with** your setup, since

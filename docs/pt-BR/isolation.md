@@ -16,7 +16,7 @@ fazer. Leia [o que ele não protege](#o-que-ele-não-protege) antes de confiar n
 | Ver o que você tem e o que entra | Rode `rein bring` no projeto |
 | Trazer uma coisa, para este projeto | `rein bring add <kind> <name>` ([Trazer as suas coisas](#trazer-as-suas-coisas)) |
 | Usar tudo o que é seu, num início só | Acrescente `--with-my-setup` |
-| Nunca isolar este projeto | Escolha **Not isolated** nas configurações do projeto no menu |
+| Nunca isolar este projeto | No menu, abra **Configurações do projeto** e selecione **Isolado da sua configuração pessoal: sim**. Passa a **não** |
 | Usar um conector do claude.ai, ou o servidor de um plugin | [Acrescente ao projeto](#usar-um-conector-ou-o-servidor-de-um-plugin) |
 
 `rein --plain` é o Claude Code como você o tem, sem nada do rein, então não é isolado.
@@ -34,6 +34,8 @@ opção: todo início é assim agora.
 | Uma persona sua que você nomeia, ou que a sua equipe nomeia | Os seus arquivos de contexto do rein para todos os projetos |
 | As suas [proteções](#as-suas-proteções) | As skills, plugins e conectores da sua conta do claude.ai |
 | O seu login, e [algumas das suas configurações](#o-que-passa-das-suas-configurações) | |
+
+Um `CLAUDE.md`, um `AGENTS.md` ou regras numa pasta acima do projeto também ficam de fora, e o início diz quais são.
 
 As personas que vêm com o rein, o hub e as ferramentas de equipe funcionam como sempre. O quadro, as specs, as pesquisas e
 os registros de decisão do projeto também, mesmo quando o projeto os guarda fora do repositório.
@@ -55,6 +57,8 @@ para você.
 - **O Esc não decide nada:** as suas proteções continuam ligadas e o próximo início pergunta de novo, no máximo três vezes.
 - Sem nada seu para trazer, o rein não pergunta. Um início sem terminal, com `-p` ou de dentro de uma equipe também não
   pergunta: as suas proteções entram.
+- **Com [Configurar este projeto com o Claude](usage.md#modo-interativo), ou `/rein:setup`,** a tela não vem antes. O plano
+  lista o que seu entra, com o motivo do Claude para cada item, e o seu sim ao plano responde a ela.
 - Para mudar a resposta depois, use `rein bring`.
 
 ## Ler o que um início diz
@@ -105,12 +109,13 @@ rein bring remove skill release-notes           # tirar
   commit. O rein recusa um arquivo que tenha uma chave ou um valor do seu `.env`, mas não reconhece toda senha: leia o que
   ele mostra.
 - **Uma cópia sua tem um nome próprio:** `/mine:<nome>`. `/<nome>` também funciona enquanto nada mais tiver esse nome.
-- **O rein não atualiza uma cópia.** Quando o seu original muda, a lista avisa. Rode o `add` de novo para ver o que difere.
-  Um `claude-md` você edita onde está.
+- **O rein não atualiza uma cópia.** Quando o seu original muda, a lista avisa. Rode o `add` de novo para ver o que difere e quais
+  arquivos da sua cópia ele apaga. Um `claude-md` você edita onde está.
 - **O `remove` apaga a cópia de uma skill, um agente ou um comando que o rein guarda para você.** Uma cópia no repositório,
   ou um texto num arquivo de contexto, fica: apague no arquivo. Até lá, as sessões continuam recebendo.
 - `add`, `edit` e `remove` só funcionam num terminal seu, não de dentro de uma sessão.
-- A mudança vale para as sessões que começam depois dela. Numa equipe que está rodando, digite `/restart` na líder.
+- A mudança vale para as sessões que começam depois dela. Numa equipe que está rodando, digite `/restart` na líder, ou rode
+  `rein team refresh` para um membro.
 - A lista é de um projeto na sua máquina. Nada num repositório consegue acrescentar a ela. Quando outro repositório ocupa o
   mesmo caminho, o rein recomeça e pergunta de novo.
 - Um nome com espaços, como o de um hook, vai entre aspas.
@@ -165,8 +170,9 @@ rein team <name> --with-my-setup               # uma equipe
 ```
 
 - `--with-my-setup` vale para aquele início. Numa equipe, dura enquanto ela roda: `resume`, `refresh` e `add` o seguem.
-- **Not isolated**, nas configurações do projeto no menu, vale para todo início do projeto na sua máquina. Você só muda isso
-  no seu próprio terminal. Um arquivo de equipe não consegue desligar o isolamento.
+- **Isolado da sua configuração pessoal: não**, nas **Configurações do projeto** do menu, vale para todo início do projeto
+  na sua máquina. Selecione a linha para mudar, só a partir do seu próprio terminal. Um arquivo de equipe não consegue
+  desligar o isolamento.
 - **Uma retomada continua como a conversa começou,** com `--last`, `--continue`, `--resume <id>` ou o menu. Uma conversa que
   começou isolada não pode ser retomada com `--with-my-setup`: comece uma nova.
 - **Uma conversa que você escolhe na lista do próprio Claude Code** (`rein --resume` sem id) é retomada **com** a sua

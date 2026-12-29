@@ -126,19 +126,19 @@ Before the team opens, rein may ask you to accept preferences and facts that ses
 Before launching, rein shows a summary: a table with each session's persona, model·effort (`*` marks the
 persona's value in the team's tier) and compaction window (`400k`; `claude's` when rein passes none), the
 tier (`Cost tier: medium.`), where the members work and, with worktrees, the folder they are made in (or why
-there are none), how the session names are formed, whether the team is [isolated](isolation.md) and what that leaves out, the recruits' choices (dynamic team), the permission mode, what language Claude answers in (`Claude answers in: the language you write in.`) and, for a team you chose to save, `Will be
+there are none), how the session names are formed, whether the team is [isolated](isolation.md), the recruits' choices (dynamic team), the permission mode, what language Claude answers in (`Claude answers in: the language you write in.`) and, for a team you chose to save, `Will be
 saved as "<name>" … on Launch or Cancel (Ctrl+C saves nothing).` Then it asks:
 
 | Choice | What it does |
 | --- | --- |
 | **Launch** | Starts the team. |
-| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change what language Claude answers in**, **Change cost tier**, **Change where members work** (in a git repository), **Isolated**, **Change advanced options**, **Change profiles** (a project with profiles), **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only, except **Change what language Claude answers in**, **Change cost tier**, **Change where members work**, **Isolated** and **Change profiles**, which saved teams offer too. |
+| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change what language Claude answers in**, **Change cost tier**, **Change where members work** (in a git repository), **Change advanced options**, **Change profiles** (a project with profiles), **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only, except **Change what language Claude answers in**, **Change cost tier**, **Change where members work** and **Change profiles**, which saved teams offer too. |
 | **Cancel** | Leaves without starting anything. |
 
 A new team is saved when you leave the summary, with **Launch** or **Cancel**. Ctrl+C saves nothing.
 
 A saved team's summary says where its members work and offers **Launch**, **Change what language Claude answers in**, **Change cost tier**,
-**Change where members work** (in a git repository), **Isolated**, **Change
+**Change where members work** (in a git repository), **Change
 profiles** (a project with profiles) and **Cancel**. Changes there are for this start until you say otherwise: on **Launch** or **Cancel**, rein asks
 once whether to save them in the team's file.
 

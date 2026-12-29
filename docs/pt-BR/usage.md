@@ -365,7 +365,8 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
 - **Ler os documentos**: grava a página do [`rein read`](read.md) e não inicia sessão. Não aparece fora de um
   projeto.
 - **Configurações do projeto**: onde o rein guarda os arquivos deste projeto, se o git ignora o `.rein/` e versiona as
-  specs, se as equipes dividem um board, o que faz o [curador da memória](team-notes.md#o-que-você-digita-numa-sessão),
+  specs, se as equipes dividem um board, se os inícios são [isolados](isolation.md) da sua configuração pessoal e
+  [o que entra](isolation.md#trazer-as-suas-coisas), o que faz o [curador da memória](team-notes.md#o-que-você-digita-numa-sessão),
   se o rein guarda os seus dois [logs](logs.md) e, em português, se os documentos
   são [traduzidos para você ler](read.md#ler-em-português) (veja
   [Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)). Quando a única regra que ignora o `.rein/`
