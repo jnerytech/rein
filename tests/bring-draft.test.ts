@@ -1,5 +1,5 @@
 /** Bringing a copy from the command line (ADR 0036, section 3): what is shown before the yes, what each answer does, and `edit`. */
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bringDir, readBringList } from '../src/bring.js';
@@ -231,6 +231,28 @@ describe('bringing a copy', () => {
     const { run } = world();
     await run(['add', 'server', 'db', '--everyone'], UP, UP, ENTER);
     expect((await run(['remove', 'server', 'db'])).said).toMatch(/sessions still get it from .*\.mcp\.json/);
+  });
+
+  it('does not list as staying out what was removed and stayed in the repository or in the instructions', async () => {
+    const { run, repo, env } = world();
+    setStorage(repo, 'repo', { activeRuns: () => [], env, gitignore: false });
+    for (const [kind, name] of [['skill', 'notes'], ['claude-md', 'CLAUDE.md'], ['server', 'db']] as const) {
+      await run(['add', kind, name, '--everyone'], UP, UP, ENTER);
+      await run(['remove', kind, name]);
+    }
+    const said = (await run([])).said;
+    const stayed = said.slice(said.indexOf('sessions still get these'), said.indexOf('These stay out'));
+    for (const part of ['notes', 'CLAUDE.md', 'db', '.mcp.json', 'all.md', 'take it out of the file or folder']) expect(stayed, part).toContain(part);
+    rmSync(join(repo, '.claude/skills/notes'), { recursive: true });
+    expect((await run([])).said.split('These stay out')[1]).toContain('notes');
+  });
+
+  it('says why remove and edit need a terminal, and does not say that they ask', async () => {
+    const { repo, env } = world();
+    for (const word of ['remove', 'edit']) {
+      const done = runBring([word, 'skill', 'notes'], { cwd: repo, env, texts: MENU_TEXTS.en, terminal: false });
+      await expect(done).rejects.toThrow(`rein bring ${word} needs a terminal: what comes into your sessions is changed there, by you.`);
+    }
   });
 
   it('edits the copy that a session takes', async () => {

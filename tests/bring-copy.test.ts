@@ -83,6 +83,27 @@ describe('a copy for the person alone', () => {
     expect([draft(agent, 'me').left, draft(agent).left]).toEqual([['hooks', 'permissionMode'], []]);
   });
 
+  it.each([['agent', 'ops', 'agents/ops.md'], ['command', 'git/sync', 'commands/git/sync.md']] as const)('keeps a changed %s whose original is gone', (kind, name, path) => {
+    const { draft, mine, repo, env, claude } = world({ [`home/.claude/${path}`]: 'Original.\n' });
+    const thing: Thing = { kind, name };
+    expect(draft(thing, 'me').write()).toBeUndefined();
+    write(join(mine, path), 'Mine.\n');
+    rmSync(join(claude, path));
+    const { kept } = takeCopy(repo, env, { ...thing, for: 'me', from: join(claude, path) });
+    expect(readFileSync(kept!, 'utf8')).toBe('Mine.\n');
+    expect(existsSync(join(mine, path))).toBe(false);
+  });
+
+  it('is not said to be out where a changed one cannot be moved aside', () => {
+    const { draft, mine, repo, env, claude, above } = world();
+    draft(SKILL, 'me').write();
+    write(join(mine, 'skills/mango/more.md'), 'Mine.\n');
+    mkdirSync(join(above, 'elsewhere'));
+    symlinkSync(join(above, 'elsewhere'), join(bringDir(repo, env), 'removed'), 'junction');
+    expect(takeCopy(repo, env, { ...SKILL, for: 'me', from: join(claude, 'skills/mango') })).toEqual({ stays: join(mine, 'skills/mango') });
+    expect(existsSync(join(mine, 'skills/mango/more.md'))).toBe(true);
+  });
+
   it('goes away with its entry, and only there', () => {
     const { draft, mine, repo, env, claude } = world();
     draft(SKILL, 'me').write();

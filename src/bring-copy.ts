@@ -424,7 +424,8 @@ function editedPrivate(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, pieces
     const now = lstatSync(file);
     return data !== undefined && now.isFile() && now.size === data.length && readRegular(file, MOST_BYTES).equals(data);
   };
-  if (!stat.isDirectory()) return isAsWas(to, pieces[0]?.data) ? [] : pieces.map(({ path }) => path);
+  // Named also with no original to compare with, or it would be taken for one that nothing changed.
+  if (!stat.isDirectory()) return isAsWas(to, pieces[0]?.data) ? [] : [pieces[0]?.path ?? basename(to)];
   return readdirSync(to, { recursive: true, withFileTypes: true })
     .filter((entry) => !entry.isDirectory())
     .map((entry) => ({ file: join(entry.parentPath, entry.name), path: relative(to, join(entry.parentPath, entry.name)).replaceAll(sep, '/') }))
@@ -452,9 +453,28 @@ export function takeCopy(cwd: string, env: NodeJS.ProcessEnv, thing: Thing & { f
   if (isMine && FOLDER_OF[thing.kind] !== undefined) {
     // With the original gone, the copy is all there is of it.
     const pieces = thing.from && existsSync(thing.from) ? sourceOf(thing, thing.from, cwd, env).pieces : [];
-    if (editedPrivate(cwd, env, thing, pieces).length) return { kept: setAside(cwd, env, thing) };
+    if (editedPrivate(cwd, env, thing, pieces).length) {
+      const kept = setAside(cwd, env, thing);
+      // Where rein does not move it, it is there still, and is not said to be out.
+      return kept === undefined ? { stays: claudeTarget(thing, 'me', cwd, env).to } : { kept };
+    }
   }
   return isMine && dropPrivate(cwd, env, thing) ? {} : { stays: file };
+}
+
+/**
+ * Where sessions still get `thing`, which is not on the list: from the repository, or from the project's instructions that hold
+ * its text. A server counts only while the repository's definition is the one rein would write.
+ */
+export function stillFrom(cwd: string, env: NodeJS.ProcessEnv, thing: Thing & { from?: string; gone?: boolean }): string | undefined {
+  if (thing.kind === 'claude-md') {
+    const text = thing.from && !thing.gone ? sourceOf(thing, thing.from, cwd, env).pieces[0]?.data.toString('utf8').trim() : undefined;
+    return text ? (['everyone', 'me'] as const).map((who) => instructionsTarget(who, cwd, env).to).find((file) => readContextFile(file)?.includes(text)) : undefined;
+  }
+  if (thing.kind !== 'server') return copyPath(cwd, env, thing, 'everyone');
+  const target = serverTarget(thing.name, cwd);
+  if ('why' in target || target.before === undefined) return undefined;
+  return target.before === JSON.stringify(withoutValues(thing.name, ownServers(cwd, env).get(thing.name)).definition, null, 2) ? target.to : undefined;
 }
 
 /** Moves the person's own copy of `thing` out of the folder that sessions load; undefined where rein does not touch it. */

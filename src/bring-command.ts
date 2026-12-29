@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { insideSession } from './connection.js';
 import { isProjectIsolated } from './isolation.js';
 import { COPIED_KINDS, bringDir, isNamed, NAMED_KINDS, type BringKind } from './bring.js';
-import { takeCopy } from './bring-copy.js';
+import { stillFrom, takeCopy } from './bring-copy.js';
 import { bringCopy, editCopy, FOR_EVERYONE } from './bring-draft.js';
 import { foundFor, type Found, type ToBring } from './bring-found.js';
 import { hasConnectors } from './own-servers.js';
@@ -18,7 +18,7 @@ import { plain } from './fs-util.js';
 import type { MenuTexts } from './menu-texts.js';
 import { messageLines, type Message, type Row } from './message.js';
 import { repositoryRoot } from './locations.js';
-import { badLine, saidIn } from './say.js';
+import { refused, badLine, saidIn } from './say.js';
 import { refusal } from './secret-file.js';
 import { showMessage } from './terminal.js';
 
@@ -79,6 +79,8 @@ export interface Around {
   open?: boolean;
   /** A team of the project runs, which keeps what it started with. */
   running?: boolean;
+  /** Where sessions still get a thing that is not on the list. */
+  still?: (thing: Found) => string | undefined;
 }
 
 /** The list: what comes in, what stays out, and how to change it. */
@@ -89,17 +91,22 @@ export function listMessages(found: ToBring, project: string, texts: MenuTexts, 
 }
 
 /** The things, those that come in and those that stay out. */
-function listed({ things, variables }: ToBring, project: string, texts: MenuTexts, { opencode = false, connectors = false }: Around): Message[] {
+function listed({ things, variables }: ToBring, project: string, texts: MenuTexts, { opencode = false, connectors = false, still }: Around): Message[] {
   const t = texts.bring;
   const stays = connectors ? [t.connectors] : [];
   if (things.length === 0) return [{ title: t.nothing(project), text: stays }];
-  const [within, without] = [things.filter(isIn), things.filter((thing) => !isIn(thing))];
+  const [within, out] = [things.filter(isIn), things.filter((thing) => !isIn(thing))];
+  // Off the list is not out where a copy stayed.
+  const there = out.map((thing) => ({ thing, file: still?.(thing) }));
+  const without = there.flatMap(({ thing, file }) => (file === undefined ? [thing] : []));
+  const stayed = there.flatMap(({ thing, file }) => (file === undefined ? [] : [{ cells: [thing.kind, thing.name, plain(tildePath(file, homedir()))], piped: [] }]));
   const next = [
     ...(without.length ? [{ say: t.add, commands: ['rein bring add <kind> <name>', 'rein bring add <kind> <name> --everyone'] }] : []),
     ...(within.length ? [{ say: t.remove, commands: ['rein bring remove <kind> <name>'] }] : []),
   ];
   return [
     { title: within.length ? t.in(project) : t.nothingIn(project), rows: within.map(row(texts, opencode)), text: [...passing(within, variables, t), ...(without.length ? [] : stays)], ...(without.length ? {} : { next }) },
+    ...(stayed.length ? [{ title: t.stayed, rows: stayed, text: [t.takeOutThere] }] : []),
     ...(without.length ? [{ title: t.out, rows: without.map(row(texts, opencode)), text: stays, next }] : []),
   ];
 }
@@ -199,7 +206,7 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
   for (;;) {
     const found = foundFor(cwd, env);
     // The commands to type are not for the menu, where the same is picked.
-    note(lines(listMessages(found, projectOf(cwd), texts, { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running }).map(({ next: _, ...shown }) => shown)), t.menu);
+    note(lines(listMessages(found, projectOf(cwd), texts, { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running, still: (thing) => stillFrom(cwd, env, thing) }).map(({ next: _, ...shown }) => shown)), t.menu);
     // A session reads the list, and changes nothing.
     if (found.things.length === 0 || insideSession(env)) return;
     wordKeyHints(texts, true);
@@ -215,10 +222,13 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
 export async function runBring([word, ...rest]: readonly string[], context: BringContext): Promise<void> {
   const { cwd, env, texts, terminal = false, opencode } = context;
   if (word === undefined) {
-    for (const message of listMessages(foundFor(cwd, env), projectOf(cwd), texts, { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running: context.running })) showMessage(message);
+    const around = { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running: context.running, still: (thing: Found) => stillFrom(cwd, env, thing) };
+    for (const message of listMessages(foundFor(cwd, env), projectOf(cwd), texts, around)) showMessage(message);
     return;
   }
   if (word !== 'add' && word !== 'remove' && word !== 'edit') throw badLine(texts.bring.usage);
+  // Not the words of the other commands, which say that rein asks first: taking out and editing ask nothing.
+  if (!terminal && !insideSession(env)) throw refused((all) => all.bring.needsTerminal(word));
   refuseContextWrite(`bring ${word}`, env, terminal);
   const found = foundFor(cwd, env);
   const words = rest.filter((one) => one !== '--everyone');
