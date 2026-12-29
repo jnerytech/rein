@@ -169,6 +169,13 @@ describe('a language before a subcommand', () => {
     expect(parseArgs(['memory', '--help'], personas, env)).toEqual({ action: 'help', topic: 'memory' });
   });
 
+  it('rein setup takes its own words, and any other word makes it a request', () => {
+    expect(parseArgs(['setup', 'facts'], personas, env)).toEqual({ action: 'setup', argv: ['facts'] });
+    expect(parseArgs(['--pt', 'setup', 'show', 'all'], personas, env)).toEqual({ action: 'setup', argv: ['show', 'all'], lang: 'pt-BR' });
+    expect(parseArgs(['setup', '-h'], personas, env)).toEqual({ action: 'help', topic: 'setup' });
+    expect(parseArgs(['setup', 'the', 'tests'], personas, env)).toMatchObject({ action: 'launch' });
+  });
+
   it('runs context and project in the subcommand, not as a launch', () => {
     expect(parseArgs(['--pt', 'context'], personas, env)).toMatchObject({ action: 'context', argv: [] });
     expect(parseArgs(['--pt', 'project', 'store'], personas, env)).toMatchObject({ action: 'project', lang: 'pt-BR' });

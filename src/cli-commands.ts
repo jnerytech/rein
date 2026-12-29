@@ -103,6 +103,32 @@ async function memoryCommand(parsed: ActionOf<'memory'>): Promise<void> {
   }
 }
 
+/** `rein setup facts`, `save` and `show` (ADR 0033): run by a session, so a refusal is on standard error, with exit code 2. */
+async function setupCommand(parsed: ActionOf<'setup'>, catalog: PersonaCatalog): Promise<void> {
+  const [{ runSetup }, { MAX_PLAN_BYTES }, { textFromInput }, { activeRuns }, { hasTmux }] = await Promise.all([
+    import('./setup/command.js'),
+    import('./setup/plan.js'),
+    import('./team/note-command.js'),
+    import('./team/active-runs.js'),
+    import('./team/tmux.js'),
+  ]);
+  const done = await runSetup(
+    parsed.argv,
+    { cwd: process.cwd(), env: process.env, catalog },
+    {
+      version: version(),
+      lang: menuLanguage(parsed.lang).lang,
+      runningTeams: activeRuns,
+      hasTmux,
+      input: () => textFromInput('rein setup save', process.stdin, MAX_PLAN_BYTES),
+      // Whole: a session reads it, and a line broken for a terminal is not the text of the file.
+      out: (text) => process.stdout.write(text.endsWith('\n') ? text : `${text}\n`),
+      err: printErr,
+    },
+  );
+  if (!done) process.exitCode = 2;
+}
+
 /** `entry` is the file `rein` runs from, which another program is told to start. */
 export async function runCommand(entry: string): Promise<void> {
   const mcp = mcpArgv(process.argv.slice(2));
@@ -138,6 +164,9 @@ export async function runCommand(entry: string): Promise<void> {
       runRead({ cwd: process.cwd(), env: process.env, lang: language.lang, texts: language.texts.read, runs: projectRuns(process.cwd()) });
       return;
     }
+    case 'setup':
+      await setupCommand(parsed, catalog);
+      return;
     case 'team':
       await (await import('./team/index.js')).runTeam(parsed.argv, catalog, parsed.lang);
       return;
