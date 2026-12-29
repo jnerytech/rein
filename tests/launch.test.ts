@@ -288,7 +288,7 @@ describe('the lead alone', () => {
     const settings = JSON.parse(flag(args, '--settings')[0]!) as { hooks: Record<string, unknown>; permissions: { deny: string[] } };
     expect(Object.keys(settings).sort()).toEqual(['apiKeyHelper', 'autoMemoryEnabled', 'disableAllHooks', 'env', 'hooks', 'permissions']);
     expect(Object.values(settings.hooks).flatMap(withoutSecretGuard)).toEqual([]);
-    expect(settings.permissions.deny.filter((rule) => !/\/((personas|context|preferences|review|setup|memory|copies)\/\*\*|rein-memory\.mjs|memory-scripts\.json)\)$/.test(rule))).toEqual([]);
+    expect(settings.permissions.deny.filter((rule) => !/\/((personas|context|preferences|review|setup|bring|memory|copies)\/\*\*|rein-memory\.mjs|memory-scripts\.json)\)$/.test(rule))).toEqual([]);
     expect(args.join(' ')).not.toContain('lead-guard');
   });
 });

@@ -407,7 +407,7 @@ export function projectRoots(cwd: string): string[] {
  * The user's persona folders and the old `context/` ones under rein's config folder `dir`: the user's own, every
  * project's (`*`, which Claude Code may not match in the middle of a path) and this project's by its key.
  */
-export function configDenies(dir: string, key?: string, folders = ['personas', 'context', 'preferences', 'review', 'setup']): string[] {
+export function configDenies(dir: string, key?: string, folders = ['personas', 'context', 'preferences', 'review', 'setup', 'bring']): string[] {
   return folders.flatMap((folder) => [`${dir}/${folder}`, `${dir}/projects/*/${folder}`, ...(key ? [`${dir}/projects/${key}/${folder}`] : [])]);
 }
 
@@ -422,7 +422,7 @@ const CREATOR = 'persona-creator';
  * is kept off none of the persona and context files; a `personas/` folder of the project's own is not one of these.
  * Every session, that one too, is kept off the project's memory, which the notes tool and a review write, in the folder
  * rein reads and in the copy of each checkout; off rein's record of the reviews and of what the user accepted; and off
- * the draft of a setup, which `rein setup save` writes (ADR 0033). Every session but the persona creator's is also kept off
+ * the draft of a setup, which `rein setup save` writes (ADR 0033), and the list of what comes in from outside (ADR 0036). Every session but the persona creator's is also kept off
  * the reading copies, to read them too (ADR 0034).
  * A shell gets around all of this.
  */
@@ -432,7 +432,7 @@ export function personaSettings(persona: string | undefined, cwd: string, env: N
   const roots = creator ? [] : [...new Set([...projectRoots(cwd), contextRoot(cwd)])];
   const memory = [notesFolder({ cwd, options: {} }, env), ...[...new Set([...projectRoots(cwd), contextRoot(cwd)])].map((root) => join(root, '.rein', 'memory'))];
   const config = reinConfigDir(env);
-  const folders = [...new Set([...roots.map((root) => join(root, '.rein', 'personas')), ...configDenies(config, key, creator ? ['preferences', 'review', 'setup'] : undefined), ...memory])];
+  const folders = [...new Set([...roots.map((root) => join(root, '.rein', 'personas')), ...configDenies(config, key, creator ? ['preferences', 'review', 'setup', 'bring'] : undefined), ...memory])];
   // The private script runs at each start of a session, and beside it is what the user accepted to run (ADR 0026, section 5).
   // A reading copy is for the person: no agent works from it, and none writes one (ADR 0034). The creator's guard has its list.
   const copies = creator ? [] : configDenies(config, key, ['copies']);

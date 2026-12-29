@@ -4,14 +4,15 @@
  * folder a team or a session starts in, checked by each session's own, and kept in rein's state folder, outside the repository.
  */
 import { createHash } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { MCP_PRIVATE_PREFIX, RESERVED_SERVER } from './command.js';
 import { isAccountVar, NETWORK_ENV, PROVIDER_ENV } from './connection.js';
 import { isUnder } from './file-place.js';
 import { readRegular, writeFileAtomic } from './fs-util.js';
-import { checkoutRoot, physical, reinStateDir, repositoryRoot } from './locations.js';
+import { physical, reinStateDir } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
+import { onlyTheirs, outOfTheRepository } from './own-file.js';
 import { lookupProject } from './project.js';
 import type { Ask } from './project-connection.js';
 import { printErr, printErrWhole } from './terminal.js';
@@ -164,22 +165,6 @@ interface Answers {
 function store(cwd: string, env: NodeJS.ProcessEnv): { file: string; project: string } {
   const { key, root } = lookupProject(cwd, env);
   return { file: join(reinStateDir(env), 'mcp-servers', key, 'answers.json'), project: physical(root) };
-}
-
-/** Whether no part of `file`, as written or with links followed, is inside the repository: it could bring an answer with it. */
-function outOfTheRepository(cwd: string, file: string): boolean {
-  const checkouts = [checkoutRoot(cwd), repositoryRoot(cwd) ?? checkoutRoot(cwd)];
-  return checkouts.every((checkout) => [resolve(file), physical(file)].every((path) => !isUnder(checkout, path) && !isUnder(physical(checkout), path)));
-}
-
-/** Whether only the user could have written and can read `file`. Windows has no such bits: there the place alone is checked. */
-function onlyTheirs(file: string): boolean {
-  const own = lstatSync(file);
-  if (!own.isFile()) return false;
-  if (process.platform === 'win32') return true;
-  const folder = statSync(dirname(file));
-  const user = process.getuid!();
-  return own.uid === user && folder.uid === user && (own.mode & 0o077) === 0 && (folder.mode & 0o022) === 0;
 }
 
 /** The yeses kept for the project of `cwd`; none from a file that is missing, not rein's, or one somebody else could have written. */
