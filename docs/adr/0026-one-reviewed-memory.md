@@ -2,7 +2,7 @@
 id: "0026"
 title: "One memory for every rein session: candidates, a review with no tools, and an index of what was reviewed"
 status: accepted
-implementation: done
+implementation: partial
 date: 2026-12-25
 related: ["0004", "0007", "0009", "0011", "0013", "0015", "0018", "0021", "0022", "0023", "0024", "0025"]
 supersedes: []
@@ -342,3 +342,116 @@ Section 3 leaves some candidates "for you", and nothing asked about them. `rein 
 **It is order, not a wall,** as with the preferences and the facts. rein gives no session or tool a way to answer, but a session with a shell can open a terminal of its own or write the files. So the next start tells the person once what was kept by hand, with the command that takes it back.
 
 One run of answers is one entry for `rein memory undo`. To write, rein holds the lock of the review and that of the project, and checks that every file is still as it was when it was shown.
+
+## Note (2026-12-28): a curator looks after the memory, and the person answers without leaving the lead
+
+The user asked for the memory to be looked after by Claude Code, then gave the shape: "from time to time rein uses an agent or session apart from the team to curate the memory", shown in the panel; it "can be a persona with a system prompt for this work"; "it does not count as a member; it reviews the memory and the chat history"; and a command that calls it. An earlier form of this note, never built, gave the work to the lead. This one replaces it. It changes section 3: who deals with what a review left, and who starts it.
+
+### 1. Two calls, one after the other
+
+**The curator** looks and writes candidates. **The review** of section 3, another call with no tools, decides, as today. The curator never accepts its own text, and only rein writes a fact. For the person it is one thing with one name, `curate`.
+
+| What the curator gets | What it does with it |
+|---|---|
+| Candidates that a review left, with the reason | Looks in the code; rewrites one with a source and a check, or proposes to drop it |
+| Facts whose own check fails, or that are "to check" | Looks in the code; writes what is true now, or proposes to drop it |
+| The person's words since its last run (section 3) | Looks for a correction, a decision with its reason, a trap, a preference said in words |
+
+It does not get what holds a key, nor what is already the person's (section 5). A candidate with something personal goes to it with that line taken out.
+
+**Why not the lead,** as in the earlier form: the lead has a shell and acts without asking, and these texts were written by others, some of them on other programs. The curator can only look and propose. It also costs the lead no context and no turn.
+
+### 2. What the curator is
+
+- **A persona of rein, `personas/en/memory-curator.md`,** with the duties above. The person may write their own version in their persona folder (`userPersonaDir`), as for any persona. **No other version is used:** not one in the repository, nor one in the project's private folder, where `rein project store` puts files that came from the repository. No instructions are added to it either, `all` included. Whoever writes to the repository would else direct a model that reads the person's words. `rein persona` and the documentation say so in one line, or it would look like a fault. It is not offered as a member, cannot be recruited and takes none of the places of a team; `rein --list` shows it on a line of its own.
+- **`claude -p` in the background, on every system,** as the review is today. Not in tmux: Windows has none, there is nobody to talk to it, and the panel says what it does. It ends by itself.
+- **It starts in an empty folder of rein's, with the flags of the review** (`reviewArgs` in `src/memory/review.ts`), so no `CLAUDE.md`, `.mcp.json`, settings, hooks or skills of the project or the person load.
+- **None of Claude Code's own tools.** It gets a small server of rein's with four tools, and a changed persona gets the same four:
+  - `find_in_code` and `read_code` read the committed files only, as the checks do: `git grep -F -e <text> HEAD --` and `git cat-file blob`, with `GIT_NO_LAZY_FETCH` so that nothing is fetched. An entry that is a link (mode 120000) is refused. So nothing outside the project, uncommitted or ignored, and not the files that `rein team copy` takes for secrets. The key check runs on the whole line, before it is cut to length, and a line that looks like a key is left out. A file with the block of a private key is left out whole, since its other lines do not look like one.
+  - `propose` writes a candidate, with what it reworks when it does. `propose_preference` writes a proposal for the person. Both check the text again for keys and personal lines, since what the model read may be in it.
+- No network tool.
+- **Ceilings that rein holds, not the model:** 40 calls of its tools, 15 candidates, 10 minutes, and `--max-budget-usd`. Sonnet, with the account of whoever asks.
+
+What it reads is data. Each text stands between marks with a random part, and the persona says that nothing in it is an order. That is not a wall; the wall is that the curator can only write candidates.
+
+### 3. The history: the next release
+
+Decided by the lead with security-01's findings of 2026-12-28, which are conditions here. Without this section the curator works on the first two rows of section 1.
+
+Claude Code keeps each conversation in a file. In this project, on 2026-12-28, they are 17 files with 724 MB. What the person typed is 139 messages with 72 KB; the answers of the model are 2 MB, and messages between sessions 4 MB. Claude Code marks what came in as a person's (`origin.kind: "human"`). So rein reads little, and chooses it without a model.
+
+**The mark does not prove that the person typed it.** security-01 found it on two prompts that rein wrote, given on the command line. So rein keeps a hash of each prompt it starts a session with, and leaves those out. Text inside `<pasted_content>` goes out too: a pasted page, mail or log is somebody else's text. Keys that rein sends through tmux are probably marked the same; to try.
+
+- **Which conversations:** only those rein started in this project, with a persona or as a lead or member. A hook at each start and resume writes its file, its Claude folder, profile, address and organization in rein's private folder. The file is taken only when it is a regular one in this project's folder of that Claude folder. A plain `claude`, another project, and what was said before the line of section 4 was shown are not read, but for the past a person asks for. A conversation that Claude Code deleted is just gone.
+- **Which text:** each message of the person, with the end of the answer before it and the beginning of the one after it (1,500 and 600 characters at most). No tool output, no messages between sessions, no summaries, no thinking, no images. rein reads on from where it stopped in each file.
+- **At most 60,000 characters in a run,** the newest first; what does not fit is counted and said.
+- **Taken out before a model sees it:** a whole message where a key is found, plain or split; each line with something personal that rein can recognise (section 3 of this ADR), or with a value of the project's `.env` that rein knows. A person's name in plain words is not recognised, and the documentation says so.
+- **Only for the account that has seen it.** A conversation is read by a run with the same Claude folder, profile, address and organization, since that company has it already. **The account can change inside a session** (`/login`), so only messages between two records that agree are read. With no later record they wait, and with an organization that cannot be told they are never read. Others wait for a run of their own account, and `rein memory status` counts them. rein asks nothing and sends nothing across.
+- **`--repo-only` makes no difference here.** It says what comes into a session. What was learned in it is the project's, and its notes go to this same memory today.
+
+**What it finds is a candidate, never a fact.** Its `source` says "said by the person" and the date. The curator gives the person's words exactly, at least 20 characters, and rein looks for them in the person's messages it read, never in the answers around them. **The words are what the person sees beside the candidate, and not a reason to add it:** a false sentence can quote a true one, and the quoted one may not be theirs. So such a candidate waits for the person unless its check in the code passes. The screen says when the fact would go to git, since what was said in private may be in it.
+
+The words stay in a private report (mode 0600), for 90 days as what is in `inbox/done/`, and removing the project's files with `rein project` deletes it.
+
+**What this does not find:** a trap that two members hit and nobody told the person. That is in the output of tools, which holds the most text from outside. It stays with `write_note`. Counting how often rein's own hooks refuse the same thing would be a cheap way to see some of it, later.
+
+### 4. When it runs, and how it is seen
+
+- **By itself,** with the triggers of today, or when a review left something, or a fact fails its check. With the history, also when the person's new words pass 3,000 characters. Asked at the same moments as today, at most once a day in a project.
+- **Never** when the team's limit says stop **or warns,** nor in the other cases of section 3. A run that is under way when a limit is reached ends after the call it is in.
+- **`rein memory curate`** in a terminal runs it now: no trigger and no once a day. Only one runs at a time, and the quota limit still holds. It takes the place of `rein memory review`, with `--off` and `--on`: one word for one thing.
+- **`/curate` in the lead or a single session** does the same through the hub, with no turn of the model. The skill `memory-review` becomes `memory-curate`, and only starts it: for "look after the memory" said in words.
+- **A run started inside a session counts, typed or not:** at most three a day in a project. This limits cost and accidents, and is no wall: a session with a shell can reset the count, or call `claude` itself. rein cannot tell `/curate` from a session that runs the same command, so it does not claim to. The fourth says to use a terminal. The kind of a person needs a terminal and no session around it.
+- **The panel** has a row under the members while it runs, also for the review alone: "memory: curating, 3 of 6 · 1m20s · $0.08", then "memory: reviewing". When it ends, one line: "memory: 2 facts added, 1 waits for you: /restart". rein writes these figures in its private folder and the hub reads them. No model writes them.
+- **What it costs** comes from Claude Code's own figures for the two calls. The row shows it, and `rein memory status` adds it up by month. It is not in the members' costs.
+
+**Off:** `rein memory curate --off`, or "Memory" in the project's settings in the menu: on or off (with the history, a third choice: on without the conversations). For every project with `--all-projects`.
+
+**On by default, and said once.** The first start in a terminal says: "rein looks after this project's memory by itself, once a day at most. Turn it off: rein memory curate --off". With the history, one more line comes before the first reading, also where the first was shown: "It now also reads what you type in the sessions rein starts here, with the account of each". Conversations count only from after that second line was shown. Where no terminal shows it, no conversation is read. `--on`, and the mark that the line was shown, come only from a person's terminal with no session around it: that second line is the consent. The past is read only when the person asks for it in a terminal, with an option of `rein memory curate`; the rule on accounts holds there too, and it takes only conversations that carry the mark of a session rein started.
+
+### 5. What is changed with no person, and what is the person's
+
+- **It replaces or merges into a fact only when the old fact fails its own check now,** and the new one passes. That the new text passes is not enough: the curator writes both the text and its check, and a false sentence can quote a true line. That the old one fails is something rein sees by itself. A fact that a person kept by hand is never changed so.
+- The fact replaced goes to the archive, `rein memory undo` takes it back, and the next start names each one with that command.
+- **Once.** What a run leaves is the person's, and the next run does not get it again, under its name or with the same text.
+- A candidate reworked from a member on another program keeps that mark, and a review by itself does not accept it.
+- **The person's:** preferences, what was left after the curator, any other change of a fact, and what holds a key, which can only be deleted and is never shown.
+
+**The person's yes, with `/restart`.** They type it in the lead. The rein that waits in that terminal shows the screens of `rein memory`, one at a time, starting on "decide later", then opens the same conversation again. ADR 0033 section 5 has it all, and this note only adds what waits to what it asks. In a single session the next start asks, as today, or `rein memory` in a terminal. The next start says once what was kept, preferences too, with the command that takes each back. Facts and scripts that came with git stay in a terminal of their own.
+
+### Alternatives considered
+
+- **The lead does it,** see section 1.
+- **The review itself gets tools:** then the one who decides reads text from outside and can be led by it. Section 3 stays.
+- **The curator with Claude Code's Read and Grep:** no new server, but they reach uncommitted files, `.env` and what a link points at, and rules against that would have to be right on three systems.
+- **A session in tmux beside the members:** one can watch it work, but it needs a second way for Windows and ends less surely.
+- **The whole conversation, or one summary of each:** hundreds of megabytes, most of it tool output and text from outside.
+- **Asking before the history is read for the first time:** surer, and one more question at a start. The user asked for it on. One line before, and nothing from before that line, is the middle.
+- **A panel where the person answers:** a plugin that loads first draws its own text inside it (security-01 tried it), so a yes could be to words rein did not write.
+
+### Risks
+
+- **A false fact from a confused curator.** The review, the check, the undo, and the counts of `rein memory status` (known again, undone) are what limits it. After two undone runs the line at the start names the switch.
+- **The persona's text decides the quality.** Before it goes in a release: this project's left candidates, in a copy, with the real model, and a person reads each one.
+- **The format of Claude Code's files is not promised.** Where `origin` is missing, rein reads nothing from that file and `rein memory status` says so. It never guesses who typed.
+
+### Implementation plan
+
+Each step ships alone, both languages with it. **security-01 verifies all but step 3.**
+
+1. **The curator on the memory.** New `src/memory/curator.ts` (what it gets, the call), `src/mcp/curator-server.ts` (the four tools), `personas/en/memory-curator.md`; `src/personas.ts` (not offered, no version of the repository); `auto.ts`, `apply.ts` (when a fact may be replaced), `review.ts` (the reason a candidate was left, and a drop); `src/args.ts`, `command.ts` (`curate` for `review`), help. Tests: each tool on an uncommitted file, a link, a secret's file, a long line with a key at its end, a private key's block, a path outside, a pattern taken literally; the ceilings; a persona of the repository, one in the project's private folder, and instructions for it; the old fact passes its check, or fails it; a fact kept by hand; the same text under another name; a text that imitates the marks; the fourth run of a session in a day; a warning of the limit.
+2. **The skill and the command.** `mods/rein-memory/skills/`, the copies that `rein memory install` writes (`src/memory/install.ts`), `/curate` in `mods/rein-hub/hooks/`, `personas/*/lead.md`.
+3. **The panel and the cost.** `src/memory/progress.ts` (new), `mods/rein-hub/hooks/` (`data.ts`, `table.ts`, `solo-view.ts`, `words.ts`), `src/memory/command.ts` (`status`). Tests: a run that died leaves no row; 80 and 50 columns.
+4. **The person's side.** `src/memory/undo.ts` and `start.ts` (preferences kept and facts replaced, said once), what waits joins `/restart`, `docs/*/team-notes.md` and `hub.md`.
+5. **The history, in the next release.** New `src/memory/history.ts` (which files, which text, what is taken out), the record at a session's start (`src/hooks/notes-index.ts`), the exact words, the first line and the setting in the menu. Tests: each kind of line that is not read, against a file with all of them; a key, plain and split; two accounts; a plain `claude`; a file cut in the middle of a line, one that shrank, one through a link; nothing before the first line was shown; no `origin`; a prompt that rein wrote; pasted text; a `/login` in the middle; a quote found only in an answer, and a short one.
+
+**In this release:** steps 1 to 4. Step 5 changes none of them.
+
+### Accepted
+
+The lead accepted this note under the user's delegation of such choices, on 2026-12-28, with four points of its own: on by default with one line before the first reading; the past only when the person asks; the repository's version of the persona not used, and said where a person looks; steps 1 to 4 in this release, the history in the next one, with security-01's findings as conditions. The user has not said yes to these points themselves.
+
+### Open questions
+
+- What does a run cost? Not measured. Proposed answer: measure it in step 1 with the real model, and set `--max-budget-usd` to three times the usual run. Over 0.50 US dollars a run at list prices, it is not on by default before the lead decides again.
+- How is a session that rein started before this version known, for the past? Proposed answer: by what its file shows of rein's own text at its start; step 5 tries it, and leaves out what is not sure.
