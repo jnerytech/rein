@@ -177,9 +177,10 @@ function keysIn(env: Record<string, string>, gateway: boolean): string[] {
 export function checkFolder(folder: RunProfile, signedIn: ((dir: string) => boolean) | undefined): FolderAccount {
   const dir = folder.dir;
   if (!existsSync(dir) || !statSync(dir).isDirectory()) {
-    // Claude Code makes its own folder the first time it opens; one that was named may be a typing mistake.
-    const Kind = folder.name === 'default' ? NoAccountError : LocalizedError;
-    throw errorOf(Kind, (t) => t.connection.folderMissing(dir));
+    // Claude Code makes its own folder the first time it opens, by its plain name: given in `CLAUDE_CONFIG_DIR`, it keeps
+    // the answers elsewhere. One that was named may be a typing mistake.
+    if (folder.name === 'default') throw errorOf(NoAccountError, (t) => t.connection.folderNoAccount(dir, false));
+    throw errorOf(LocalizedError, (t) => t.connection.folderMissing(dir));
   }
   const file = join(dir, 'settings.json');
   const settings = readSettingsFile(file) ?? {};
