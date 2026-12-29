@@ -11,10 +11,12 @@ import { insideSession } from '../connection.js';
 import { takeLock } from '../file-lock.js';
 import { safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
 import { reinConfigDir } from '../locations.js';
-import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
-import { factRoot, keyLine, notesProblem, NOTES_PROBLEMS } from '../notes.js';
+import type { MenuTexts } from '../menu-texts.js';
+import type { Message } from '../message.js';
+import { factRoot, keyLine, notesProblem } from '../notes.js';
 import { lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { clean } from '../shared/clean-text.js';
+import type { CurateAnswer } from '../shared/memory-progress.js';
 import { ignoreState } from '../storage.js';
 import type { ReviewFigures } from '../texts/memory.js';
 import { factHash, factsOf, keptByHand, reviewDir } from './accepted.js';
@@ -25,7 +27,8 @@ import type { askCurator } from './curator.js';
 import { factItems, leftItems, MAX_PROPOSALS, type Memory } from './curator-items.js';
 import type { Pass } from './curator-pass.js';
 import { INBOX, listCandidates, moveSubjects, purgeDone } from './inbox.js';
-import { askReviewer, checksOf, reviewPrompt, type Look } from './review.js';
+import { progressOf, type Progress } from './progress.js';
+import { askReviewer, checksOf, reviewPrompt, type Look, type Reviewed } from './review.js';
 import { keepCopies } from './undo.js';
 
 export const TRIGGER_COUNT = 10;
@@ -48,6 +51,9 @@ export interface Left {
   look?: string;
 }
 
+/** What a run came to, as figures: worded in the user's language where it is said. */
+export type Said = ReviewFigures | { failed: string } | { billed: number };
+
 interface State {
   /** The day of the last attempt, failed ones included. */
   day?: string;
@@ -59,8 +65,8 @@ interface State {
   kept?: { day: string; count: number; undo: string[] };
   /** When a start last said how many wait for the person. */
   told?: string;
-  /** What the next start says, once: kept as figures, and worded then in the user's language. */
-  say?: ReviewFigures | { failed: string } | { billed: number };
+  /** What the next start says, once. */
+  say?: Said;
   /** When a start last said that a run waits for the person, as their account may be billed by use. */
   billedAt?: string;
   /** What `rein memory status` counts over all reviews; `known` is the main measure: facts learned again. */
@@ -89,15 +95,22 @@ const MAX_LOOKED = 500;
 const stateFile = (key: string, env: NodeJS.ProcessEnv): string => join(reviewDir(key, env), 'state.json');
 const everywhereFile = (env: NodeJS.ProcessEnv): string => join(reinConfigDir(env), 'memory-review.json');
 
-function readState(file: string): State {
-  const read = safeRead(file, 1 << 20);
+function readJson(text: string): unknown {
   try {
-    const data: unknown = JSON.parse('text' in read ? read.text : '{}');
-    return typeof data === 'object' && data !== null ? (data as State) : {};
+    return JSON.parse(text);
   } catch {
-    return {};
+    return undefined;
   }
 }
+
+function readState(file: string): State {
+  const read = safeRead(file, 1 << 20);
+  const data = 'text' in read ? readJson(read.text) : undefined;
+  return typeof data === 'object' && data !== null ? (data as State) : {};
+}
+
+/** What the runs cost at list prices, by month as `YYYY-MM`, the last ones first. */
+export const costByMonth = (key: string, env: NodeJS.ProcessEnv = process.env): [month: string, usd: number][] => Object.entries(readState(stateFile(key, env)).usd ?? {}).toSorted(([a], [b]) => (a < b ? 1 : -1));
 
 /** The reviews of the project that ran, the facts they found already known, and those the user took back. */
 export function reviewCounts(key: string, env: NodeJS.ProcessEnv = process.env): { reviews: number; known: number; undone: number } {
@@ -121,35 +134,49 @@ export function leftFacts(folder: string, key: string, env: NodeJS.ProcessEnv = 
     .map((candidate) => ({ candidate, left: leftOf(waiting![candidate.name]!) }));
 }
 
-/** Writes down that the person dealt with the candidates `names`, and what they kept, for the next start to tell. */
-export function noteJudged(key: string, names: readonly string[], kept: State['kept'], env: NodeJS.ProcessEnv = process.env): void {
+/** The facts the curator would drop that load and are still as it saw them, with its reason. */
+export function leftDrops(folder: string, key: string, env: NodeJS.ProcessEnv = process.env): { fact: FactFile; reason: string }[] {
+  const { drops = {} } = readState(stateFile(key, env));
+  if (!Object.keys(drops).length) return [];
+  return factsOf(folder, key, env).accepted.flatMap((fact) => {
+    const drop = Object.hasOwn(drops, fact.name) ? drops[fact.name] : undefined;
+    return drop?.hash === factHash(fact.text) ? [{ fact, reason: drop.reason }] : [];
+  });
+}
+
+/** How many facts wait for the person: what a review left, and what the curator would drop. */
+export const waitingFacts = (folder: string, key: string, env: NodeJS.ProcessEnv = process.env): number => leftFacts(folder, key, env).length + leftDrops(folder, key, env).length;
+
+/** Writes down that the person dealt with the candidates `names` and with the facts `dropped` was asked about, and what they changed, for the next start to tell. */
+export function noteJudged(key: string, names: readonly string[], dropped: readonly string[], kept: State['kept'], env: NodeJS.ProcessEnv = process.env): void {
   const file = stateFile(key, env);
   const state = readState(file);
   const waiting = Object.fromEntries(Object.entries(state.waiting ?? {}).filter(([name]) => !names.includes(name)));
+  const drops = Object.fromEntries(Object.entries(state.drops ?? {}).filter(([name]) => !dropped.includes(name)));
   const before = state.kept;
   // Each run has an entry of its own to undo, the last one first.
   const all = kept && { ...kept, count: kept.count + (before?.count ?? 0), undo: [...kept.undo, ...(before?.undo ?? [])] };
-  writeJsonAtomic(file, { ...state, waiting, ...(all ? { kept: all } : {}) });
+  writeJsonAtomic(file, { ...state, waiting, ...(state.drops ? { drops } : {}), ...(all ? { kept: all } : {}) });
 }
 
 /**
  * What a start tells a person of the facts that wait for them: what was kept by `rein memory` since the last one, once,
- * and how many wait, with the review's own message (`reviewed`) and then at most every 14 days.
+ * and how many wait, with the review's own message (`reviewed`) and then at most every 14 days; 0 when it is not to say.
  */
-export function judgeNotices(cwd: string, env: NodeJS.ProcessEnv, texts: MenuTexts['memory'], reviewed: boolean, now: Date = new Date()): string[] {
+export function judgeNotices(cwd: string, env: NodeJS.ProcessEnv, reviewed: boolean, now: Date = new Date()): { kept?: NonNullable<State['kept']>; waiting: number } {
   // What was kept is told also once nothing waits, when only the facts are there.
-  if (!mayHaveNotes(cwd, env, INBOX) && !mayHaveNotes(cwd, env, FACTS)) return [];
+  if (!mayHaveNotes(cwd, env, INBOX) && !mayHaveNotes(cwd, env, FACTS)) return { waiting: 0 };
   const { key } = lookupProject(cwd, env);
   const file = stateFile(key, env);
   const state = readState(file);
   const folder = notesFolder({ cwd, options: {} }, env);
-  const count = notesProblem(folder) ? 0 : leftFacts(folder, key, env).length;
+  const count = notesProblem(folder) ? 0 : waitingFacts(folder, key, env);
   // Not a number while none was said.
   const since = now.getTime() - Date.parse(state.told ?? '');
   const due = count > 0 && (reviewed || Number.isNaN(since) || since >= TRIGGER_DAYS * DAY_MS);
   const { kept, ...rest } = state;
   if (kept || due) writeJsonAtomic(file, { ...rest, ...(due ? { told: now.toISOString() } : {}) });
-  return [...(kept ? [texts.judge.keptSince(kept)] : []), ...(due ? [texts.judge.waiting(count)] : [])];
+  return { ...(kept ? { kept } : {}), waiting: due ? count : 0 };
 }
 
 export function countUndone(key: string, env: NodeJS.ProcessEnv = process.env): void {
@@ -160,27 +187,26 @@ export function countUndone(key: string, env: NodeJS.ProcessEnv = process.env): 
 
 /**
  * `rein memory curate --on` and `--off`, for the project of `cwd` or, `everywhere`, for all. A person's `--on` is also their
- * yes to an account billed by use; from inside a session it only takes `--off` back.
+ * yes to an account billed by use, so no session's gets here (`switchAuto`).
  */
 export function setAutoReview(on: boolean, cwd: string, env: NodeJS.ProcessEnv = process.env, everywhere = false): void {
   const file = everywhere ? everywhereFile(env) : stateFile(lookupProject(cwd, env).key, env);
-  const { off, ...rest } = readState(file);
-  const yes = off === false || !insideSession(env);
-  writeJsonAtomic(file, { ...rest, ...(!on || yes ? { off: !on } : {}) });
+  writeJsonAtomic(file, { ...readState(file), off: !on });
 }
 
-function wording(said: NonNullable<State['say']>, texts: MenuTexts['memory']): string {
+/** What a run came to, for the person: what waits for them is said apart. */
+export function wording(said: Said, texts: MenuTexts['memory']): Message {
   if ('failed' in said) return texts.reviewFailed(said.failed);
   return 'billed' in said ? texts.reviewBilled(said.billed) : texts.reviewed(said);
 }
 
-/** The line the next start says of the last review, once; '' when there is none. */
-export function takeMessage(cwd: string, env: NodeJS.ProcessEnv = process.env, texts: MenuTexts['memory'] = MENU_TEXTS.en.memory): string {
+/** What the next start says of the last review, once. */
+export function takeMessage(cwd: string, env: NodeJS.ProcessEnv = process.env): Said | undefined {
   const file = stateFile(lookupProject(cwd, env).key, env);
   const { say, ...rest } = readState(file);
-  if (typeof say !== 'object') return '';
+  if (typeof say !== 'object') return undefined;
   writeJsonAtomic(file, rest);
-  return wording(say, texts);
+  return say;
 }
 
 export interface ReviewOptions {
@@ -201,7 +227,10 @@ export interface ReviewOptions {
   askCurator?: typeof askCurator;
 }
 
-export type ReviewResult = { ran: false; why: string } | { ran: true; line: string; plan?: Plan };
+/** Why a run did nothing. `notes`: rein reads no note in the folder, which who calls says. */
+export type NotRun = 'notes' | 'off' | 'ci' | 'quota' | 'today' | 'few' | 'billed' | 'running' | 'often';
+
+export type ReviewResult = { ran: false; why: NotRun } | { ran: true; said: Said; plan?: Plan };
 
 /** Whether a run did something a person is to know of; that it cost is one. */
 const tells = ({ added, changed, replaced, discarded, left, usd = 0 }: ReviewFigures): boolean => added + changed + replaced + discarded + left + usd > 0;
@@ -210,6 +239,7 @@ const figures = (plan: Plan, id: string | undefined, usd: number, shown: boolean
   added: plan.added.length,
   changed: plan.merged.length,
   replaced: plan.replaced.length,
+  ...(plan.replaced.length ? { names: plan.replaced } : {}),
   discarded: plan.discarded.length + plan.known.length,
   left: plan.left.length,
   ...(id ? { undo: id } : {}),
@@ -250,37 +280,58 @@ function anyToLook(memory: Memory, state: State, now: Date): boolean {
 /** The candidates a review by itself would read. One of a member on another program is never sent by itself, so it calls for no review. */
 const unread = (folder: string, state: State): FactFile[] => listCandidates(folder).filter((candidate) => !isLeft(state.waiting, candidate) && !candidate.note.program);
 
+/** How many texts a run would look at. */
+const waitingCount = (memory: Memory, state: State, now: Date): number =>
+  unread(memory.folder, state).length + leftItems(memory, leftFacts(memory.folder, memory.key, memory.env), state.looked ?? []).length + factItems(memory, state.looked ?? [], now).length;
+
 /**
  * Whether a run by itself stops here, as its account may be billed by use and no person said yes (ADR 0026, note of
  * 2026-12-28). A start then says how many wait, at most every 14 days.
  */
 async function waitsForYes(memory: Memory, caller: () => Promise<Caller>, fixedPrice: (caller: Caller) => boolean, now: Date): Promise<boolean> {
-  const { folder, key, env } = memory;
+  const { key, env } = memory;
   const file = stateFile(key, env);
   const state = readState(file);
   if (state.off === false || readState(everywhereFile(env)).off === false) return false;
   // One that cannot be made is said by the call that needs it.
   const asked = await caller().catch(() => undefined);
   if (!asked || fixedPrice(asked)) return false;
-  const count = unread(folder, state).length + leftItems(memory, leftFacts(folder, key, env), state.looked ?? []).length + factItems(memory, state.looked ?? [], now).length;
+  const count = waitingCount(memory, state, now);
   const since = now.getTime() - Date.parse(state.billedAt ?? '');
   const tell = count > 0 && (Number.isNaN(since) || since >= TRIGGER_DAYS * DAY_MS);
   writeJsonAtomic(file, { ...state, day: now.toISOString().slice(0, 10), ...(tell ? { say: { billed: count }, billedAt: now.toISOString() } : {}) });
   return true;
 }
 
-const OVER_QUOTA = 'the team is near or over its quota limit';
-
 /** The most runs a day started from inside a session: rein cannot tell a person who typed there from the model. It limits cost and accidents, and is no wall. */
-const MAX_ASKED = 3;
+export const MAX_ASKED = 3;
 
 const askedToday = ({ asked }: State, now: Date): number => (asked?.day === now.toISOString().slice(0, 10) ? asked.count : 0);
 
 /** Why a run that somebody started does not go on. */
-function refused(file: string, { overQuota }: Pick<ReviewOptions, 'overQuota'>, env: NodeJS.ProcessEnv, now: Date): string | undefined {
-  if (overQuota) return OVER_QUOTA;
-  if (insideSession(env) && askedToday(readState(file), now) >= MAX_ASKED) return `sessions started it ${MAX_ASKED} times today already. Run it in a terminal`;
+function refused(file: string, { overQuota }: Pick<ReviewOptions, 'overQuota'>, env: NodeJS.ProcessEnv, now: Date): NotRun | undefined {
+  if (overQuota) return 'quota';
+  if (insideSession(env) && askedToday(readState(file), now) >= MAX_ASKED) return 'often';
   return undefined;
+}
+
+/** Counts a run that a session starts. */
+export function countAsked(key: string, env: NodeJS.ProcessEnv, now: Date): void {
+  const file = stateFile(key, env);
+  const state = readState(file);
+  writeJsonAtomic(file, { ...state, asked: { day: now.toISOString().slice(0, 10), count: askedToday(state, now) + 1 } });
+}
+
+/** Whether a run somebody asks for in the panel would start now, in one word (`/curate`). `running`: another holds the lock. */
+export function askedRun(cwd: string, env: NodeJS.ProcessEnv, now: Date, { overQuota, running }: { overQuota: boolean; running: () => boolean }): CurateAnswer {
+  if (overQuota) return 'quota';
+  const { key } = lookupProject(cwd, env);
+  const state = readState(stateFile(key, env));
+  if (insideSession(env) && askedToday(state, now) >= MAX_ASKED) return 'often';
+  if (running()) return 'running';
+  const folder = notesFolder({ cwd, options: {} }, env);
+  if (notesProblem(folder)) return 'nothing';
+  return waitingCount({ folder, key, env, repository: factRoot(folder, cwd) }, state, now) ? 'started' : 'nothing';
 }
 
 /** What the first start of a project in a terminal says, once: that rein looks after its memory, and the switch. False where it is off. */
@@ -293,17 +344,17 @@ export function introduce(cwd: string, env: NodeJS.ProcessEnv = process.env): bo
 }
 
 /** Why a run by itself does not start now; undefined when it does. */
-function notDue(memory: Memory, { overQuota }: Pick<ReviewOptions, 'overQuota'>, now: Date): string | undefined {
+function notDue(memory: Memory, { overQuota }: Pick<ReviewOptions, 'overQuota'>, now: Date): NotRun | undefined {
   const { folder, key, env } = memory;
   const state = readState(stateFile(key, env));
   const everywhere = readState(everywhereFile(env));
-  if (state.off || everywhere.off) return 'it is off here';
-  if (env.CI) return 'this is CI';
-  if (overQuota) return OVER_QUOTA;
-  if (state.day === now.toISOString().slice(0, 10)) return 'it already ran today';
+  if (state.off || everywhere.off) return 'off';
+  if (env.CI) return 'ci';
+  if (overQuota) return 'quota';
+  if (state.day === now.toISOString().slice(0, 10)) return 'today';
   const counts = unread(folder, state);
   const old = counts.some((candidate) => now.getTime() - Date.parse(candidate.note.modified) > TRIGGER_DAYS * DAY_MS);
-  return counts.length >= TRIGGER_COUNT || old || anyToLook(memory, state, now) ? undefined : `fewer than ${TRIGGER_COUNT} candidates, and none older than ${TRIGGER_DAYS} days`;
+  return counts.length >= TRIGGER_COUNT || old || anyToLook(memory, state, now) ? undefined : 'few';
 }
 
 /** Whether a review by itself would run now: asked before a process is started for one. */
@@ -371,7 +422,7 @@ function keepReplaces(file: string, folder: string, looks: Pass['looks']): void 
 }
 
 /** The curator's part of a run, before the review: nothing when no item waits for it. */
-async function lookFirst(memory: Memory, who: Personal, caller: () => Promise<Caller>, now: Date, ask?: typeof askCurator): Promise<{ looks: Pass['looks']; failed?: string; usd?: number }> {
+async function lookFirst(memory: Memory, who: Personal, { caller, progress, now, ask }: { caller: () => Promise<Caller>; progress: Progress; now: Date; ask?: typeof askCurator }): Promise<{ looks: Pass['looks']; failed?: string; usd?: number }> {
   const { folder, key, env, repository } = memory;
   const file = stateFile(key, env);
   const { looked = [] } = readState(file);
@@ -383,12 +434,15 @@ async function lookFirst(memory: Memory, who: Personal, caller: () => Promise<Ca
   try {
     // Only a run loads it.
     const { curatorPass } = await import('./curator-pass.js');
-    pass = await curatorPass({ ...memory, repository }, items, who, await caller(), join(reviewDir(key, env), 'curator'), now, ask);
+    // Before the account, so that one that cannot be used is seen too.
+    progress.look(items.length);
+    pass = await curatorPass({ ...memory, repository }, items, who, { caller: await caller(), dir: join(reviewDir(key, env), 'curator'), now, ask, dealt: progress.dealt });
   } catch (err) {
     // The review goes on with what is there.
     return { looks: new Map(), failed: (err as Error).message };
   }
   addCost(file, now, pass.usd);
+  progress.cost(pass.usd);
   const state = readState(file);
   writeJsonAtomic(file, { ...state, looked: [...(state.looked ?? []), ...pass.looked].slice(-MAX_LOOKED), drops: { ...state.drops, ...pass.drops } });
   return { looks: pass.looks, failed: pass.failed, usd: pass.usd };
@@ -400,11 +454,11 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
   const { root, key } = lookupProject(cwd, env);
   const folder = notesFolder({ cwd, options: {} }, env);
   const problem = notesProblem(folder);
-  if (problem) return { ran: false, why: `rein reads no note in ${folder}: ${NOTES_PROBLEMS[problem]}` };
+  if (problem) return { ran: false, why: 'notes' };
   const file = stateFile(key, env);
   const memory: Memory = { folder, key, env, repository: factRoot(folder, cwd) };
   const { repository } = memory;
-  const due = (): string | undefined => (auto ? notDue(memory, options, now) : refused(file, options, env, now));
+  const due = (): NotRun | undefined => (auto ? notDue(memory, options, now) : refused(file, options, env, now));
   const early = due();
   if (early) return { ran: false, why: early };
   let release: () => void;
@@ -412,24 +466,31 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     mkdirSync(reviewDir(key, env), { recursive: true });
     release = options.lock(join(reviewDir(key, env), 'review.lock'));
   } catch {
-    return { ran: false, why: 'another review of this project is running' };
+    return { ran: false, why: 'running' };
   }
+  const progress = progressOf(key, env);
   try {
     // Again under the lock: another may have just run.
     const late = due();
     if (late) return { ran: false, why: late };
-    if (!auto && insideSession(env)) {
-      const state = readState(file);
-      writeJsonAtomic(file, { ...state, asked: { day: now.toISOString().slice(0, 10), count: askedToday(state, now) + 1 } });
-    }
     moveSubjects(folder);
     const who = thisMachine(root);
     // One caller for both calls, made when the first has something to send.
     let caller: Caller | undefined;
-    const callerOnce = async (): Promise<Caller> => (caller ??= await options.reviewer());
-    if (auto && (await waitsForYes(memory, callerOnce, options.fixedPrice, now))) return { ran: false, why: 'the account may be billed by use, so only you start it' };
+    const callerOnce = async (): Promise<Caller> => {
+      if (caller) return caller;
+      // Only a run with something to send counts.
+      if (!auto && insideSession(env)) countAsked(key, env, now);
+      caller = await options.reviewer();
+      return caller;
+    };
+    if (auto && (await waitsForYes(memory, callerOnce, options.fixedPrice, now))) return { ran: false, why: 'billed' };
+    const reviewOnce = async (prompt: string): Promise<Reviewed> => {
+      progress.review();
+      return (options.ask ?? askReviewer)(await callerOnce(), prompt);
+    };
     const day = now.toISOString().slice(0, 10);
-    const { looks, failed: noLook, usd: lookUsd = 0 } = await lookFirst(memory, who, callerOnce, now, options.askCurator);
+    const { looks, failed: noLook, usd: lookUsd = 0 } = await lookFirst(memory, who, { caller: callerOnce, progress, now, ask: options.askCurator });
     keepReplaces(file, folder, looks);
     const state = readState(file);
     const left: Plan['left'] = [];
@@ -460,15 +521,16 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     let decisions: Decision[] = [];
     let usd = lookUsd;
     try {
-      const reviewed = candidates.length ? await (options.ask ?? askReviewer)(await callerOnce(), reviewPrompt({ candidates, facts, checks, who, looks })) : undefined;
+      const reviewed = candidates.length ? await reviewOnce(reviewPrompt({ candidates, facts, checks, who, looks })) : undefined;
       decisions = reviewed?.decisions ?? [];
       addCost(file, now, reviewed?.usd);
       usd += reviewed?.usd ?? 0;
+      progress.cost(reviewed?.usd);
       if (noLook && !candidates.length) throw new Error(noLook);
     } catch (err) {
       const failed = { failed: (err as Error).message };
       writeJsonAtomic(file, { ...readState(file), say: failed });
-      return { ran: true, line: wording(failed, MENU_TEXTS.en.memory) };
+      return { ran: true, said: failed };
     }
     const still = stillSent(folder, candidates, facts, decisions.map((decision) => asReplacement(decision, looks.get(decision.id))));
     const byHand = keptByHand(key, env);
@@ -509,8 +571,11 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     // The user's own review says it as it ends.
     const after = readState(file);
     writeJsonAtomic(file, { ...after, waiting, reviews: (after.reviews ?? 0) + 1, known: (after.known ?? 0) + plan.known.length, ...(auto && tells(said) ? { say: said } : {}) });
-    return { ran: true, line: wording(said, MENU_TEXTS.en.memory), plan };
+    progress.end({ facts: said.added + said.replaced, discarded: said.discarded, left: said.left });
+    return { ran: true, said, plan };
   } finally {
+    // Said already where the run came to its end.
+    progress.end();
     release();
   }
 }

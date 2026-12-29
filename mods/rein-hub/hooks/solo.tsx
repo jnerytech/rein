@@ -10,6 +10,7 @@ import { modelWindow } from './format'
 import { asHint, isReins, nameOf, offerCommand } from './commands'
 import type { Offered } from './commands'
 import { COMMAND, soloBand, soloLines, STALE_MS } from './solo-view'
+import { memoryRow, offerCurate, readMemory } from './memory'
 import type { Segment } from './table'
 import { wordsFor } from './words'
 
@@ -115,13 +116,14 @@ export async function soloStart($: EngineInterface, offered: Offered): Promise<v
   if (await isTeam($)) return
   const w = wordsFor(await $.env.get('REIN_HUB_LANG'))
   await offerCommand($, offered, { name: COMMAND, description: w.commands.hub }, w)
-  tick = $.clock.every(REFRESH_MS, () => refresh($))
+  await offerCurate($, offered, w)
+  tick = $.clock.every(REFRESH_MS, () => Promise.all([refresh($), readMemory($)]).then(() => {}))
   second = $.clock.every(TICK_MS, async () => {
     if (!(await read($, isOpen))) return
     const now = await $.clock.now()
     await update($, clock, () => now)
   })
-  await refresh($)
+  await Promise.all([refresh($), readMemory($)])
 }
 
 export async function soloTurnComplete($: EngineInterface): Promise<void> {
@@ -138,12 +140,14 @@ export async function soloBandRow($: EngineInterface, e: RenderInput<'AbovePromp
   const { Box, Text } = $.ui.resolve(e)
   const columns = e.props.bodyColumns
   const command = nameOf(offered, COMMAND)
+  const memory = await memoryRow($, wordsFor(s.lang))
   if (await read($, isOpen)) {
     const now = Math.max(await read($, clock), await $.clock.now())
     const age = `${Math.max(0, Math.round((now - s.at) / 1000))}s`
     return (
       <Box flexDirection="column" marginTop={1}>
         {soloLines(s, now, columns).map(l => line(Text, l))}
+        {memory && line(Text, memory)}
         <Text dimColor wrap="truncate-end">{`${wordsFor(s.lang).updated(age)}${asHint(command)}`}</Text>
       </Box>
     )
@@ -151,7 +155,14 @@ export async function soloBandRow($: EngineInterface, e: RenderInput<'AbovePromp
   const now = await $.clock.now()
   const gone = await read($, lost)
   const staleFor = gone && now - gone.since >= STALE_MS ? now - gone.since : undefined
-  return line(Text, soloBand(s, now, columns, staleFor, command))
+  const band = line(Text, soloBand(s, now, columns, staleFor, command))
+  if (!memory) return band
+  return (
+    <Box flexDirection="column">
+      {band}
+      {line(Text, memory)}
+    </Box>
+  )
 }
 
 export const registerSolo = (on: Parameters<Register>[0], offered: Offered): void => {

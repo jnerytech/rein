@@ -12,6 +12,7 @@ import { renderBoard, templateWarning } from '../templates.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { checkConnection, describeConnection } from './connection-check.js';
 import { folderHooks, runFolder } from './account.js';
+import { memoryForHub } from '../memory/progress.js';
 import { hubFolders } from './hub.js';
 import { memberHost, type RestartFrom, type TeamPorts } from './ports.js';
 import { quotaWatcher } from './quota-watch.js';
@@ -211,7 +212,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     bin,
     args,
     rebuild,
-    env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...hubFolders(stateDir(env), runFolder(run, env).dir) },
+    env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...hubFolders(stateDir(env), runFolder(run, env).dir), ...memoryForHub(run.cwd, run.lead.gateway, env) },
     ...leadFolders(run, env),
     label,
     profile,

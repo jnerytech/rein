@@ -11,6 +11,7 @@ import { shellQuote } from '../../src/fs-util.js';
 import { runMemory } from '../../src/memory/command.js';
 import { installMemory, memorySource, PAST, setMemoryEverywhere, SKILL_FILES, SCRIPT_PATH, SCRIPT_SOURCE, uninstallMemory, versionOf } from '../../src/memory/install.js';
 import { type MemoryIo, reviewPreferences } from '../../src/memory/start.js';
+import type { Message } from '../../src/message.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { lookupProject, projectKeyDir } from '../../src/project.js';
 import { withProjectLock } from '../../src/project-storage.js';
@@ -112,6 +113,18 @@ describe('with .rein/ hidden from git, the default', () => {
   });
 
   // A file where the folder goes is a write that fails on every system, as a read-only `.git` does.
+  it('takes out the skill of an earlier rein with its folder, and leaves one the user changed', () => {
+    const old = '.claude/skills/memory-review/SKILL.md';
+    const p = sandbox();
+    const theirs = readFileSync(join(import.meta.dirname, '../fixtures/memory-review/skill-0.64.0.md'), 'utf8');
+    write(join(p.root, old), theirs);
+    p.install();
+    expect(p.has('.claude/skills/memory-review')).toBe(false);
+    write(join(p.root, old), `${theirs}Mine.\n`);
+    p.install();
+    expect(p.text(old)).toContain('Mine.');
+  });
+
   it('writes nothing when the exclude file cannot be written, names it and does not try again by itself', () => {
     const t = sandbox();
     const info = join(t.root, '.git', 'info');
@@ -510,15 +523,15 @@ describe('an older script of rein’s, at a later start', () => {
     write(join(t.root, SCRIPT_PATH), OLD);
     t.install();
     expect(t.text(SCRIPT_PATH)).toBe(OLD);
-    const line = MENU_TEXTS.en.memory.script.older(join(t.root, SCRIPT_PATH));
-    expect(runMemory(['status'], t.root, t.env)).toContain(`\n${line}`);
-    const said: string[] = [];
+    const older = MENU_TEXTS.en.memory.script.older(join(t.root, SCRIPT_PATH));
+    expect(runMemory(['status'], t.root, t.env)).toContainEqual(older);
+    const said: Message[] = [];
     const no = async () => 'no' as const;
-    const io: MemoryIo = { interactive: false, out: (text) => said.push(text), ask: no, askPreference: no, askFacts: no, askAgain: no, askJudge: async () => 'later', show: async () => {} };
+    const io: MemoryIo = { interactive: false, out: () => {}, ask: no, askPreference: no, askFacts: no, askAgain: no, askJudge: async () => 'later', show: (message) => said.push(message) };
     await reviewPreferences(t.root, t.env, MENU_TEXTS.en.memory, io);
-    expect(said).toContain(`rein: ${line}`);
+    expect(said).toContainEqual(older);
     t.install(true);
-    expect(runMemory(['status'], t.root, t.env)).not.toContain(line);
+    expect(runMemory(['status'], t.root, t.env)).not.toContainEqual(older);
   });
 });
 

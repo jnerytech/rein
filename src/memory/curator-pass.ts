@@ -58,12 +58,22 @@ function apply(memory: Memory, item: Item, proposal: Proposal, now: Date, pass: 
   reworkCandidate(folder, file, { ...origin, name: file.name, description, modified: now.toISOString(), ...(author ? { author } : {}), ...(program ? { program } : {}) }, text);
 }
 
+interface PassAsk {
+  caller: Caller;
+  /** rein's private folder for the files of the call. */
+  dir: string;
+  now: Date;
+  ask?: typeof askCurator;
+  /** Told how many items have a proposal, while the call goes on. */
+  dealt?: (count: number) => void;
+}
+
 /** Asks the curator about `items` and writes down what it proposed. */
-export async function curatorPass(memory: Memory & { repository: string }, items: readonly Item[], who: Personal, caller: Caller, dir: string, now: Date, ask: typeof askCurator = askCurator): Promise<Pass> {
+export async function curatorPass(memory: Memory & { repository: string }, items: readonly Item[], who: Personal, { caller, dir, now, ask = askCurator, dealt }: PassAsk): Promise<Pass> {
   const { folder, key, env, repository } = memory;
   const accepted = () => factsOf(folder, key, env).accepted;
   const { body, effort } = curatorPersona(env);
-  const run: CuratorRun = await ask(caller, { dir, root: repository, items, facts: accepted(), who, persona: { body, effort } });
+  const run: CuratorRun = await ask(caller, { dir, root: repository, items, facts: accepted(), who, persona: { body, effort }, dealt });
   const pass: Pass = { looks: new Map(), looked: [], drops: {}, ...(run.usd === undefined ? {} : { usd: run.usd }) };
   // It never began, as with no login: the items are for the next run.
   if (run.failed && !run.calls) return { ...pass, failed: run.failed };

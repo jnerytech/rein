@@ -139,7 +139,7 @@ async function accept(project: string, cases: Cases): Promise<string> {
   const set = Object.entries({ ...env, REIN_CLAUDE_BIN: claude }).map(([name, value]) => `${name}='${value}'`).join(' ');
   const rein = `${set} node '${join(dist, 'cli.js')}' memory`;
   // The status says how many facts were already known, which no file of the project shows.
-  return `cd '${project}' && ${rein} review --auto && ${rein} status`;
+  return `cd '${project}' && ${rein} curate --auto && ${rein} status`;
 }
 
 /** The files below `folder`, as paths from it with `/`. */

@@ -3,6 +3,7 @@
 // have to fit 80 columns in both, so a word here is short. What goes into a session is elsewhere (pause.ts, shared/mail.ts).
 
 import type { ResumeBlock } from '../shared/quota.js'
+import type { CurateAnswer } from '../shared/memory-progress.js'
 import type { WaitingReason } from '../shared/agent-state.js'
 import type { MemberState } from '../types'
 
@@ -47,6 +48,7 @@ const EN = {
     pause: 'rein: stop the work where it can go on later',
     leave: 'rein: leave the lead running and go back to your terminal',
     restart: 'rein: open the lead again, same conversation, with what changed',
+    curate: "rein: look after this project's memory now",
     hub: "rein: show this session's details above the prompt, or its one line",
   },
   /** Said once where the person has a command of the hub's name, which stays theirs. */
@@ -125,6 +127,27 @@ const EN = {
     wait: 'the wait for the reset was too long',
   } as Record<ResumeBlock, string>,
 
+  /** The line of a run that looks after the memory, and what `/curate` answers. */
+  memory: {
+    name: 'memory',
+    looking: (dealt: number, items: number): string => `curating, ${dealt} of ${items}`,
+    reviewing: 'reviewing',
+    failed: 'the run failed',
+    done: (facts: number, discarded: number): string => {
+      const word = facts === 1 ? 'fact' : 'facts'
+      return facts || discarded ? `${facts} ${word} added, ${discarded} discarded` : 'nothing changed'
+    },
+    left: (n: number): string => `${n} ${n === 1 ? 'waits' : 'wait'} for you: rein memory`,
+    notStarted: 'rein: the look at the memory did not start. In a terminal: rein memory curate.',
+    answers: {
+      started: 'rein: looking after the memory. The line above the prompt says how far it is.',
+      nothing: 'rein: nothing in the memory waits for a look.',
+      often: 'rein: it was started from sessions three times today already. In a terminal: rein memory curate.',
+      quota: "rein: the team is near or over its quota limit, so this waits.",
+      running: 'rein: it is looking after the memory already.',
+    } as Record<CurateAnswer, string>,
+  },
+
   waits: (name: string, time: string): string => `${name} waits for an answer, ${time}`,
 
   /** The hub of a single session. */
@@ -171,6 +194,7 @@ const PT: Words = {
     pause: 'rein: pausa o trabalho num ponto de onde dá para continuar depois',
     leave: 'rein: deixar a líder rodando e voltar ao seu terminal',
     restart: 'rein: abrir a líder de novo, na mesma conversa, com o que mudou',
+    curate: 'rein: cuida da memória deste projeto agora',
     hub: 'rein: mostra os detalhes desta sessão acima do prompt, ou a linha dela',
   },
   renamed: (theirs: string, reins: string): string => `rein: você tem o seu próprio ${theirs}. O do rein é ${reins}.`,
@@ -245,6 +269,27 @@ const PT: Words = {
     resumes: 'retomadas automáticas esgotadas',
     recent: 'retomada há menos de 30 min',
     wait: 'a espera pela renovação foi longa demais',
+  },
+
+  memory: {
+    name: 'memória',
+    looking: (dealt, items) => `curando, ${dealt} de ${items}`,
+    reviewing: 'revisando',
+    failed: 'a execução falhou',
+    done: (facts, discarded) => {
+      const added = facts === 1 ? 'fato adicionado' : 'fatos adicionados'
+      const gone = discarded === 1 ? 'descartado' : 'descartados'
+      return facts || discarded ? `${facts} ${added}, ${discarded} ${gone}` : 'nada mudou'
+    },
+    left: n => `${n} ${n === 1 ? 'espera' : 'esperam'} por você: rein memory`,
+    notStarted: 'rein: o cuidado da memória não começou. Num terminal: rein memory curate.',
+    answers: {
+      started: 'rein: cuidando da memória. A linha acima do prompt diz em que ponto está.',
+      nothing: 'rein: nada na memória espera por uma olhada.',
+      often: 'rein: as sessões já iniciaram isso três vezes hoje. Num terminal: rein memory curate.',
+      quota: 'rein: a equipe está perto ou acima do limite de cota, então isso espera.',
+      running: 'rein: ele já está cuidando da memória.',
+    },
   },
 
   waits: (name, time) => `${name} espera uma resposta há ${time}`,

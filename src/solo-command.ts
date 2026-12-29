@@ -24,6 +24,7 @@ import { askRepositoryServers, isolatedPersonas, recordedRepoOnly, recordRepoOnl
 import { claudeConfigDir, latestOrNewSession, lineage, resumedByClaude, resumeMode, timeAgo } from './session-name.js';
 import { refused } from './say.js';
 import { openSessionProject } from './session-project.js';
+import { memoryForSolo } from './memory/progress.js';
 import { exportForHub, withSetupSkill, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
 import { comment, printErr, printErrWhole, printWhole } from './terminal.js';
@@ -234,7 +235,7 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   if (parsed.printCmd) printCommand(bin, args);
   else {
     if (!forwardsFlag(parsed.options.passthrough, '-p', '--print')) sayNewer(texts);
-    exportForHub(args, parsed.options.lang);
+    exportForHub(args, parsed.options.lang, process.env, memoryForSolo(parsed.options, process.cwd(), process.env));
     launch(bin, args, soloHooks(profile, undefined, parsed.options.passthrough));
   }
 }

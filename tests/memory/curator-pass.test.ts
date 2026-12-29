@@ -115,7 +115,7 @@ describe('what a review left', () => {
   it('goes to the curator again after a run that never began', async () => {
     const w = world();
     await w.left('one');
-    expect(await w.run(day(21), [], [], {}, { calls: 0, failed: 'claude ended with 1' })).toMatchObject({ ran: true, line: expect.stringContaining('claude ended with 1') });
+    expect(await w.run(day(21), [], [], {}, { calls: 0, failed: 'claude ended with 1' })).toMatchObject({ ran: true, said: { failed: 'claude ended with 1' } });
     await w.run(day(22));
     expect(w.items()).toEqual(['candidate:one']);
   });
@@ -198,14 +198,14 @@ it('says what the calls cost with the result, and adds it up by month', async ()
   const w = world();
   await w.left('one');
   const done = await w.run(day(21), [rewrite('candidate:one')], [{ id: 'one', outcome: 'create' }]);
-  expect(done).toMatchObject({ line: expect.stringContaining('1 fact added, 0 discarded, 0 left for you (US$ 0.30 at list price). Undo:') });
+  expect(done).toMatchObject({ said: { added: 1, discarded: 0, left: 0, usd: expect.closeTo(0.3) } });
   expect((w.state().usd as Record<string, number>)['2026-12']).toBeCloseTo(0.35);
   // One that only cost is said too.
   const idle = world();
   await idle.left('one');
   takeMessage(idle.root, idle.env);
   await idle.run(day(21));
-  expect(takeMessage(idle.root, idle.env)).toBe('memory: 0 facts added, 0 discarded, 0 left for you (US$ 0.25 at list price)');
+  expect(takeMessage(idle.root, idle.env)).toMatchObject({ added: 0, discarded: 0, left: 0, usd: 0.25 });
   expect(reviewCounts(w.key, w.env).reviews).toBe(2);
 });
 
@@ -220,27 +220,26 @@ describe('an account that may be billed by use', () => {
   it('starts nothing by itself, and a start says so once in 14 days', async () => {
     const w = await waiting();
     takeMessage(w.root, w.env);
-    expect(await w.run(day(21), [], [], billed)).toMatchObject({ ran: false, why: expect.stringContaining('billed by use') });
+    expect(await w.run(day(21), [], [], billed)).toMatchObject({ ran: false, why: 'billed' });
     expect([w.asked, w.prompts]).toEqual([[], []]);
-    expect(takeMessage(w.root, w.env)).toMatch(/^1 note of the memory waits for a look by rein\. .*`rein memory curate`.*`rein memory curate --on`$/);
+    expect(takeMessage(w.root, w.env)).toEqual({ billed: 1 });
     // One attempt a day, and no second message so soon.
     expect(reviewDue(w.root, w.env, day(21))).toBe(false);
     await w.run(day(22), [], [], billed);
-    expect(takeMessage(w.root, w.env)).toBe('');
+    expect(takeMessage(w.root, w.env)).toBeUndefined();
     await w.run(new Date('2027-01-05T12:00:00Z'), [], [], billed);
-    expect(takeMessage(w.root, w.env)).toContain('1 note');
+    expect(takeMessage(w.root, w.env)).toEqual({ billed: 1 });
   });
 
   it('runs when the person starts it, or said yes for good in a terminal', async () => {
     const w = await waiting();
     expect(await w.run(day(21), [], [], { ...billed, auto: false })).toMatchObject({ ran: true });
     const other = await waiting();
-    setAutoReview(true, other.root, { ...other.env, CLAUDECODE: '1' });
     expect(await other.run(day(21), [], [], billed)).toMatchObject({ ran: false });
     setAutoReview(true, other.root, other.env);
     expect(await other.run(day(22), [], [], billed)).toMatchObject({ ran: true });
     setAutoReview(false, other.root, other.env);
-    expect(await other.run(day(23), [], [], billed)).toMatchObject({ ran: false, why: 'it is off here' });
+    expect(await other.run(day(23), [], [], billed)).toMatchObject({ ran: false, why: 'off' });
   });
 });
 

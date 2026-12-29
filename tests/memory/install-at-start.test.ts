@@ -10,6 +10,7 @@ import { noteText } from '../../src/notes.js';
 import { POSIX_MODES } from '../fakes/machine.js';
 import { loseObject, partialBy, sh, signHead, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { wordsOf } from '../fakes/memory.js';
 
 const TEXTS = MENU_TEXTS.en.memory;
 const LOCAL = '.claude/settings.local.json';
@@ -31,7 +32,7 @@ function sandbox({ shown = false } = {}) {
     root,
     env,
     said,
-    start: (passthrough: string[] = [], more: NodeJS.ProcessEnv = {}) => installAtStart(root, { ...env, ...more }, TEXTS, passthrough, (line) => said.push(line)),
+    start: (passthrough: string[] = [], more: NodeJS.ProcessEnv = {}) => installAtStart(root, { ...env, ...more }, TEXTS, passthrough, (message) => said.push(wordsOf(message))),
     has: (path: string) => existsSync(join(root, path)),
   };
 }
@@ -42,8 +43,8 @@ describe('a start', () => {
   it('installs once, with no question, and says how to undo it', () => {
     const t = sandbox();
     t.start();
-    expect(t.said).toEqual([`rein: ${TEXTS.install.done}`]);
-    expect(t.said[0]).toContain('`rein memory uninstall`');
+    expect(t.said).toEqual([wordsOf(TEXTS.install.done())]);
+    expect(t.said[0]).toContain('\n    rein memory uninstall');
     expect(t.has(LOCAL)).toBe(true);
     expect(t.has(SKILL)).toBe(true);
     expect(sh(t.root, 'status', '--porcelain')).toBe('');
@@ -77,11 +78,11 @@ describe('a start', () => {
     expect(t.has('.claude')).toBe(false);
   });
 
-  it("leaves a file of the user's and names it in one line", () => {
+  it("leaves a file of the user's and names it", () => {
     const t = sandbox();
     write(join(t.root, SKILL), 'mine\n');
     t.start();
-    expect(t.said).toEqual([`rein: ${TEXTS.install.done}`, `rein: ${TEXTS.install.left(`${SKILL} (${TEXTS.install.why.changed})`)}`]);
+    expect(t.said).toEqual([wordsOf(TEXTS.install.done()), wordsOf(TEXTS.install.left([[SKILL, TEXTS.install.why.changed]]))]);
     expect(readFileSync(join(t.root, SKILL), 'utf8')).toBe('mine\n');
   });
 
@@ -122,12 +123,12 @@ describe('a start', () => {
     expect(existsSync(mark)).toBe(false);
   });
 
-  it('goes on after a failure, with one line', () => {
+  it('goes on after a failure, and says why', () => {
     const t = sandbox();
     // rein's private folder cannot be made where a file is.
     writeFileSync(join(t.base, 'config'), '');
     expect(() => t.start()).not.toThrow();
-    expect(t.said).toEqual([expect.stringMatching(/^rein: could not install its memory in this repository: .+\. The start goes on\.$/s)]);
+    expect(t.said).toEqual([expect.stringMatching(/^rein could not install its memory in this repository\. The start goes on\.\n\n  ENOTDIR/)]);
   });
 });
 
@@ -135,13 +136,13 @@ describe('a session that opens from a terminal', () => {
   const open = (t: ReturnType<typeof sandbox>, guided?: boolean) => openSessionProject(t.root, new Map(), 'en', { env: { ...t.env, REIN_CLAUDE_BIN: process.execPath }, tty: false, guided });
 
   it('installs where nobody can answer, and a guided one installs nothing', async () => {
-    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const said = vi.spyOn(console, 'log').mockImplementation(() => {});
     const t = sandbox();
     await open(t, true);
     expect(t.has('.claude')).toBe(false);
     await open(t);
     expect(t.has(LOCAL)).toBe(true);
-    expect(said.mock.calls.flat()).toContain(`rein: ${TEXTS.install.done}`);
+    expect(said.mock.calls.flat().join('\n')).toContain(wordsOf(TEXTS.install.done()));
   });
 
   it('writes nothing when claude is not installed: the session cannot start', async () => {

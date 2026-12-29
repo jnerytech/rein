@@ -15,7 +15,7 @@ import type { Words } from './words'
 const SUBMIT_AFTER_MS = 100
 
 /** Where a command typed by a person comes from: the terminal, a phone or web client, or the program that drives `claude -p`. */
-const BY_A_PERSON = new Set(['composer', 'bridge', 'sdk'])
+export const BY_A_PERSON = new Set(['composer', 'bridge', 'sdk'])
 
 const TEXTS = {
   en: {

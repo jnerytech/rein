@@ -22,6 +22,7 @@ function sample(text: (...args: (string | number)[]) => string): string {
 
 /** What the texts that take one object are filled with, by dotted key. */
 const OBJECT_SAMPLES = new Map<string, object>([
+  ['memory.preference.keptSince', { day: 'n1', names: ['n2', 'n3'] }],
   ['memory.judge.keptSince', { day: 'n1', count: 2, undo: ['n3'] }],
   ['profileCmd.summary', { name: 'n1', url: 'n2', models: ['n3'], family: 'n4', search: 'n5', mode: 'n6', file: 'n7', fileMode: 'n8', api: 'n9', thinking: 'n10' }],
 ]);

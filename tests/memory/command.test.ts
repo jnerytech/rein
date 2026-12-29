@@ -8,6 +8,7 @@ import { MENU_TEXTS, type MenuTexts } from '../../src/menu-texts.js';
 import { noteText, type Note } from '../../src/notes.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { wordsOf } from '../fakes/memory.js';
 
 const NOW = new Date('2026-12-24T12:00:00Z');
 
@@ -21,34 +22,42 @@ function project() {
   const folder = join(cwd, '.rein', 'memory');
   write(join(folder, '.gitignore'), '*\n');
   const add = (name: string, over: Partial<Note> = {}) => write(join(folder, `${name}.md`), noteText({ name, description: name, modified: '2026-12-23T12:00:00.000Z', ...over }, 'text'));
-  return { folder, add, status: (texts?: MenuTexts) => runMemory(['status'], cwd, env, NOW, texts) };
+  return { folder, add, status: (texts?: MenuTexts) => wordsOf(...runMemory(['status'], cwd, env, NOW, texts)) };
 }
 
 describe('rein memory status', () => {
   it('prints in the language asked for, the reasons to check too', () => {
     const p = project();
-    expect(p.status(MENU_TEXTS['pt-BR'])).toBe(`Nenhuma nota com assunto em ${p.folder}.`);
+    expect(p.status(MENU_TEXTS['pt-BR'])).toBe(`A memória deste projeto ainda não tem fatos.\n\n  A memória fica em ${p.folder}.`);
     p.add('old', { modified: '2026-01-01T00:00:00.000Z' });
     expect(p.status(MENU_TEXTS['pt-BR']).split('\n')).toEqual([
-      `1 nota com assunto em ${p.folder}: 1 a conferir, 1 sem checagem.`,
-      '- old (fonte: escrita antes das revisões): tem mais de 90 dias',
+      'A memória deste projeto tem 1 fato. 1 está por conferir.',
+      '',
+      '    old  tem mais de 90 dias (fonte: escrita antes das revisões)',
+      '',
+      `  A memória fica em ${p.folder}.`,
+      '  1 fato não indica um trecho de arquivo que o confirme.',
     ]);
   });
 
   it('counts the notes with a subject, and says why each to check is', () => {
     const p = project();
-    expect(p.status()).toBe(`No note with a subject in ${p.folder}.`);
+    expect(p.status()).toBe(`This project's memory has no facts yet.\n\n  The memory is in ${p.folder}.`);
     p.add('fine', { source: 'the user', type: 'decision' });
     p.add('old', { modified: '2026-01-01T00:00:00.000Z' });
     p.add('wrong', { source: 'the CI file', check: { file: 'ci.yml', text: 'node' } });
     p.add('shop-team-01_developer-01', { modified: '2026-01-01T00:00:00.000Z' });
     expect(p.status().split('\n')).toEqual([
-      `3 notes with a subject in ${p.folder}: 2 to check, 2 with no check.`,
-      expect.stringMatching(/^- (old|wrong) /),
-      expect.stringMatching(/^- (old|wrong) /),
+      "This project's memory has 3 facts. 2 are to check.",
+      '',
+      expect.stringMatching(/^ {4}(old|wrong) /),
+      expect.stringMatching(/^ {4}(old|wrong) /),
+      '',
+      `  The memory is in ${p.folder}.`,
+      '  2 facts name no text of a file that would confirm them.',
     ]);
-    expect(p.status()).toContain('- old (source: written before reviews): older than 90 days');
-    expect(p.status()).toContain('- wrong (source: the CI file): its check does not find the text in ci.yml as committed');
+    expect(p.status()).toContain('    old    older than 90 days (source: written before reviews)');
+    expect(p.status()).toContain('    wrong  its check does not find the text in ci.yml as committed (source: the CI file)');
   });
 
   it('takes nothing but status', () => {
@@ -65,17 +74,17 @@ describe('rein memory install and uninstall', () => {
     sh(root, 'init', '--quiet');
     sh(root, 'add', '.');
     sh(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '-m', 'c');
-    const run = (...argv: string[]) => runMemory(argv, root, env, NOW);
+    const run = (...argv: string[]) => wordsOf(...runMemory(argv, root, env, NOW));
     return { base, root, env, run };
   }
 
   it('writes the files, and takes all of them out again', () => {
     const p = repository();
-    expect(p.run('install')).toContain('git does not see them.');
+    expect(p.run('install')).toContain('git does not see these files.');
     expect(p.run('install')).toBe("rein's memory is in this repository already.");
     const out = p.run('uninstall');
-    expect(out).toContain('rein removed .claude/settings.local.json');
-    expect(out).toContain('`rein memory install` does.');
+    expect(out).toMatch(/^rein took its memory files out of this repository\.\n\n(?: {4}.*\n)* {4}\.claude\/settings\.local\.json\n/);
+    expect(out).toContain('\n    rein memory install');
     expect(out).not.toContain('git rm');
     expect(existsSync(join(p.root, '.claude'))).toBe(false);
     expect(readFileSync(join(p.root, '.git', 'info', 'exclude'), 'utf8')).not.toContain('rein');
@@ -89,7 +98,7 @@ describe('rein memory install and uninstall', () => {
     const p = repository();
     write(join(p.root, '.rein', 'memory', 'facts', 'one.md'), 'one\n');
     sh(p.root, 'add', '--force', '.rein/memory/facts/one.md');
-    expect(p.run('uninstall')).toContain('run git rm -r --cached .rein/memory.');
+    expect(p.run('uninstall')).toContain('\n    git rm -r --cached .rein/memory\n');
     expect(sh(p.root, 'ls-files', '.rein/memory')).toBe('.rein/memory/facts/one.md');
   });
 

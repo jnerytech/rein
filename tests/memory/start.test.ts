@@ -5,8 +5,9 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { claudeMemoryDir } from '../../src/claude-store.js';
 import { prepare } from '../../src/launch.js';
-import { reviewDir } from '../../src/memory/accepted.js';
+import { factHash, reviewDir } from '../../src/memory/accepted.js';
 import { introduce } from '../../src/memory/auto.js';
+import { runMemory } from '../../src/memory/command.js';
 import { type Answer, LATER_DAYS, listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
 import { type MemoryIo, reviewPreferences, startMemory, terminalMemoryIo } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
@@ -15,6 +16,7 @@ import { lookupProject, notesFolder } from '../../src/project.js';
 import { systemPrompt } from '../fakes/prompt.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { wordsOf } from '../fakes/memory.js';
 
 const TEXTS = MENU_TEXTS.en.memory;
 const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
@@ -43,7 +45,7 @@ function project(told = true) {
       askFacts: async ({ facts }) => (asked.push(facts.map((fact) => fact.name).join()), other),
       askAgain: async () => other,
       askJudge: async () => 'later',
-      show: async () => {},
+      show: (message) => said.push(...wordsOf(message).split('\n').filter(Boolean)),
     };
     return { io, said, asked };
   };
@@ -61,7 +63,23 @@ it('says once to a person, never to a session, that rein looks after the memory'
   await startMemory(p.cwd, { ...p.env, CLAUDECODE: '1' }, TEXTS, [], session.io);
   await startMemory(p.cwd, p.env, TEXTS, [], first.io);
   await startMemory(p.cwd, p.env, TEXTS, [], second.io);
-  expect([session.said, first.said, second.said]).toEqual([[], [`rein: ${TEXTS.looksAfter}`], []]);
+  expect([session.said, first.said, second.said]).toEqual([[], wordsOf(TEXTS.looksAfter()).split('\n').filter(Boolean), []]);
+});
+
+it('says at a start what a review did, with what waits for the person in the same message', async () => {
+  const p = project();
+  write(join(notesFolder({ cwd: p.cwd, options: {} }, p.env), 'inbox', 'a.md'), 'a\n');
+  const waiting = { a: factHash(readFileSync(join(notesFolder({ cwd: p.cwd, options: {} }, p.env), 'inbox', 'a.md'), 'utf8')) };
+  write(join(reviewDir(p.key, p.env), 'state.json'), JSON.stringify({ introduced: true, waiting, say: { added: 2, changed: 0, replaced: 0, discarded: 1, left: 1, undo: '2026-12-27', uncommitted: false, switchOff: false } }));
+  const t = p.terminal('no');
+  await startMemory(p.cwd, p.env, TEXTS, [], t.io);
+  expect(t.said).toEqual([
+    "rein reviewed the project's memory: 2 facts added, 1 discarded.",
+    '  To undo this review:',
+    '    rein memory undo 2026-12-27',
+    '  1 fact waits for your decision. To see and answer, in a terminal:',
+    '    rein memory',
+  ]);
 });
 
 describe('what a start says of facts kept by hand', () => {
@@ -145,7 +163,7 @@ describe("a preference of the user's", () => {
     const t = p.terminal('yes', interactive);
     await startMemory(p.cwd, { ...p.env, ...more }, TEXTS, [...passthrough], t.io);
     expect(t.asked).toEqual([]);
-    expect(t.said).toEqual([`rein: ${TEXTS.waiting(1)}`]);
+    expect(t.said).toEqual(wordsOf(TEXTS.waiting(1)).split('\n').filter(Boolean));
     expect(names(p.dir, 'waiting')).toEqual(['reply-short']);
     expect(preferencesBlock(p.key, p.env)).toBe('');
   });
@@ -163,7 +181,7 @@ describe("a preference of the user's", () => {
     const next = p.terminal('yes');
     await startMemory(p.cwd, p.env, TEXTS, [], next.io);
     expect(next.asked).toEqual([]);
-    expect(next.said).toEqual([`rein: ${TEXTS.waiting(2)}`]);
+    expect(next.said).toEqual(wordsOf(TEXTS.waiting(2)).split('\n').filter(Boolean));
 
     const days = (count: number) => new Date(Date.now() - count * 24 * 60 * 60 * 1000).toISOString();
     savePreference(p.dir, 'waiting', { name: 'a-first', rule: 'First.', source: 's', author: 'a', later: days(LATER_DAYS + 1) });
@@ -244,7 +262,7 @@ describe("a preference of the user's", () => {
     const p = project();
     const t = p.terminal('yes');
     await reviewPreferences(p.cwd, p.env, TEXTS, t.io);
-    expect(t.said).toEqual([`rein: ${TEXTS.none(0, p.dir)}`]);
+    expect(t.said).toEqual(wordsOf(TEXTS.none(0, p.dir)).split('\n').filter(Boolean));
   });
 });
 
@@ -277,4 +295,24 @@ describe('the question on a terminal', () => {
     expect((await answer('en', 'n')).drawn).toBe('Keep? [y/n] ');
     expect((await answer('pt-BR', 'n')).drawn).toBe('Keep? [s/n] ');
   });
+});
+
+it('says once that a preference was kept, and rein memory undo takes it back with what it replaced', async () => {
+  const p = project();
+  savePreference(p.dir, 'accepted', { name: 'short', rule: 'Reply in a few lines.', source: 'the user', author: 'solo_b' });
+  p.propose('short', 'Reply in one line.');
+  p.propose('tests', 'Run only the tests of the change.');
+  await startMemory(p.cwd, p.env, TEXTS, [], p.terminal('yes').io);
+  const [first, second] = [p.terminal('later'), p.terminal('later')];
+  await startMemory(p.cwd, p.env, TEXTS, [], first.io);
+  await startMemory(p.cwd, p.env, TEXTS, [], second.io);
+  expect(first.said).toEqual([expect.stringContaining('2 preferences were kept.'), '  If that was not you, take it back:', '    rein memory undo short', '    rein memory undo tests']);
+  expect(second.said).toEqual([]);
+  const undo = (name: string, more: NodeJS.ProcessEnv = {}) => wordsOf(...runMemory(['undo', name], p.cwd, { ...p.env, ...more }));
+  expect(() => undo('short', { CLAUDECODE: '1' })).toThrow('Only a person takes a preference back');
+  expect(undo('short')).toContain('The one it had replaced loads again.');
+  expect(undo('tests')).toContain('It waits for your answer again.');
+  expect(listPreferences(p.dir, 'accepted').map((one) => one.rule)).toEqual(['Reply in a few lines.']);
+  expect(names(p.dir, 'waiting')).toEqual(['short', 'tests']);
+  expect(() => undo('../short')).toThrow();
 });

@@ -5,7 +5,7 @@
 The lead's session shows the **rein hub** above the prompt: a table with one line per session
 (the lead and every member still in the team). It has no frame, and it stays in place while the conversation
 scrolls above it. Type `/team` in the lead to swap the table for a one-line summary, and again to bring it back.
-A command of your own with the name of one of the hub's (`/team`, `/hub`, `/pause`, `/leave`, `/restart`) stays yours: rein's then
+A command of your own with the name of one of the hub's (`/team`, `/hub`, `/pause`, `/leave`, `/restart`, `/curate`) stays yours: rein's then
 takes `rein-` before its name, such as `/rein-team`, and the hub says so when the session starts.
 
 ![The lead's screen while developer-01 is busy: the hub table above the prompt, with each session's state, context, model and cost](../images/team-working.en.svg)
@@ -127,6 +127,22 @@ a plain `/exit` also shows a setup that waits, before it ends.
 With no rein waiting in this terminal, `/restart` ends nothing and says so. That is so after a `tmux attach` of your own,
 or when you ran rein from inside tmux: leave with `/leave` and run `rein team attach`. If you have a command of your own
 named `/restart`, yours stays and rein's is `/rein-restart`. A lead opened by an older rein has no `/restart`.
+
+## The memory and `/curate`
+
+While rein [looks after the project's memory](team-notes.md#facts-and-their-review), a line under the members, or under
+the line of a single session, says how far it is, with its time and what its finished calls cost at list price:
+
+- `memory: curating, 3 of 6 · 1m20s`
+- `memory: reviewing · 1m35s · $0.34`
+- `memory: 2 facts added, 1 discarded, 1 waits for you: rein memory · $0.40`
+
+The last one stays for ten minutes. rein writes these figures in a private file; no model does.
+
+`/curate`, in the lead or in a single session with a persona, starts a run as `rein memory curate` would. It takes no
+turn of the session, and says at once when nothing waits, when a run is going on, when the team is near its quota limit,
+or when sessions started it three times today already. Only what you type starts it. It uses the account of the session,
+also one that is billed by use. A lead or a session opened by an older rein has neither.
 
 ## When a member waits for an answer
 

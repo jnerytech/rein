@@ -5,7 +5,7 @@
 A sessão da líder mostra o **hub do rein** acima do prompt: uma tabela com uma linha por sessão
 (a líder e todo membro que ainda está na equipe). Ela não tem moldura e fica no lugar enquanto a conversa
 rola acima. Digite `/team` na líder para trocar a tabela por um resumo de uma linha, e de novo para trazê-la de volta.
-Um comando seu com o nome de um dos do hub (`/team`, `/hub`, `/pause`, `/leave`, `/restart`) continua sendo seu: o do rein passa a
+Um comando seu com o nome de um dos do hub (`/team`, `/hub`, `/pause`, `/leave`, `/restart`, `/curate`) continua sendo seu: o do rein passa a
 ter `rein-` antes do nome, como `/rein-team`, e o hub diz isso quando a sessão começa.
 
 ![A tela da líder enquanto o developer-01 trabalha: a tabela do hub acima do prompt, com o estado, o contexto, o modelo e o custo de cada sessão](../images/team-working.pt-BR.svg)
@@ -128,6 +128,23 @@ Sem nenhum rein esperando neste terminal, o `/restart` não encerra nada e diz i
 seu, ou quando você rodou o rein de dentro do tmux: saia com `/leave` e rode `rein team attach`. Se você tem um comando
 seu chamado `/restart`, o seu fica e o do rein é `/rein-restart`. Uma líder aberta por um rein mais antigo não tem
 `/restart`.
+
+## A memória e o `/curate`
+
+Enquanto o rein [cuida da memória do projeto](team-notes.md#os-fatos-e-a-revisão), uma linha abaixo dos membros, ou
+abaixo da linha de uma sessão avulsa, diz em que ponto ele está, com o tempo e o que as chamadas já terminadas custaram
+no preço de tabela:
+
+- `memória: curando, 3 de 6 · 1m20s`
+- `memória: revisando · 1m35s · $0.34`
+- `memória: 2 fatos adicionados, 1 descartado, 1 espera por você: rein memory · $0.40`
+
+A última fica por dez minutos. É o rein que escreve esses números num arquivo privado; nenhum modelo os escreve.
+
+O `/curate`, na líder ou numa sessão avulsa com persona, inicia uma execução como o `rein memory curate` faria. Ele não
+gasta um turno da sessão, e diz na hora quando nada espera, quando uma execução já está em curso, quando a equipe está
+perto do limite de cota, ou quando as sessões já o iniciaram três vezes hoje. Só o que você digita o inicia. Ele usa a
+conta da sessão, também uma cobrada por uso. Uma líder ou uma sessão aberta por um rein mais antigo não tem nenhum dos dois.
 
 ## Quando um membro espera uma resposta
 

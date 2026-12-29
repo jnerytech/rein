@@ -397,6 +397,16 @@ export function installMemory(
   return withProjectLock(key, env, () => write(root, own, hidden, { env, source, asked }));
 }
 
+/** Takes out `folder` of the repository when nothing is in it. */
+function removeEmptyFolder(root: string, folder: string): void {
+  try {
+    // A name inside it: the check is then of the folder and of those above it, none a link.
+    if (!inTheWay(root, `${folder}/any`)) rmdirSync(join(root, folder));
+  } catch {
+    // Not empty, or not there.
+  }
+}
+
 /** The writing itself, under the project's lock. */
 function write(root: string, own: string, hidden: boolean, { env, source, asked }: Required<Options> & { asked: boolean }): { hidden: boolean; written: string[]; left: Left[] } {
   const report: Report = { written: [], left: [] };
@@ -409,7 +419,10 @@ function write(root: string, own: string, hidden: boolean, { env, source, asked 
     const ours = SKILL_FILES.filter(([path, from]) => place(root, path, path, ownText(source, from), from, report)).map(([path]) => path);
     writeScript(root, own, { env, source, asked, hidden }, report, ours);
     // One of the user's own under that name is theirs, and git's copy is git's.
-    if (!isTracked(root, OLD_SKILL)) takeOut(root, OLD_SKILL, OLD_SKILL, '', OLD_SKILL_SOURCE, [], []);
+    if (!isTracked(root, OLD_SKILL)) {
+      takeOut(root, OLD_SKILL, OLD_SKILL, '', OLD_SKILL_SOURCE, [], []);
+      removeEmptyFolder(root, dirname(OLD_SKILL));
+    }
     // Shown, rein has nothing to hide: only a write that failed is worth a word.
     if (writeExclude(root, hidden ? ours : []) === 'failed') report.left.push({ path: excludeFile(root), why: 'failed' });
   }
@@ -533,12 +546,7 @@ export function uninstallMemory(cwd: string, { env = process.env, source = memor
     takeOut(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, removed, left);
     takeOut(own, SCRIPT_NAME, join(own, SCRIPT_NAME), script, SCRIPT_SOURCE, removed, left);
     for (const folder of ['.claude/skills/remember', '.claude/skills/memory-curate', dirname(OLD_SKILL), '.claude/skills', '.claude/hooks', '.claude']) {
-      try {
-        // A name inside it: the check is then of the folder and of those above it, none a link.
-        if (!inTheWay(root, `${folder}/any`)) rmdirSync(join(root, folder));
-      } catch {
-        // Not empty, or not there.
-      }
+      removeEmptyFolder(root, folder);
     }
     if (inWorkTree(root)) {
       const why = writeExclude(root, []);
