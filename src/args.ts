@@ -25,6 +25,9 @@ export type ParsedArgs =
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
   | { action: 'read'; lang?: string }
+  /** `rein report` and `rein log` (ADR 0035). */
+  | { action: 'report'; days?: number; lang?: string }
+  | { action: 'log'; word: 'on' | 'off' | 'status'; lang?: string }
   /** `rein setup facts`, `save` and `show` (ADR 0033): what a session runs. */
   | { action: 'setup'; argv: string[]; lang?: string }
   /** `rein opencode login` and `rein opencode allow` (ADR 0021). `lang` is taken out of `argv`. */
@@ -245,6 +248,32 @@ function parseRead(after: string[], lang: string | undefined): ParsedArgs | unde
 
 const READ_USAGE = 'Usage: rein read [--lang <lang>]';
 
+const REPORT_USAGE = 'Usage: rein report [--days <1-14>] [--lang <lang>]';
+
+/** `rein report` takes its days and the language flags; words after it are a request, as for `rein read`. */
+function parseReport(after: string[], lang: string | undefined): ParsedArgs | undefined {
+  if (after.includes('-h') || after.includes('--help')) return { action: 'help', topic: 'report' };
+  const taken = takeLanguage(after, lang);
+  const withLang = taken.lang !== undefined ? { lang: taken.lang } : {};
+  const [first] = taken.argv;
+  if (first === undefined) return { action: 'report', ...withLang };
+  if (!first.startsWith('-')) return undefined;
+  if (first !== '--days' && !first.startsWith('--days=')) throw usage((t) => t.commandErrors.unknownOption(JSON.stringify(first), REPORT_USAGE));
+  const { value, used } = takeValue(taken.argv, 0, '--days');
+  const extra = taken.argv[used + 1];
+  if (extra !== undefined || !/^([1-9]|1[0-4])$/.test(value)) throw usage((t) => t.commandErrors.unknownOption(JSON.stringify(extra ?? value), REPORT_USAGE));
+  return { action: 'report', days: Number(value), ...withLang };
+}
+
+/** `rein log`, alone or with `on`, `off` or `status`; `rein log the errors` is a request. */
+function parseLog(after: string[], lang: string | undefined): ParsedArgs | undefined {
+  if (after.includes('-h') || after.includes('--help')) return { action: 'help', topic: 'log' };
+  const taken = takeLanguage(after, lang);
+  const [first = 'status', ...more] = taken.argv;
+  if (more.length || (first !== 'on' && first !== 'off' && first !== 'status')) return undefined;
+  return { action: 'log', word: first, ...(taken.lang !== undefined ? { lang: taken.lang } : {}) };
+}
+
 /** `rein setup` with one of its words, alone or with an option; `rein setup the tests` is a request, as `rein fix the tests` is. */
 function parseSetup(after: string[], lang: string | undefined): ParsedArgs | undefined {
   if (after.includes('-h') || after.includes('--help')) return { action: 'help', topic: 'setup' };
@@ -273,6 +302,10 @@ function parseSubcommand(argv: string[], profile: ProfileFlags, personaNames: Re
       return parseTeam(after, lang);
     case 'read':
       return parseRead(after, lang);
+    case 'report':
+      return parseReport(after, lang);
+    case 'log':
+      return parseLog(after, lang);
     case 'setup':
       return parseSetup(after, lang);
     case 'note':
@@ -446,14 +479,16 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
   profile: ['list', 'add', 'edit', 'key', 'remove', 'use', 'import', 'test'],
   project: ['store'],
   read: [],
+  report: [],
+  log: ['on', 'off', 'status'],
   memory: ['status', 'review', 'undo', 'install', 'uninstall'],
   note: [],
   opencode: ['login', 'logout', 'allow'],
   setup: ['facts', 'save', 'show'],
   mcp: ['config'],
 };
-/** The commands a mistyped word may stand for. Not `setup`: a skill types it, and `rein step` is a prompt. */
-const GUESSED: readonly string[] = Object.keys(COMMANDS).filter((name) => name !== 'setup');
+/** The commands a mistyped word may stand for. Not `setup`: a skill types it, and `rein step` is a prompt. Nor `log`: too short. */
+const GUESSED: readonly string[] = Object.keys(COMMANDS).filter((name) => name !== 'setup' && name !== 'log');
 
 /**
  * What claude runs as a command of its own when it is the first word, after the flag rein puts ahead of it (Claude Code

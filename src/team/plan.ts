@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { logSession } from './session-log.js';
 import { dirname } from 'node:path';
 import { textsFor } from '../menu-texts.js';
 import { FolderError, UsageError, type Worded } from '../errors.js';
@@ -355,6 +356,7 @@ function startSession(step: StepOf<'start-session'>, plan: Plan, progress: Progr
     outcome = host.start(step.hostId, step.spec);
     if (outcome === 'exists' && step.ifExists !== undefined) throw existsError(host, step.hostId, step.ifExists);
   } catch (err) {
+    logSession(result.run, step.member, 'start', 'tmux', ports.env, false);
     if (plan.goesOnWithout && err instanceof FolderError) {
       result.unentered.push({ name: step.member.name, why: saidIn(err, textsFor(step.lang)) });
       return;
@@ -363,6 +365,7 @@ function startSession(step: StepOf<'start-session'>, plan: Plan, progress: Progr
     throw err;
   }
   if (outcome === 'started') {
+    logSession(result.run, step.member, 'start', 'tmux', ports.env);
     startedIds.push({ host, id: step.hostId });
     result.started.push(step.member.name);
   } else {
@@ -385,6 +388,7 @@ function execLead(step: StepOf<'exec-lead'>, progress: Progress, ports: TeamPort
   try {
     prepareLeadFolders(step, ports);
     ports.sessions.record(step.run, step.session, step.otherPrograms);
+    logSession(progress.result.run, undefined, 'start', 'terminal', ports.env);
     // The lead's terminal says the team goes on whether `claude` ended or the translator it needed did not start.
     const stillRunning = (): void => closingNotice(step.run, step.lang, ports);
     const translated = step.rebuild !== undefined && step.profile?.translator !== undefined;
@@ -419,7 +423,7 @@ function openInTmux(step: StepOf<'open-lead'>, progress: Progress, ports: TeamPo
       if (progress.claimed !== undefined) throw existsError(ports.host, step.hostId, (t) => t.teamErrors.notStarted(step.run));
       // A member can make a session of this name: attached to only when it runs the lead of this run.
       if (!isLeadThere(step.run, ports.host)) throw new UsageError(textsFor(step.lang).leadTmux.notOurs(step.hostId));
-    }
+    } else logSession(progress.result.run, undefined, 'start', 'tmux', ports.env);
   } catch (err) {
     undo(progress, ports);
     throw err;

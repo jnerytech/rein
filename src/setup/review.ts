@@ -196,6 +196,7 @@ async function askShare({ storage, files }: Preview, t: Texts, cwd: string, port
   if (!exposed.length) return [];
   const names = quoted(exposed.map(({ from, to }) => `${pathOf(from, cwd)} -> ${pathOf(to, cwd)}`).join('\n'), t.empties);
   const answer = await ports.ask<'yes' | 'no'>({
+    about: 'setup',
     parts: [...wrapped(t.share), '', { lines: names, above: t.share }],
     options: [{ value: 'yes', label: t.shareYes }, { value: 'no', label: t.shareNo }],
     initialValue: 'no',
@@ -215,6 +216,7 @@ async function askShare({ storage, files }: Preview, t: Texts, cwd: string, port
 async function askUnusable(parts: readonly string[], raw: string | undefined, world: PlanWorld, ports: ReviewPorts): Promise<Reviewed> {
   const t = ports.texts.setup;
   const answer = await ports.ask<'delete' | 'later'>({
+    about: 'setup',
     parts,
     options: [{ value: 'delete', label: t.delete }, { value: 'later', label: t.later, hint: t.laterHint }],
     initialValue: 'later',
@@ -260,6 +262,7 @@ async function askPlan(preview: Preview, raw: string, isAgain: boolean, world: P
   const t = texts.setup;
   const { plan } = preview;
   const answer = await ports.ask<'apply' | 'delete' | 'later'>({
+    about: 'setup',
     parts: screenOf(preview, t, texts, world, isAgain),
     options: [{ value: 'apply', label: applyLabel(plan, t, starts) }, { value: 'delete', label: t.delete }, { value: 'later', label: t.later, hint: t.laterHint }],
     initialValue: 'later',

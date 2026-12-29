@@ -141,6 +141,15 @@ export async function runCommand(entry: string): Promise<void> {
     case 'setup':
       await (await import('./setup-command.js')).setupCommand(parsed, catalog, bin);
       return;
+    case 'report':
+    case 'log': {
+      const { REPORT_DAYS, runLog, runReport } = await import('./report.js');
+      const { texts } = menuLanguage(parsed.lang);
+      const context = { cwd: process.cwd(), env: process.env, texts: texts.log, out: printOut };
+      if (parsed.action === 'report') runReport(parsed.days ?? REPORT_DAYS, context);
+      else runLog(parsed.word, context);
+      return;
+    }
     case 'team':
       // The menu of the teams, and no command of theirs.
       if ((!parsed.argv.length || languageOnly(parsed.argv)) && (await (await import('./setup-command.js')).openWaitingSetup(menuLanguage(languageFlag(parsed.argv) ?? parsed.lang), catalog, bin)) !== 'go on') return;

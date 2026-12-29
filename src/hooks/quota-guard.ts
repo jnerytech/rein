@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { openPlain, writeNewFile } from '../fs-util.js';
 import { noteBatch, SESSION } from '../quota-marks.js';
 import { readStdin } from './model-calls-guard.js';
+import { logEvent } from '../log.js';
 
 /** The flag is a few dozen bytes; anything bigger is not ours. */
 const FLAG_MAX_BYTES = 4096;
@@ -141,6 +142,8 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
 function main(): void {
   const out = guard(parseArgs(process.argv.slice(2)), batchSession(readStdin()));
   if (out) process.stdout.write(`${JSON.stringify(out)}\n`);
+  // A refusal, not a warning (ADR 0035).
+  if (out && 'decision' in out) logEvent('hook', { hook: 'quota', why: 'stopped' });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

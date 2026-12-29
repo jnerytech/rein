@@ -48,11 +48,11 @@ const ROOT: Partial<Record<Layer, string[]>> = {
   single: ['context-new', 'context-session', 'persona-copy', 'persona-new', 'profile-command', 'profile-menu', 'profile-prompts', 'profile-test', 'solo-hub', 'update-notice'],
   project: [
     'ask-sync', 'auto-check', 'blocks', 'claude-bin', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'compaction', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
-    'gateway-call', 'launch', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-users', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
+    'gateway-call', 'launch', 'log-place', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-users', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
     'project-storage',
-    'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
+    'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'report', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['args', 'by-code', 'clack', 'command-words', 'context-flags', 'context-view', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'member-folder', 'menu-language', 'menu-texts', 'message', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'question-screen', 'quota-marks', 'rein-path', 'run-paths', 'say', 'spend-file', 'terminal', 'text-lines', 'typed-input', 'version', 'wrap'],
+  base: ['args', 'by-code', 'clack', 'command-words', 'context-flags', 'context-view', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'log', 'member-folder', 'menu-language', 'menu-texts', 'message', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'question-screen', 'quota-marks', 'rein-path', 'run-paths', 'say', 'spend-file', 'terminal', 'text-lines', 'typed-input', 'version', 'wrap'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],

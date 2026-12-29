@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { stateLogsDir } from '../log.js';
+import { projectLogsPlace } from '../log-place.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { requirePassable } from './tmux-text.js';
@@ -7,6 +9,8 @@ import { SEND_ARGUMENT, TEAM_SERVER, teamToolsOf } from '../mcp/team-tools.js';
 import { reinManual } from '../manual.js';
 import { complementNames, type PersonaCatalog } from '../personas.js';
 import { contextRoot } from '../locations.js';
+import { REIN_DIR } from '../storage.js';
+import { join } from 'node:path';
 import { notesProblem } from '../notes.js';
 import { lookupProject, notesFolder, specsTracked } from '../project.js';
 import { contextInUse, pendingSetup } from '../context-command.js';
@@ -196,6 +200,21 @@ const compactionSettings = (run: TeamRun, who: RunMember | TeamRun['lead'], plat
  */
 const promptSettings = (run: TeamRun): object | undefined => (refusesPrompts(run.options.permission) ? { permissions: { denyInsteadOfPrompting: true } } : undefined);
 
+/**
+ * No file tool of a session reads or writes a folder of rein's log, the project's or the state's (ADR 0035), and what
+ * runs in the session is told the project's, so a member in a worktree logs with the rest.
+ */
+function logSettings(run: TeamRun, env: NodeJS.ProcessEnv): object {
+  // Whether or not it is there yet: a first start makes `.rein/` between one session and the next.
+  const project = projectLogsPlace(run.cwd, env);
+  // The repository's too: external mode may have left logs there.
+  const dirs = [...new Set([...(project === undefined ? [] : [project]), join(contextRoot(run.cwd), REIN_DIR, 'logs'), stateLogsDir(env)])];
+  return {
+    ...(project === undefined ? {} : { env: { REIN_LOG_DIR: project } }),
+    permissions: { deny: dirs.flatMap((dir) => [...denyRules('Read', dir, '/**'), ...denyRules('Edit', dir, '/**')]) },
+  };
+}
+
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
 export function memberArgs(
   run: TeamRun,
@@ -232,7 +251,7 @@ export function memberArgs(
     // The quota meter, only while the team has a limit: without one the session gets no status line of ours.
     settings: mergeSettings(
       mergeSettings(mergeSettings(tools.settings, mergeSettings(notes.settings, compactionSettings(run, member, ports.platform))), mergeSettings(memberTmuxSettings(run.run), promptSettings(run))),
-      mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform)),
+      mergeSettings(mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform)), logSettings(run, ports.env)),
     ),
     connection: { team: true, network: run.options.network },
   });
@@ -255,7 +274,7 @@ export function leadArgs(
   const notes = teamNotes(run, ports);
   const settings = mergeSettings(
     mergeSettings(leadSettings(), mergeSettings(tools.settings, mergeSettings(notes.settings, compactionSettings(run, run.lead, ports.platform)))),
-    mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)),
+    mergeSettings(mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)), logSettings(run, ports.env)),
   );
   const personas = complementNames();
   const setup = contextOutOfReach(run.options.repoOnly, run.cwd, ports.env) ? undefined : pendingSetup(run.cwd, personas, ports.env);

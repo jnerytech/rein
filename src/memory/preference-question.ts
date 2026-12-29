@@ -7,6 +7,7 @@ import { askOnScreen, quoted } from '../question-screen.js';
 export function askPreferenceTerminal(texts: MenuTexts['memory'], { preference, replaced, index, total }: PreferenceAsked): Promise<PreferenceAnswer> {
   const t = texts.preference;
   return askOnScreen<'yes' | 'no' | 'later'>({
+    about: 'preference',
     parts: [
       t.title(index, total),
       '',

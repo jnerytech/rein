@@ -17,6 +17,7 @@ export async function askFactsTerminal(texts: Texts, { facts, folder }: FactsAsk
     ...(fact.hidden ? wrapped(t.hidden(fact.hidden)) : []),
   ]);
   const answer = await askOnScreen<'yes' | 'tell' | 'no' | 'later'>({
+    about: 'fact',
     parts: [t.title(facts.length), '', t.before, '', { lines, above: t.above(facts.length) }, '', t.folder(tildePath(folder, homedir()))],
     options: [
       { value: 'yes', label: t.load },
@@ -34,6 +35,7 @@ export async function askFactsTerminal(texts: Texts, { facts, folder }: FactsAsk
 export async function askAgainTerminal(texts: Texts): Promise<Answer> {
   const t = texts.facts;
   const answer = await askOnScreen<'yes' | 'no'>({
+    about: 'fact',
     parts: [t.again.title, '', t.again.now],
     options: [
       { value: 'yes', label: t.again.yes },

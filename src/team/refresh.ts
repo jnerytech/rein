@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { logSession } from './session-log.js';
 import type { HostProbe } from '../shared/host-probe.js';
 import { FolderError, LocalizedError, type RefusedError } from '../errors.js';
 import type { Message } from '../message.js';
@@ -263,7 +264,9 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
   const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run, member, ports.env), '--refreshed'], env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) };
   try {
     if (host.start(id, spec) === 'exists') return elsewhere;
+    logSession(run, member, 'restart', 'tmux', ports.env);
   } catch (err) {
+    logSession(run, member, 'restart', 'tmux', ports.env, false);
     const refused = words(run).couldNotStart(name, startFailure(err, teamTexts(run)));
     return { kind: 'failed', refused, startFailed: true };
   }

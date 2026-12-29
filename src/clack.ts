@@ -6,6 +6,7 @@
 import * as clack from '@clack/prompts';
 import type { ConfirmOptions, MultiSelectOptions, Option, SelectOptions } from '@clack/prompts';
 import { plain } from './fs-util.js';
+import { logQuestion } from './log.js';
 import { visible } from './terminal.js';
 
 export { box, isCancel, MULTISELECT_INSTRUCTIONS, S_BAR, S_STEP_CANCEL, S_STEP_SUBMIT, SELECT_INSTRUCTIONS, unicodeOr } from '@clack/prompts';
@@ -32,23 +33,26 @@ const safeValidate = (validate: Validate): Validate => (value) => {
   return typeof wrong === 'string' ? visible(wrong) : wrong;
 };
 
-export const select = <T>(options: SelectOptions<T>): Promise<T | symbol> => clack.select<T>({ ...options, message: visible(options.message), options: safeOptions(options.options) });
+/** `select` with no line in the log: for `question-screen.ts`, which writes its own with what the question is about. */
+export const selectUnlogged = <T>(options: SelectOptions<T>): Promise<T | symbol> =>
+  clack.select<T>({ ...options, message: visible(options.message), options: safeOptions(options.options) });
+export const select = <T>(options: SelectOptions<T>): Promise<T | symbol> => logQuestion('select', selectUnlogged(options), clack.isCancel);
 
 export const multiselect = <T>(options: MultiSelectOptions<T>): Promise<T[] | symbol> =>
-  clack.multiselect<T>({ ...options, message: visible(options.message), options: safeOptions(options.options) });
+  logQuestion('multiselect', clack.multiselect<T>({ ...options, message: visible(options.message), options: safeOptions(options.options) }), clack.isCancel);
 
-export const confirm = (options: ConfirmOptions): Promise<boolean | symbol> => clack.confirm({ ...options, message: visible(options.message) });
+export const confirm = (options: ConfirmOptions): Promise<boolean | symbol> => logQuestion('confirm', clack.confirm({ ...options, message: visible(options.message) }), clack.isCancel);
 
 /** The text a field starts with is made safe too: what is shown there is what Enter answers. */
 export function text(options: TextOptions): Promise<string | symbol> {
   const safe: TextOptions = { ...options, message: visible(options.message) };
   for (const key of ['initialValue', 'defaultValue', 'placeholder'] as const) if (options[key] !== undefined) safe[key] = plain(options[key]);
   if (options.validate) safe.validate = safeValidate(options.validate);
-  return clack.text(safe);
+  return logQuestion('text', clack.text(safe), clack.isCancel);
 }
 
 export const password = (options: PasswordOptions): Promise<string | symbol> =>
-  clack.password({ ...options, message: visible(options.message), ...(options.validate ? { validate: safeValidate(options.validate) } : {}) });
+  logQuestion('password', clack.password({ ...options, message: visible(options.message), ...(options.validate ? { validate: safeValidate(options.validate) } : {}) }), clack.isCancel);
 
 export const note = (message: string, title?: string): void => clack.note(visible(message), title === undefined ? undefined : plain(title));
 export const intro = (title: string): void => clack.intro(visible(title));

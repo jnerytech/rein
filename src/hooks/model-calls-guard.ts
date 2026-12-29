@@ -20,6 +20,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openPlain, replaceFile, writeNewFile } from '../fs-util.js';
 import { cleanCounter, isMemberName, limitsOf, PAUSE_AFTER, TURN_ID, type TurnCounter } from '../shared/model-calls.js';
+import { logEvent } from '../log.js';
 
 /** The counter and the limits are a few dozen bytes; anything bigger is not ours. */
 const FILE_MAX_BYTES = 4096;
@@ -231,6 +232,8 @@ export function parseArgs(argv: string[]): ModelCallsArgs {
 function main(): void {
   const out = guard(parseArgs(process.argv.slice(2)), readInput(readStdin()), Date.now());
   if (out) process.stdout.write(`${JSON.stringify(out)}\n`);
+  // A refusal, not a warning (ADR 0035).
+  if (out && 'decision' in out) logEvent('hook', { hook: 'model-calls', why: 'limit' });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

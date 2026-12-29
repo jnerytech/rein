@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { logsDir } from '../../src/log.js';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -107,9 +108,10 @@ describe('the meter in the sessions', () => {
     expect(lead.hooks.PreToolUse).toBeUndefined();
     expect(lead.permissions.deny).toContain('Bash(git push:*)');
     const dir = absoluteRulePath(quotaDir(RUN, t.env));
-    // Without the rules that keep its file tools off the team's notes (ADR 0023) and the persona files (ADR 0017), off what runs at a start (ADR 0026), and off the draft of a setup (ADR 0033), which every member has.
-    expect(member.permissions.deny.filter((rule: string) => !/\/((memory|personas|context|preferences|review|setup)\/\*\*|rein-memory\.mjs|memory-scripts\.json)\)$/.test(rule))).toEqual(['Bash(tmux kill-server:*)', 'PowerShell(tmux kill-server *)', 'Bash(tmux kill-session)', 'Bash(tmux kill-session -a*)', 'Bash(tmux kill-session * -a*)', 'PowerShell(tmux kill-session)', 'PowerShell(tmux kill-session -a*)', 'PowerShell(tmux kill-session * -a*)', `Bash(tmux kill-*rein-${RUN}-*)`, `Bash(tmux *rein-${RUN}-lead*)`, `PowerShell(tmux kill-*rein-${RUN}-*)`, `PowerShell(tmux *rein-${RUN}-lead*)`, `Edit(${dir}/state.json)`, `Edit(${dir}/*.json)`, `Edit(${dir}/watch/**)`, `Edit(${dir}/seen/**)`, 'Bash(rein team quota*)', 'PowerShell(rein team quota*)', `Edit(${absoluteRulePath(turnsDir(RUN, t.env))}/**)`, 'Bash(rein team calls*)', 'PowerShell(rein team calls*)']);
+    // Without the rules that keep its file tools off the team's notes (ADR 0023) and the persona files (ADR 0017), off what runs at a start (ADR 0026), off the draft of a setup (ADR 0033), and off rein's log (ADR 0035), which every member has.
+    expect(member.permissions.deny.filter((rule: string) => !/\/((memory|personas|context|preferences|review|setup|logs)\/\*\*|rein-memory\.mjs|memory-scripts\.json)\)$/.test(rule))).toEqual(['Bash(tmux kill-server:*)', 'PowerShell(tmux kill-server *)', 'Bash(tmux kill-session)', 'Bash(tmux kill-session -a*)', 'Bash(tmux kill-session * -a*)', 'PowerShell(tmux kill-session)', 'PowerShell(tmux kill-session -a*)', 'PowerShell(tmux kill-session * -a*)', `Bash(tmux kill-*rein-${RUN}-*)`, `Bash(tmux *rein-${RUN}-lead*)`, `PowerShell(tmux kill-*rein-${RUN}-*)`, `PowerShell(tmux *rein-${RUN}-lead*)`, `Edit(${dir}/state.json)`, `Edit(${dir}/*.json)`, `Edit(${dir}/watch/**)`, `Edit(${dir}/seen/**)`, 'Bash(rein team quota*)', 'PowerShell(rein team quota*)', `Edit(${absoluteRulePath(turnsDir(RUN, t.env))}/**)`, 'Bash(rein team calls*)', 'PowerShell(rein team calls*)']);
     expect(member.permissions.deny.join()).not.toContain('checkpoints');
+    for (const tool of ['Read', 'Edit']) for (const settings of [lead, member]) expect(settings.permissions.deny).toContain(`${tool}(${absoluteRulePath(logsDir(t.env))}/**)`);
     for (const name of ['state.json', '*.json', 'watch/**', 'seen/**']) expect(lead.permissions.deny).toContain(`Edit(${dir}/${name})`);
     expect(JSON.stringify(lead.permissions.deny)).not.toContain('rein team quota');
     // The lead may close a session of the team by name: rein's own messages tell it to.

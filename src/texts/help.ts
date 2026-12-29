@@ -96,6 +96,10 @@ Usage:
   rein memory install         Write rein's memory files in this repository, as its first start does;
                               --all-projects: let rein do that by itself again
   rein memory uninstall       Take them out and keep them out; --all-projects: install by itself nowhere
+  rein report [--days <1-14>] Write one text file here with the versions in use and rein's log of the last
+                              days (3), to send with a bug report. It says what is in it and sends nothing
+  rein log [on|off]           Say whether rein keeps its log, and where; on and off change it for every
+                              project. REIN_LOG=0 turns it off for one command
 ${context}
 
 Options:
@@ -260,6 +264,11 @@ Uso:
   rein memory install         Grava os arquivos de memória do rein neste repositório, como no primeiro uso;
                               --all-projects: o rein volta a fazer isso sozinho
   rein memory uninstall       Tira os arquivos e não os regrava; --all-projects: não instala sozinho em lugar nenhum
+  rein report [--days <1-14>] Grava aqui um arquivo de texto com as versões em uso e o log do rein dos
+                              últimos dias (3), para enviar com um relato de problema. Diz o que há nele
+                              e não envia nada
+  rein log [on|off]           Diz se o rein guarda o log, e onde; on e off mudam isso para todos os
+                              projetos. REIN_LOG=0 desliga para um comando
 ${context}
 
 Opções:
