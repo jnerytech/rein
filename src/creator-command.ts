@@ -94,6 +94,6 @@ export async function personaCommand(parsed: ActionOf<'persona'>, catalog: Perso
   const request = parsePersonaNew(parsed.argv.slice(1));
   requireClaude();
   const { options, target } = personaNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
-  for (const line of preparePersonaDir(target)) printErr(line);
+  for (const line of preparePersonaDir(target, process.env, menuLanguage(parsed.lang).texts)) printErr(line);
   await launchCreator(options, catalog, bin, parsed.lang, { persona: target }, parsed.profile);
 }

@@ -3,6 +3,7 @@
  * persona, with the place already chosen. The place comes from the flag or from the folder, and the
  * folder from rein, never from text Claude or the project supplied; a name is checked here.
  */
+import { asRein } from './terminal.js';
 import { mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { takeValue } from './args.js';
@@ -14,7 +15,7 @@ import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, t
 import { complementNames, PERSONA_NAME, privatePersonaDir, projectPersonaDir, RESERVED_PERSONA_NAMES, userPersonaDir } from './personas.js';
 import { ignoreReinDir, isProject, lookupProject } from './project.js';
 import { assertPlainPath, defaultContextLayer } from './context-command.js';
-import { badLine, refused, usage } from './say.js';
+import { badLine, refused, usage, drawnError } from './say.js';
 import { assertReinLayerPath, isIgnored } from './storage.js';
 
 /**
@@ -63,7 +64,11 @@ const PLACE_FLAGS: ReadonlyMap<string, PersonaPlace> = new Map([
 /** Refuses a name no persona may have; none at all is the session's to choose. */
 function refuseName(name: string | undefined): void {
   if (name === undefined) return;
-  if (personaNameProblem(name)) throw usage((t) => personaNameProblem(name, t)!);
+  if (!personaNameProblem(name)) return;
+  const worded = (t: MenuTexts): string => personaNameProblem(name, t)!;
+  // A rein persona's name has a command that does what was meant.
+  if (!complementNames().has(name) || RESERVED_PERSONA_NAMES.has(name) || name === 'all') throw usage(worded);
+  throw drawnError(worded, (t) => ({ mark: 'failed', title: t.personaSay.builtIn(name), text: [t.personaSay.adds], next: [{ say: t.personaSay.write, commands: [`rein context new ${name}`] }] }));
 }
 
 /** The arguments after `new`. */
@@ -189,14 +194,15 @@ export function personaNewSession(
 }
 
 /** Makes the folder ready, and git ignores `.rein/` until the user chooses; returns the lines to tell. */
-export function preparePersonaDir(target: PersonaTarget, env: NodeJS.ProcessEnv = process.env): string[] {
+export function preparePersonaDir(target: PersonaTarget, env: NodeJS.ProcessEnv = process.env, texts: MenuTexts = MENU_TEXTS.en): string[] {
   const { place, dir } = target;
+  const t = texts.personaSay;
   assertNoLinks(target);
   mkdirSync(dir, { recursive: true });
-  const out = [`rein: ${dir} (${{ repo: 'this project, in the repository', project: 'this project, only yours', global: 'your own personas' }[place]})`];
+  const out = [asRein(`${t.places[place]}: ${dir}`)];
   if (place === 'repo') {
     ignoreReinDir(dirname(dirname(dir)), env);
-    if (isIgnored(dir)) out.push('rein: git ignores .rein/, so this persona stays on this machine until you have git track it.');
+    if (isIgnored(dir)) out.push(asRein(t.staysHere));
   }
   return out;
 }

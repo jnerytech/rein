@@ -48,6 +48,14 @@ export const contextEn = {
     reviewPending: 'A review of an earlier session is pending.',
     reviewFirst: 'Run this first. Nothing changed.',
   },
+  /** What `rein persona new` says before its session, and the refusal of a name rein's personas have. */
+  personaSay: {
+    places: { repo: 'Personas of this project, in the repository', project: 'Your personas for this project', global: 'Your personas for every project' },
+    staysHere: 'git ignores .rein/, so this persona stays on this machine until you have git track it.',
+    builtIn: (name: string): string => `"${name}" is a persona of rein.`,
+    adds: 'A file with its name adds to it. For a new persona, use another name.',
+    write: 'To write that file:',
+  },
   contextReview: {
     /** Which file of how many, and what the session did to it. */
     title: (index: number, total: number, state: 'new' | 'changed' | 'removed', outside: boolean, path: string): string =>
@@ -203,6 +211,13 @@ export const contextPt: typeof contextEn = {
     nothingChanged: 'Nada mudou.',
     reviewPending: 'A revisão de uma sessão anterior está pendente.',
     reviewFirst: 'Rode isto antes. Nada mudou.',
+  },
+  personaSay: {
+    places: { repo: 'Personas deste projeto, no repositório', project: 'Suas personas deste projeto', global: 'Suas personas de todo projeto' },
+    staysHere: 'o git ignora o .rein/, então esta persona fica só nesta máquina até o git passar a versionar a pasta.',
+    builtIn: (name) => `"${name}" é uma persona do rein.`,
+    adds: 'Um arquivo com o nome dela acrescenta a ela. Para uma persona nova, use outro nome.',
+    write: 'Para escrever esse arquivo:',
   },
   contextReview: {
     title: (index: number, total: number, state: 'new' | 'changed' | 'removed', outside: boolean, path: string): string => {

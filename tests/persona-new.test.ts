@@ -111,6 +111,20 @@ describe('the creator session', () => {
   });
 });
 
+describe('what a new persona says', () => {
+  it('is in the language asked for, and a name of rein names the command that adds to it', () => {
+    const { repo, env } = sandbox();
+    expect(preparePersonaDir(personaTarget(repo, 'global', env), env, textsFor('pt-BR'))[0]).toContain('rein: Suas personas de todo projeto: ');
+    let error: unknown;
+    try {
+      parsePersonaNew(['developer']);
+    } catch (err) {
+      error = err;
+    }
+    expect((error as UsageError).drawn!(textsFor('pt-BR')).next![0]!.commands).toEqual(['rein context new developer']);
+  });
+});
+
 describe('preparePersonaDir', () => {
   it('makes the folder and has git ignore .rein/ for a project persona', () => {
     const { repo, env } = sandbox();
