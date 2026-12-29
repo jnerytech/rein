@@ -674,7 +674,8 @@ Um arquivo de equipe com uma chave `coordinator`, ou com uma `persona` em `lead`
 
 Um membro pode rodar no opencode, com `"program": "opencode"`: veja [Iniciar uma equipe com um](opencode.md#iniciar-uma-equipe-com-um).
 
-Um arquivo de equipe não consegue desligar o [isolamento](isolation.md). Um arquivo com o campo `"repoOnly"` é recusado: tire o campo.
+Um arquivo de equipe não consegue desligar o [isolamento](isolation.md). O campo `"repoOnly"` não faz nada: toda equipe
+começa isolada. Com `false`, o rein avisa e cita `rein team --with-my-setup`.
 
 ## Requisitos e limites
 

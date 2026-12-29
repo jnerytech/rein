@@ -670,7 +670,8 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
 
 A member can run on opencode, with `"program": "opencode"`: see [Start a team with one](opencode.md#start-a-team-with-one).
 
-A team file cannot turn [isolation](isolation.md) off. A file that has a `"repoOnly"` field is refused: take the field out.
+A team file cannot turn [isolation](isolation.md) off. A `"repoOnly"` field does nothing: every team starts isolated. With
+`false`, rein says so, and names `rein team --with-my-setup`.
 
 ## Requirements and limits
 

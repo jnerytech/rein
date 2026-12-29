@@ -21,7 +21,8 @@ fazer. Leia [o que ele não protege](#o-que-ele-não-protege) antes de confiar n
 
 `rein --plain` é o Claude Code como você o tem, sem nada do rein, então não é isolado.
 
-Uma equipe ou conversa que começou com a sua configuração pessoal continua com ela.
+Uma equipe ou conversa que começou com a sua configuração pessoal continua com ela. Se você usava `--repo-only`, tire a
+opção: todo início é assim agora.
 
 ## O que uma sessão recebe
 
@@ -39,18 +40,40 @@ os registros de decisão do projeto também, mesmo quando o projeto os guarda fo
 
 ## Responder ao primeiro início num projeto
 
-No primeiro início num projeto, num terminal, o rein mostra o que achou de seu e pergunta o que trazer. Só pergunta quando
-há algo seu para trazer.
+No primeiro início de uma sessão ou equipe num projeto, num terminal, o rein mostra uma tela: as suas proteções, o que os
+textos do projeto citam (`CLAUDE.md`, o README, as instruções dele) e quanto fica de fora. Ele pergunta o que trazer, só
+para você.
 
-- **O Enter traz as suas proteções e nada mais.** Um repositório pode escrever qualquer nome nos textos dele, então o rein
-  nunca traz uma coisa só porque ela é citada ali.
-- Você também pode trazer o que os textos do projeto citam, escolher um por um, ou iniciar desta vez com a sua própria
-  configuração.
-- **O Esc não decide nada:** as suas proteções continuam ligadas, o resto fica de fora, e o próximo início pergunta de
-  novo, no máximo três vezes.
-- Sem ninguém para perguntar, como num membro ou num script, as suas proteções entram e o início não espera ninguém.
+| Resposta | O que faz |
+|---|---|
+| **Só as minhas proteções** | As suas proteções entram, e nada mais. O Enter sozinho escolhe esta. Sem proteção, ela é **Só a configuração do projeto** |
+| **As proteções e …** | Traz também o que os textos do projeto citam |
+| **Escolher um por um** | Você marca o que entra. Uma proteção desmarcada deixa de proteger você neste projeto |
+| **Usar tudo o que é meu, sem isolamento** | A sua configuração inteira, neste projeto daqui para a frente |
 
-A resposta vale para você e para este projeto. Mude quando quiser com `rein bring`.
+- Um repositório pode escrever qualquer nome nos textos dele, então leia a tela antes de trazer o que ele cita.
+- **O Esc não decide nada:** as suas proteções continuam ligadas e o próximo início pergunta de novo, no máximo três vezes.
+- Sem nada seu para trazer, o rein não pergunta. Um início sem terminal, com `-p` ou de dentro de uma equipe também não
+  pergunta: as suas proteções entram.
+- Para mudar a resposta depois, use `rein bring`.
+
+## Ler o que um início diz
+
+Um início diz o que fica de fora, quais proteções suas estão ligadas e quais não funcionam (os exemplos desta página estão
+em inglês):
+
+```
+! Your own setup is left out.
+
+  Left out: your skills, commands, agents, plugins, MCP servers and CLAUDE.md
+  files, and the skills, plugins and connectors of your claude.ai account.
+  Left out of your settings: 1 other hook.
+  Yours, and on, since they can stop an action: PreToolUse (Bash).
+  If something you need is missing: rein bring chooses what comes into this
+  project, and --with-my-setup starts with all of your setup.
+  This does not protect against malicious code: it does not limit what the
+  sessions can do.
+```
 
 ## Trazer as suas coisas
 
@@ -72,6 +95,7 @@ rein bring remove server postgres       # tirar
 | `plugin`, `hook` | Um seu | Lido das suas configurações a cada início |
 | `instructions` | Os seus arquivos de contexto do rein para todos os projetos | Lidos a cada início |
 
+- `add` e `remove` só funcionam num terminal seu, não de dentro de uma sessão.
 - A mudança vale para as sessões que começam depois dela. Numa equipe que está rodando, digite `/restart` na líder.
 - A lista é de um projeto na sua máquina. Nada num repositório consegue acrescentar a ela. Quando outro repositório ocupa o
   mesmo caminho, o rein recomeça e pergunta de novo.
@@ -89,7 +113,8 @@ ligadas, e o início diz quais são.
 - **Quais hooks contam:** os de todo evento menos os que só observam, como `SessionStart` e `Notification`. Um plugin
   cujos hooks o rein não consegue ler também conta. Ele entra inteiro, com as skills, sem os servidores MCP dele. O
   início também nomeia os seus plugins em que o rein não achou proteção, que ficam de fora: olhe essa lista uma vez.
-- **O que vem junto:** as variáveis do `env` das suas configurações, porque uma proteção pode ler alguma. Não as que
+- **O que vem junto:** as variáveis do `env` das suas configurações, porque uma proteção pode ler alguma. Qualquer comando
+  da sessão também consegue lê-las. Não as que
   começam com `CLAUDE_`, `ANTHROPIC_` ou `REIN_`, nem uma que o repositório também define: vale a dele, e o início avisa.
 - **Uma proteção que não consegue funcionar é nomeada, com o motivo:** ela chama um servidor MCP seu, o programa dela não
   existe, é um plugin da sua pasta de skills com opções, ou o rein não tem como saber se o plugin vem da origem em
@@ -126,8 +151,13 @@ rein team <name> --with-my-setup               # uma equipe
 - `--with-my-setup` vale para aquele início. Numa equipe, dura enquanto ela roda: `resume`, `refresh` e `add` o seguem.
 - **Not isolated**, nas configurações do projeto no menu, vale para todo início do projeto na sua máquina. Você só muda isso
   no seu próprio terminal. Um arquivo de equipe não consegue desligar o isolamento.
-- **Uma retomada continua como a conversa começou.** Uma conversa que começou isolada não pode ser retomada com
-  `--with-my-setup`: comece uma nova.
+- **Uma retomada continua como a conversa começou,** com `--last`, `--continue`, `--resume <id>` ou o menu. Uma conversa que
+  começou isolada não pode ser retomada com `--with-my-setup`: comece uma nova.
+- **Uma conversa que você escolhe na lista do próprio Claude Code** (`rein --resume` sem id) é retomada **com** a sua
+  configuração, porque o rein não sabe qual você vai escolher. Ele avisa. Para retomá-la como começou, diga qual é:
+  `rein --resume <id>`.
+- O campo `"repoOnly"` num [arquivo de equipe](teams.md#o-arquivo-da-equipe) não faz mais nada. Com `false`, o rein avisa
+  que ele não traz mais a sua configuração.
 - **Onde o isolamento não cabe:** numa pasta cujo `.claude/` é a sua própria pasta do Claude Code, como a sua pasta pessoal,
   a sessão começa com a sua configuração e avisa.
 
@@ -234,7 +264,8 @@ Uma sessão avulsa iniciada com `--bg` é isolada como qualquer outra, com as su
 - **Retomar mantém o isolamento.** O rein encontra a sessão nova no Claude Code e a registra como isolada. Quando não
   consegue, ele diz.
 
-`--tmux` e `/bg` não funcionam com esses arquivos.
+Uma sessão que recebeu um arquivo desses, e não começou com `--bg`, não usa `--tmux` nem vai para o segundo plano com
+`/bg`. No Windows nativo, isso vale para toda sessão isolada: inicie com `--bg`.
 
 ## O que ele não protege
 
@@ -263,7 +294,6 @@ nuvem não foram testados.
 | Uma persona sua que a equipe do repositório nomeia, ou que uma sessão pede | Inicie uma equipe sua com ela, ou rode a linha de `rein team add` que o rein mostra. Ou copie o arquivo para `.rein/personas/<lang>/` |
 | `--interactive` ou `--setting-sources` | Tire essa opção |
 | `--bg` ou `--background` sem as verificações de permissão | Inicie com `--safe` ou `--mode acceptEdits`, ou acrescente `--with-my-setup`. Veja [Em segundo plano](#em-segundo-plano) |
-| `"repoOnly"` num arquivo de equipe | Tire o campo: toda equipe começa isolada |
 | `--tmux` | Tire a opção. Isso acontece quando o rein passa um servidor, ou um texto das suas configurações, num arquivo temporário que ele apaga quando a sessão termina |
 
 Dois outros casos não impedem o início:
