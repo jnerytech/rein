@@ -1,19 +1,21 @@
 /** `/restart`: the request the waiting rein finds, what it asks in the person's terminal and the lead that opens again (ADR 0033, section 5). */
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { announceContextChanges, markContextSeen, unseenContextChanges } from '../../src/context-command.js';
+import { announceContextChanges, markContextSeen, markPersonaSeen, unseenContextChanges } from '../../src/context-command.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { savePlan } from '../../src/setup/plan.js';
+import { contextDigest, contextText } from '../../src/shared/context-digest.js';
 import { restartRequestPath, waitingDir } from '../../src/shared/restart-files.js';
 import { attachMember } from '../../src/team/commands.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { lookupProject, projectKeyDir } from '../../src/project.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { leadSessionId } from '../../src/team/lead-place.js';
-import { leadOpensAgain, markWaiting, takeRestartRequest } from '../../src/team/lead-wait.js';
+import { leadOpensAgain, markReopened, markWaiting, takeRestartRequest } from '../../src/team/lead-wait.js';
 import { stateDir } from '../../src/team/registry.js';
 import { restartLead, restartWaits } from '../../src/team/restart.js';
+import { isContextOutOfDate, sessionContext } from '../../src/team/session-record.js';
 import { startTeam } from '../../src/team/start.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { write } from '../fakes/repo.js';
@@ -137,6 +139,31 @@ describe('a lead in tmux', () => {
     expect(w.ports.host.attached).toEqual([LEAD]);
   });
 
+  it('a second terminal says the lead was opened again, when another one closed it for that', () => {
+    const w = world();
+    // The other terminal's rein closes the lead while this one is attached to it.
+    w.ports.host.attach = () => {
+      markReopened(RUN, w.ports);
+      w.ports.host.stop(LEAD);
+      return 0;
+    };
+    expect(attachMember(w.ports.runs.read(RUN), 'lead', w.ports)).toBe(0);
+    expect(w.said()).toContain('The lead was opened again from another terminal.');
+    expect(w.said()).toContain('rein team attach');
+    expect(w.said()).not.toContain('how is not known');
+  });
+
+  it('a mark of an earlier reopening says nothing of a lead that ends now', () => {
+    const w = world();
+    markReopened(RUN, { env: w.ports.env, now: () => new Date(NOW.getTime() - 60_000) });
+    w.ports.host.attach = () => {
+      w.ports.host.stop(LEAD);
+      return 0;
+    };
+    expect(attachMember(w.ports.runs.read(RUN), 'lead', w.ports)).toBe(1);
+    expect(w.said()).toContain('how is not known');
+  });
+
   it('with a context file changed outside a review, an attach asks before it takes the terminal', () => {
     const w = world();
     changedContext(w, 'Ask first.', 'Never ask.');
@@ -191,6 +218,63 @@ describe('a lead in tmux', () => {
     expect([...restarted]).toEqual([MEMBER, LEAD]);
     expect(w.ports.host.starts.at(-1)!.spec.argv).toContain('--restarted');
     expect(unseenContextChanges(w.cwd, new Set(['lead', 'tester']), w.ports.env)).toEqual([]);
+  });
+
+  it('shows a change to a project persona of the team on the same screen, and a yes marks it seen', async () => {
+    const w = world();
+    const file = join(w.cwd, '.rein', 'personas', 'en', 'scribe.md');
+    const persona = (body: string): string => `---\nname: scribe\ndescription: Writes things down\n---\n${body}\n`;
+    write(file, persona('Write it down.'));
+    announceContextChanges(w.cwd, new Set(['lead']), w.ports.env, MENU_TEXTS.en.contextReview.announce, () => {});
+    write(file, persona('Write nothing down.'));
+    // One the team does not run waits for a team that does.
+    expect(unseenContextChanges(w.cwd, new Set(['lead', 'tester']), w.ports.env)).toEqual([]);
+    expect(unseenContextChanges(w.cwd, new Set(['scribe']), w.ports.env).map((one) => [one.name, one.lang])).toEqual([['scribe', 'en']]);
+
+    w.ports.runs.update(RUN, (r) => {
+      r.members[0]!.persona = 'scribe';
+    });
+    const { type, screen } = person();
+    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
+    await type(DOWN, '\r');
+    await done;
+    expect(screen()).toContain('Changed: .rein/personas/en/scribe.md');
+    expect(screen()).toContain('Write nothing down.');
+    expect(unseenContextChanges(w.cwd, new Set(['scribe']), w.ports.env)).toEqual([]);
+  });
+
+  it('a persona file the person kept in a review of rein is seen, and another file is let be', () => {
+    const w = world();
+    changedContext(w, 'a', 'a');
+    const file = join(w.cwd, '.rein', 'personas', 'en', 'scribe.md');
+    const text = '---\nname: scribe\ndescription: d\n---\nOne.\n';
+    write(file, text);
+    markPersonaSeen(w.cwd, file, text, w.ports.env, () => {});
+    markPersonaSeen(w.cwd, join(w.cwd, 'personas', 'en', 'other.md'), text, w.ports.env, () => {});
+    expect(unseenContextChanges(w.cwd, new Set(['scribe']), w.ports.env)).toEqual([]);
+  });
+
+  it('a start says once of a project persona it has no record of, and a session of it is out of date when it changes', () => {
+    const w = world();
+    const file = join(w.cwd, '.rein', 'personas', 'en', 'scribe.md');
+    write(file, '---\nname: scribe\ndescription: d\n---\nOne.\n');
+    changedContext(w, 'a', 'a');
+    const said: string[] = [];
+    const announce = () => announceContextChanges(w.cwd, new Set(['lead']), w.ports.env, MENU_TEXTS.en.contextReview.announce, (line) => said.push(line));
+    announce();
+    announce();
+    expect(said).toEqual(['rein: project personas new or changed outside rein: repo/personas/en/scribe.md.']);
+    const context = sessionContext(w.cwd, 'scribe', w.ports.env);
+    expect(context.files).toContain(file);
+    // The hub takes the text of each file of the record trimmed, and compares that digest with the record's.
+    const asTheHubReads = context.files.flatMap((path) => {
+      const text = existsSync(path) ? contextText(readFileSync(path, 'utf8')) : undefined;
+      return text === undefined ? [] : [{ path, text }];
+    });
+    expect(context.digest).toBe(contextDigest(asTheHubReads));
+    expect(isContextOutOfDate(context)).toBe(false);
+    write(file, '---\nname: scribe\ndescription: d\n---\nTwo.\n');
+    expect(isContextOutOfDate(context)).toBe(true);
   });
 
   it('restarts nothing without an answer for the changed file, and attaches again', async () => {

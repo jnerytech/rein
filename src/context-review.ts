@@ -27,7 +27,7 @@ import { ALL_COMPLEMENT, complementNames, parsePersonaFile, projectPersonaDir, u
 import { refused, drawnRefused } from './say.js';
 import { contextText } from './shared/context-digest.js';
 import { contextFiles, lookupProject } from './project.js';
-import { contextPrevDir, markContextSeen, refuseContextWrite, type ContextTarget } from './context-command.js';
+import { contextPrevDir, markContextSeen, markPersonaSeen, refuseContextWrite, type ContextTarget } from './context-command.js';
 import { assertReinPath } from './storage.js';
 import { printErr, showMessage } from './terminal.js';
 import { atTerminal, dropTypedInput } from './typed-input.js';
@@ -540,6 +540,7 @@ async function decide(item: Item, place: Place, io: ReviewIo, texts: Texts, cwd:
       continue;
     }
     if (item.target) markKept(item.target, again, io, cwd, env);
+    else if (item.persona) markPersonaSeen(cwd, item.path, again?.kind === 'file' ? again.text : undefined, env, io.out);
     return again === undefined ? 'leftRemoved' : 'kept';
   }
   io.out(texts.changedAgain);

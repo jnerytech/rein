@@ -5,11 +5,11 @@
  */
 import { lstatSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeNewFile } from '../fs-util.js';
+import { safeRead, writeNewFile } from '../fs-util.js';
 import type { SessionEnd } from '../launch.js';
 import { restartRequestPath, waitingDir } from '../shared/restart-files.js';
 import type { RestartFrom, TeamPorts } from './ports.js';
-import { stateDir } from './registry.js';
+import { runDir, stateDir } from './registry.js';
 
 /** Says that this rein waits for the lead of `run`, and gives what takes it back. Without the file, `/restart` says no rein waits. */
 export function markWaiting(run: string, env: NodeJS.ProcessEnv): () => void {
@@ -53,4 +53,23 @@ export function leadOpensAgain(run: string, end: SessionEnd, ports: TeamPorts): 
   if (!('code' in end) || end.code !== 0) return undefined;
   if (isAsked) return { run, occasion: 'asked' };
   return ports.waits(run, 'draft') ? { run, occasion: 'exit' } : undefined;
+}
+
+const reopenedPath = (run: string, env: NodeJS.ProcessEnv): string => join(runDir(run, env), 'reopened');
+
+/** Leaves when the lead is closed to be opened again, so another terminal attached to it does not take that for a failure. */
+export function markReopened(run: string, ports: Pick<TeamPorts, 'env' | 'now'>): void {
+  const file = reopenedPath(run, ports.env);
+  try {
+    rmSync(file, { force: true });
+    writeNewFile(file, String(ports.now().getTime()), 0o600);
+  } catch {
+    // The other terminal then says that the lead ended.
+  }
+}
+
+/** Whether the lead was closed to be opened again since `since`. A member can write the file: it only changes what is said. */
+export function reopenedSince(run: string, since: number, env: NodeJS.ProcessEnv): boolean {
+  const found = safeRead(reopenedPath(run, env), 32);
+  return 'text' in found && Number(found.text) >= since;
 }

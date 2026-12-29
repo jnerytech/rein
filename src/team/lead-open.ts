@@ -7,7 +7,7 @@ import { attention } from '../message.js';
 import { checkFolder, runFolder } from './account.js';
 import { readLeadEnd } from './lead-end.js';
 import { leadPlace } from './lead-place.js';
-import { markWaiting, takeRestartRequest } from './lead-wait.js';
+import { markWaiting, reopenedSince, takeRestartRequest } from './lead-wait.js';
 import { attachCommands } from './open-command.js';
 import type { TeamPorts } from './ports.js';
 import type { RunMember, TeamRun } from './registry.js';
@@ -108,7 +108,9 @@ export function openLead({ run, hostId, lang }: { run: string; hostId: string; l
   };
   // While it waits, the lead's `/restart` can send this terminal back to ask what waits (ADR 0033, section 5). One written
   // before is not for this rein, and a switch-client waits for nothing: it returns at once.
+  let attachedAt = 0;
   const attach = (): number => {
+    attachedAt = ports.now().getTime();
     takeRestartRequest(run, ports.env);
     const waited = markWaiting(run, ports.env);
     try {
@@ -117,21 +119,21 @@ export function openLead({ run, hostId, lang }: { run: string; hostId: string; l
       waited();
     }
   };
+  const sayLeadGoesOn = (line: string, code: number): number => {
+    const t = texts.launch;
+    ports.out.notice({ title: t.teamTitle(run), line, commands: [[t.comeBack, attachLeadCommand(run, ports)], [t.stop, `rein team stop ${run}`]] });
+    return code;
+  };
   // A lead that has ended sends nobody back any more: there is nothing to attach to.
   const attached = isUp() ? attach() : undefined;
   if (attached === 0 && takeRestartRequest(run, ports.env) && isUp()) {
     ports.restart({ run, hostId, occasion: 'asked' });
     return 0;
   }
-  if (attached !== undefined && isUp()) {
-    const t = texts.launch;
-    ports.out.notice({
-      title: t.teamTitle(run),
-      line: attached === 0 ? texts.leadTmux.goesOn : texts.leadTmux.notOpened,
-      commands: [[t.comeBack, attachLeadCommand(run, ports)], [t.stop, `rein team stop ${run}`]],
-    });
-    return attached;
-  }
+  // Another terminal's `/restart` closed it to open it again: nothing ended here.
+  const isReopened = attached !== undefined && reopenedSince(run, attachedAt, ports.env) && !recordOf(run, ports)?.stoppedAt;
+  if (isReopened) return sayLeadGoesOn(texts.leadTmux.reopened, 0);
+  if (attached !== undefined && isUp()) return sayLeadGoesOn(attached === 0 ? texts.leadTmux.goesOn : texts.leadTmux.notOpened, attached);
   const record = recordOf(run, ports);
   const code = readLeadEnd(run, ports.env);
   // A stop ends the lead: nothing failed.

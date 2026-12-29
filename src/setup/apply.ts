@@ -10,6 +10,7 @@ import { RefusedError } from '../errors.js';
 import { safeRead, writeFileAtomic } from '../fs-util.js';
 import { checkoutRoot } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
+import { DEFAULT_LANG } from '../options.js';
 import { gitWouldSee, inWorkTree, storageFile, type StorageMode } from '../storage.js';
 import { isProject, projectStorage } from '../project.js';
 import { planStorage, setStorage, type StorageMove } from '../project-storage.js';
@@ -131,9 +132,9 @@ function writeText(file: PlannedFile, { cwd, env }: Place): void {
   if (now !== before) throw new ChangedMeanwhile();
   const mode = lstatSync(path, { throwIfNoEntry: false })?.mode;
   writeFileAtomic(path, text, mode === undefined ? undefined : mode & 0o777);
-  const seen = isPersona ? undefined : contextText(text);
+  const seen = isPersona ? text : contextText(text);
   // Right after each one, so that a stop later does not leave it as a change rein knows nothing of.
-  if (seen !== undefined) markContextSeen(cwd, [{ layer, name, text: seen }], env, () => {});
+  if (seen !== undefined) markContextSeen(cwd, [{ layer, name, lang: isPersona ? DEFAULT_LANG : undefined, text: seen }], env, () => {});
 }
 
 export interface Applied {

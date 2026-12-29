@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { contextPaths, readContextFile } from '../context.js';
+import { contextPaths, projectPersonaFiles, readContextFile, readPersonaText } from '../context.js';
 import { checkoutRoot } from '../locations.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { lookupProject } from '../project.js';
-import { contextDigest, type SessionContext } from '../shared/context-digest.js';
+import { contextDigest, contextText, type SessionContext } from '../shared/context-digest.js';
 import { parseSessionRecord, SESSION_SCHEMA_VERSION, sessionRecordPath, type SessionRecord } from '../shared/session-record.js';
 import { stateDir } from './registry.js';
 
@@ -11,7 +11,8 @@ import { stateDir } from './registry.js';
 function digestNow(files: string[]): string {
   const taken = files.flatMap((path) => {
     try {
-      const text = readContextFile(path);
+      // A persona file is taken as the hub takes any file of the record: trimmed.
+      const text = readContextFile(path) ?? contextText(readPersonaText(path) ?? '');
       return text === undefined ? [] : [{ path, text }];
     } catch {
       return [];
@@ -22,7 +23,11 @@ function digestNow(files: string[]): string {
 
 /** The project context a session of `persona` in `cwd` takes if it starts now; with `repoOnly`, the repository's files alone. */
 export function sessionContext(cwd: string, persona: string, env: NodeJS.ProcessEnv = process.env, repoOnly = false): SessionContext {
-  const files = contextPaths(checkoutRoot(cwd), lookupProject(cwd, env).key, persona, env, repoOnly).map(([, path]) => path);
+  const checkout = checkoutRoot(cwd);
+  const { key } = lookupProject(cwd, env);
+  // A project's own persona is part of what its session is told: a change to its file is a change too.
+  const own = projectPersonaFiles(checkout, key, env).filter((file) => file.name === persona);
+  const files = [...contextPaths(checkout, key, persona, env, repoOnly).map(([, path]) => path), ...own.map((file) => file.path)];
   return { files, digest: digestNow(files) };
 }
 

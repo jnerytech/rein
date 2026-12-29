@@ -323,10 +323,12 @@ async function showMenu(args: ArgsOf<'menu'>, catalog: PersonaCatalog): Promise<
 
 async function resumeCommand(args: ArgsOf<'resume'>, catalog: PersonaCatalog): Promise<void> {
   const run = await pickResumable(args.run);
+  catalog = projectCatalog(run.cwd);
   if (!args.printCmd) {
     const waiting = await offerPlan({ cwd: run.cwd, catalog, texts: textsFor(run.options.lang), keepTexts: toldLang(run.options), starts: false });
     if (waiting.kind === 'cancel') throw new MenuCancelled();
     if (waiting.kind === 'stopped') return endLike({ code: 1 });
+    // The plan may have written a persona.
     if (waiting.kind === 'applied') catalog = projectCatalog(run.cwd);
     await openSessionProject(run.cwd, catalog, run.options.lang, { repoOnly: run.options.repoOnly });
     await askAboutServers(run.options.repoOnly, run.cwd, run.options.lang);
@@ -353,6 +355,7 @@ async function sweepCommand(args: ArgsOf<'sweep'>): Promise<void> {
 
 async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise<void> {
   const run = await pickRun(args.run, `rein team add ${args.target}`);
+  catalog = projectCatalog(run.cwd);
   const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact, profile: args.profile, program: args.program };
   // In a terminal, a new member of a team with a profile is asked which profile it uses, starting on the team's (ADR 0018, item 11).
   if (!args.printCmd && !opts.program && opts.profile === undefined && process.stdin.isTTY && process.stdout.isTTY && addsNewMember(run, args.target, opts, catalog, realPorts())) {
@@ -430,6 +433,8 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'refresh': {
       const run = await pickRun(args.run, 'rein team refresh');
       await askAboutServers(run.options.repoOnly, run.cwd, run.options.lang);
+      // The team's project personas, wherever this was typed (ADR 0007).
+      catalog = projectCatalog(run.cwd);
       const programs = await checkOpencodeRefresh(run, args.members, { all: args.all, force: args.force }, realPorts());
       refreshMembers(run, args.members, { all: args.all, force: args.force, programs }, catalog);
       return;

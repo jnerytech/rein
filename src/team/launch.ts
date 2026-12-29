@@ -59,9 +59,7 @@ async function runProgramMember(run: TeamRun, member: RunMember, catalog: Person
   const board = boardPath(run, env);
   // Without a model the supervisor refuses, before the guards' provider is ever used.
   const provider = String(member.model ?? '').split('/')[0]!;
-  // Its own folder is no checkout of the project: the project's personas are read from the project's folder.
-  const personas = member.worktree?.own ? catalogFor(run, loadPersonas(undefined, undefined, projectPersonaDir(run.cwd), privatePersonasOf(run.cwd))) : catalog;
-  const prompt = programMemberPrompt(run, member, personas, env);
+  const prompt = programMemberPrompt(run, member, catalog, env);
   // What a person runs to be asked again, when less can be hidden than when it was accepted.
   const command = `rein team add ${member.persona} --program opencode --model ${member.model} --run ${run.run}`;
   const guards = opencodeGuards({ cwd, folders: [dirname(board), specsPath(run, board)], provider, env, lang: run.options.lang, member: { run, member }, command, tell: (from, to, text) => tellFor(from, to, text, ports) });
@@ -106,7 +104,8 @@ export function runMemberSession(
   const member = run.members.find((m) => m.name === memberName);
   if (!member) throw usage((t) => t.teamErrors.noMember(runId, memberName));
   if (member.removedAt) throw usage((t) => t.teamErrors.memberRemoved(memberName, runId));
-  catalog = catalogFor(run, catalog);
+  // A member's worktree holds a copy of the project's personas, old or edited by the member: the project folder's are read.
+  catalog = catalogFor(run, member.worktree ? loadPersonas(undefined, undefined, projectPersonaDir(run.cwd), privatePersonasOf(run.cwd, first.env)) : catalog);
   // A member on another program is kept by rein's own process, and never starts `claude` (ADR 0021, section 1).
   if (member.program !== undefined) return runProgramMember(run, member, catalog, given ?? first);
   const { folder, env } = sessionEnv(run, first.env, member);

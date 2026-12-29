@@ -20,6 +20,7 @@ import { escaped, hardChars, splitLines } from '../text-lines.js';
 import { shownPath } from '../terminal.js';
 import { checkOpencodeRefresh } from './add-opencode.js';
 import { closingNotice, openLead } from './lead-open.js';
+import { markReopened } from './lead-wait.js';
 import { leadSessionId } from './lead-place.js';
 import { openState } from './member-row.js';
 import type { RestartFrom, TeamPorts } from './ports.js';
@@ -101,7 +102,7 @@ async function askContext(asking: Asking): Promise<Answer> {
     ports.out.show(attention(t.changedMeanwhile));
     return 'held';
   }
-  markContextSeen(run.cwd, changes.map((file) => ({ layer: file.layer, name: file.name, text: file.now })), ports.env, (line) => ports.out.warn(line));
+  markContextSeen(run.cwd, changes.map((file) => ({ layer: file.layer, name: file.name, lang: file.lang, text: file.now })), ports.env, (line) => ports.out.warn(line));
   return 'yes';
 }
 
@@ -190,7 +191,10 @@ async function restartChanged(run: TeamRun, catalog: PersonaCatalog, texts: Menu
 /** Closes the lead, restarts who needs it, and opens the lead with the same conversation, in tmux where it was there. */
 async function reopen({ run, catalog, texts, ports }: Asking, from: RestartFrom, withMembers: boolean): Promise<void> {
   const t = texts.restart;
-  if (from.hostId !== undefined) ports.host.stop(leadSessionId(run.run));
+  if (from.hostId !== undefined) {
+    markReopened(run.run, ports);
+    ports.host.stop(leadSessionId(run.run));
+  }
   if (!waitUntilClosed(run, ports)) {
     ports.out.show({ mark: 'attention', title: t.notClosed, next: [{ say: t.tryAgain, commands: [`rein team resume ${run.run}`] }] });
     process.exitCode = 1;
