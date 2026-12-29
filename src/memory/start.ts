@@ -16,7 +16,7 @@ import { ignoreReinDir, lookupProject, mayHaveNotes, notesFolder } from '../proj
 import { withProjectLock } from '../project-storage.js';
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
 import { factsOf } from './accepted.js';
-import { introduce, judgeNotices, takeMessage, waitingFacts, wording } from './auto.js';
+import { introduce, judgeNotices, takeMessage, waitingFacts, waitingForPerson, wording } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
 import { FACTS } from './facts.js';
 import { askFacts, type FactsAnswer, type FactsAsked, offerAsking } from './fact-question.js';
@@ -25,6 +25,7 @@ import type { JudgeAnswer, JudgeAsked } from './judge-question.js';
 import { installMemory, olderScript, unknownScript } from './install.js';
 import { sayNativeMemory } from './native.js';
 import { type Answer, askPreferences, duePreferences, listPreferences, type PreferenceAnswer, type PreferenceAsked, preferencesBlock, preferencesDir, takeKept } from './preferences.js';
+import { noteStillWaiting } from './progress.js';
 
 type Texts = MenuTexts['memory'];
 
@@ -243,7 +244,9 @@ export async function reviewPreferences(cwd: string, env: NodeJS.ProcessEnv, tex
   else ask.show(texts.none(listPreferences(dir, 'accepted').length, dir));
   // Loaded by this command alone: no start asks of what a review left.
   const { judgeLeft } = await import('./judge.js');
-  return cancelled || (await judgeLeft(cwd, env, ask.judge)) || (await offerAsking(cwd, env, ask.again)) || askFacts(cwd, env, { ...ask.facts, all: true });
+  cancelled ||= await judgeLeft(cwd, env, ask.judge);
+  sayStillWaiting(cwd, env);
+  return cancelled || (await offerAsking(cwd, env, ask.again)) || askFacts(cwd, env, { ...ask.facts, all: true });
 }
 
 /** The project's notes folder, where it has candidates or facts and rein may read them. */
@@ -251,6 +254,13 @@ function readableNotes(cwd: string, env: NodeJS.ProcessEnv): string | undefined 
   if (!mayHaveNotes(cwd, env, INBOX) && !mayHaveNotes(cwd, env, FACTS)) return undefined;
   const folder = notesFolder({ cwd, options: {} }, env);
   return notesProblem(folder) ? undefined : folder;
+}
+
+/** The panel's line, after the answers. */
+function sayStillWaiting(cwd: string, env: NodeJS.ProcessEnv): void {
+  const folder = readableNotes(cwd, env);
+  const { key } = lookupProject(cwd, env);
+  noteStillWaiting(key, env, folder === undefined ? listPreferences(preferencesDir(key, env), 'waiting').length : waitingForPerson(folder, key, env));
 }
 
 /** What the next session here loads of the preferences and the facts, to tell whether the answers changed it. */
@@ -275,7 +285,8 @@ export async function askWaiting(cwd: string, env: NodeJS.ProcessEnv, texts: Tex
   if (!preferences && !facts) return 'none';
   const ask = asking(env, texts, io, []);
   const before = loadedNow(folder, key, env);
-  if (preferences && (await askPreferences(cwd, env, { ...ask.preferences, all }))) return 'cancel';
-  if (facts && (await (await import('./judge.js')).judgeLeft(cwd, env, ask.judge))) return 'cancel';
+  const cancelled = (preferences && (await askPreferences(cwd, env, { ...ask.preferences, all }))) || (facts && (await (await import('./judge.js')).judgeLeft(cwd, env, ask.judge)));
+  sayStillWaiting(cwd, env);
+  if (cancelled) return 'cancel';
   return loadedNow(folder, key, env) === before ? 'later' : 'yes';
 }

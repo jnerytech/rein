@@ -158,6 +158,8 @@ export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: As
       left = got;
       break;
     }
+    // Said once, not at each start and attach until there is room.
+    if (got === 'full' && !io.all) postpone(dir, preference, now);
     count[got]++;
   }
   // Nothing to sum up where none was asked.

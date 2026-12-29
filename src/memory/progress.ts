@@ -3,9 +3,9 @@
  * no model does. Whatever fails here, the run goes on.
  */
 import { join } from 'node:path';
-import { writeJsonAtomic } from '../fs-util.js';
+import { safeRead, writeJsonAtomic } from '../fs-util.js';
 import { lookupProject } from '../project.js';
-import { BEAT_MS, type MemoryProgress } from '../shared/memory-progress.js';
+import { BEAT_MS, type MemoryProgress, parseMemoryProgress } from '../shared/memory-progress.js';
 import { reviewDir } from './accepted.js';
 
 /** Where the run of a project writes it: the hub is told this path (`HUB_MEMORY_ENV`). */
@@ -37,6 +37,19 @@ export interface Progress {
   cost(usd: number | undefined): void;
   /** With no result, it failed. Where no call was made, only what waits for the person is said. */
   end(result?: MemoryProgress['result']): void;
+}
+
+/** After the person answered: the end of a run that is still shown says what waits now. */
+export function noteStillWaiting(key: string, env: NodeJS.ProcessEnv, left: number): void {
+  const file = progressFile(key, env);
+  try {
+    const read = safeRead(file);
+    if ('unreadable' in read) return;
+    const ended = parseMemoryProgress(JSON.parse(read.text), Date.now());
+    if (ended?.result && ended.result.left !== left) writeJsonAtomic(file, { ...ended, result: { ...ended.result, left } });
+  } catch {
+    // The panel keeps the number for its minutes.
+  }
 }
 
 export function progressOf(key: string, env: NodeJS.ProcessEnv): Progress {

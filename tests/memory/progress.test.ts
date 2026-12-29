@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { type AskedStart, startAsked, type StartReview } from '../../src/memory/background.js';
 import { runReview, type ReviewOptions } from '../../src/memory/auto.js';
 import { runMemory } from '../../src/memory/command.js';
+import { preferencesDir, savePreference } from '../../src/memory/preferences.js';
+import { askWaiting, type MemoryIo, reviewPreferences } from '../../src/memory/start.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { progressFile, progressOf } from '../../src/memory/progress.js';
 import { parseMemoryProgress } from '../../src/shared/memory-progress.js';
 import { memoryProject, wordsOf } from '../fakes/memory.js';
@@ -57,6 +60,21 @@ describe('the progress of a run', () => {
     p.put('inbox', 'db', 'it is at 192.168.1.20');
     await p.run();
     expect(p.now()).toMatchObject({ stage: 'done', usd: 0, result: { facts: 0, left: 1 } });
+  });
+
+  it('counts all that waits for the person, a preference and an earlier run’s fact too, and follows the answers', async () => {
+    const p = project();
+    p.put('inbox', 'db', 'it is at 192.168.1.20');
+    await p.run();
+    savePreference(preferencesDir(p.key, p.env), 'waiting', { name: 'short', rule: 'Answer in short.', source: 'the user', author: 'lead' });
+    p.put('inbox', 'build', 'npm run build');
+    await p.run();
+    expect(p.now()).toMatchObject({ result: { facts: 1, left: 2 } });
+    const io: MemoryIo = { interactive: true, out: () => {}, show: () => {}, ask: async () => 'later', askPreference: async () => 'yes', askFacts: async () => 'later', askAgain: async () => 'later', askJudge: async () => 'later' };
+    await askWaiting(p.root, p.env, MENU_TEXTS.en.memory, true, io);
+    expect(p.now()).toMatchObject({ stage: 'done', usd: 0.05, result: { facts: 1, left: 1 } });
+    await reviewPreferences(p.root, p.env, MENU_TEXTS.en.memory, { ...io, askJudge: async () => 'discard' });
+    expect(p.now()).toMatchObject({ result: { facts: 1, left: 0 } });
   });
 
   it('says how many items the curator has dealt with', () => {

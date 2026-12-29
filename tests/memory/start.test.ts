@@ -9,7 +9,7 @@ import { factHash, reviewDir } from '../../src/memory/accepted.js';
 import { introduce } from '../../src/memory/auto.js';
 import { runMemory } from '../../src/memory/command.js';
 import { type Answer, LATER_DAYS, listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
-import { installAtStart, type MemoryIo, reviewPreferences, startMemory, terminalMemoryIo } from '../../src/memory/start.js';
+import { hasDuePreference, installAtStart, type MemoryIo, reviewPreferences, startMemory, terminalMemoryIo } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { lookupProject, notesFolder } from '../../src/project.js';
@@ -246,6 +246,10 @@ describe("a preference of the user's", () => {
     await reviewPreferences(p.cwd, p.env, TEXTS, t.io);
     expect(t.asked).toEqual([]);
     expect(names(p.dir, 'waiting')).toEqual(['one-more']);
+    // A start or an attach says it once, and then not until its days pass.
+    expect(hasDuePreference(p.cwd, p.env)).toBe(true);
+    await startMemory(p.cwd, p.env, TEXTS, [], p.terminal('yes').io);
+    expect(hasDuePreference(p.cwd, p.env)).toBe(false);
     // Put there by hand.
     savePreference(p.dir, 'accepted', { name: 'z', rule: 'One more.', source: 's', author: 'a' });
     expect(preferencesBlock(p.key, p.env)).not.toContain('One more.');

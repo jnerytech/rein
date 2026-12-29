@@ -142,7 +142,8 @@ the line of a single session, says how far it is, with its time and what its fin
 - `memory: reviewing · 1m35s · $0.34`
 - `memory: 2 facts added, 1 discarded, 1 waits for you: /restart · $0.40`; in a single session it names `rein memory`
 
-The last one stays for ten minutes. rein writes these figures in a private file; no model does.
+The last one stays for ten minutes, and counts the preferences and facts that wait for you, those of earlier runs too.
+rein writes these figures in a private file; no model does.
 
 `/curate`, in the lead or in a single session with a persona, starts a run as `rein memory curate` would. It takes no
 turn of the session, and says at once when nothing waits, when a run is going on, when the team is near its quota limit,

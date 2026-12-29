@@ -144,7 +144,8 @@ no preço de tabela:
 - `memória: revisando · 1m35s · $0.34`
 - `memória: 2 fatos adicionados, 1 descartado, 1 espera por você: /restart · $0.40`; numa sessão avulsa ela diz `rein memory`
 
-A última fica por dez minutos. É o rein que escreve esses números num arquivo privado; nenhum modelo os escreve.
+A última fica por dez minutos, e conta as preferências e os fatos que esperam por você, também os de execuções
+anteriores. É o rein que escreve esses números num arquivo privado; nenhum modelo os escreve.
 
 O `/curate`, na líder ou numa sessão avulsa com persona, inicia uma execução como o `rein memory curate` faria. Ele não
 gasta um turno da sessão, e diz na hora quando nada espera, quando uma execução já está em curso, quando a equipe está
