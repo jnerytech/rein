@@ -175,7 +175,7 @@ describe.skipIf(WINDOWS)('where worktrees go', () => {
     const set = (env: NodeJS.ProcessEnv, platform?: NodeJS.Platform) => () => setWorktrees(f.repo, { value: f.chosen }, { env, platform });
     expect(set({ ...f.env, CLAUDECODE: '1' })).toThrow('from inside a Claude Code session');
     expect(set({ ...f.env, REIN_TEAM_MEMBER: 'reviewer-01' })).toThrow('from inside a Claude Code session');
-    expect(set(f.env, 'win32')).toThrow('on Windows');
+    expect(set(f.env, 'win32')).toThrow('on native Windows');
     expect(existsSync(join(reinConfigDir(f.env), 'projects'))).toBe(false);
   });
 

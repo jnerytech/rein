@@ -46,7 +46,6 @@ const KNOWN: Record<string, number> = {
   // Delivery 2: a team.
   'project-worktrees.ts': 1,
   'team/add.ts': 3,
-  'team/commands.ts': 2,
   'team/context-offer.ts': 2,
   'team/edit.ts': 2,
   'team/hooks-check.ts': 1,

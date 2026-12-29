@@ -169,8 +169,9 @@ terminal or a dropped SSH connection does not end it.
   folder (see [A team's account](accounts.md#a-teams-account)): in another one it stops and says both ways.
 - **Two terminals** on the same lead show the same screen, and both can type.
 - **End it:** `/exit` in the lead, or `rein team stop <run>`, which ends the whole team. Run from a session of the
-  team, `stop` leaves the lead up, so that it can report, and says how to end it. A lead that fails leaves its last
-  lines in your terminal.
+  team, `stop` leaves the lead up, so that it can report, and says how to end it. `stop` does not close a lead that runs
+  outside rein's tmux sessions, in your terminal or in a pane of your own tmux: it says the lead is still open, and you
+  end it with `/exit`. A lead that fails leaves its last lines in your terminal.
 
 The lead runs in your terminal itself, not in tmux, in these cases:
 

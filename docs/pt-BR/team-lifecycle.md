@@ -145,7 +145,7 @@ O membro continua no registro da equipe como removido:
 - Se uma remoção foi interrompida e a sessão do membro continua rodando, rode `rein team remove <member>`
   de novo, com o nome completo: ele para a sessão.
 
-Para encerrar a equipe inteira, líder incluída, use `rein team stop` (o `rein team remove lead` avisa:
+Para encerrar a equipe inteira, líder incluída, use `rein team stop` (uma líder fora das sessões tmux do rein fica aberta até você digitar `/exit`; o `rein team remove lead` avisa:
 `A líder não é um membro; pare a equipe inteira com rein team stop <run>.`). A sessão de um membro removido
 acaba, então os colegas dele não podem mais lhe enviar mensagens; a líder avisa a eles quando remove um.
 

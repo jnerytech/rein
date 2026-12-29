@@ -289,7 +289,8 @@ describe('team menu: going back to a team that runs', () => {
     let said = '';
     vi.spyOn(console, 'error').mockImplementation((...words) => void (said += words.join(' ')));
     await carryOutChoice(result, catalog, 'en');
-    expect(said).toContain('open in a terminal');
+    expect(said).toContain("already open, outside rein's tmux sessions");
+    expect(said).toContain('tmux attach');
     expect(attached).toEqual([]);
   });
 
