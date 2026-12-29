@@ -7,6 +7,11 @@ export interface StopKeys {
   end(): Promise<void>;
 }
 
+const ESC = '\u001b';
+const CTRL_C = '\u0003';
+/** Ctrl+D: the end of the input. */
+const CTRL_D = '\u0004';
+
 /** Watches the terminal until `end`. Other keys do nothing; an arrow, which starts as Esc does, is one of them. Esc pressed fast comes several at once. */
 export function watchStopKeys(): StopKeys {
   const input = process.stdin;
@@ -14,7 +19,8 @@ export function watchStopKeys(): StopKeys {
   const leave = (): void => stop.abort();
   const typed = (chunk: Buffer | string): void => {
     const keys = String(chunk);
-    if (/^\u001b+$|[\u0003\u0004]/.test(keys)) leave();
+    const isEsc = keys !== '' && keys.replaceAll(ESC, '') === '';
+    if (isEsc || keys.includes(CTRL_C) || keys.includes(CTRL_D)) leave();
   };
   if (typeof input.setRawMode === 'function') input.setRawMode(true);
   input.on('data', typed).once('end', leave);
