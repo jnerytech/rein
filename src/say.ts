@@ -35,6 +35,15 @@ export const refused = (worded: Worded): RefusedError => new RefusedError(worded
 /** The same, shown as a message in parts; `message` is `text`, already in the language of the team. */
 export const drawnRefusal = (text: string, drawn: Drawn): RefusedError => new RefusedError(text, () => text, drawn);
 
+/** A refusal that is one message in every output; its sentence, for a log and a test, is the same words. */
+export function refusedWhole(message: (texts: MenuTexts) => Message): RefusedError {
+  return drawnRefused((t) => {
+    const { title, text = [], next = [] } = message(t);
+    const words = [title, ...text].map((one) => (typeof one === 'string' ? one : one.piped));
+    return [...words, ...next.flatMap(({ say, commands }) => [say, ...commands])].join(' ');
+  }, message);
+}
+
 /** A worded error of a class of its own, such as `FolderError`, which callers tell apart. */
 export const errorOf = <E extends UsageError>(Kind: new (message: string, localized: Worded) => E, worded: Worded): E => new Kind(worded(MENU_TEXTS.en), worded);
 

@@ -225,7 +225,9 @@ A single session started with `--bg` is isolated as any other, with your guards 
 Claude Code keeps it running on its own; open it with the `claude attach <id>` line that it prints.
 
 - **The permission checks stay on.** Start with `--safe` or `--mode acceptEdits`. A persona skips the checks by default,
-  and Claude Code takes your yes to that only from your own settings, which an isolated session does not read.
+  and Claude Code takes your yes to that only from your own settings, which an isolated session does not read. rein
+  refuses the start and shows the commands to use in its place. When such a session asks something, it waits until you
+  open it.
 - **The private files stay after the start.** What rein passes of your settings and of the repository's MCP servers is in
   files of rein's state folder (`~/.local/state/rein/background/`), which only you can read and which can hold keys.
   Claude Code reads them each time it starts the session again. A later start of rein deletes them once the session is

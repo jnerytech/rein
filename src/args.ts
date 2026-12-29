@@ -592,6 +592,31 @@ const mayHoldKey = (args: readonly string[]): boolean =>
       arg.split(/[\s=:,'"/\\;~()<>|&?#@]+/).some(longToken),
   );
 
+/** The flags that set the permission mode, rein's and claude's, and whether the value is the next argument. */
+const MODE_FLAGS = new Map([['--safe', false], ['--dangerously-skip-permissions', false], ['--mode', true], ['--permission-mode', true]]);
+
+/**
+ * The start as it was typed, `argv`, changed so that it can be pasted after rein refused it: with `add` in place of every flag
+ * that sets the permission mode, or without rein's `drop`. Undefined where the line may hold a key or has `--settings`, whose
+ * value a printed command hides, and where there is no `drop` to take out.
+ */
+export function typedAgain(argv: readonly string[], { add, drop }: { add?: readonly string[]; drop?: string }): string[] | undefined {
+  const dashes = argv.indexOf('--');
+  const end = dashes === -1 ? argv.length : dashes;
+  const options = argv.slice(0, end);
+  if (mayHoldKey(argv) || options.some((arg) => splitOption(arg)[0] === '--settings')) return undefined;
+  if (drop !== undefined && !options.includes(drop)) return undefined;
+  let value = false;
+  const kept = options.filter((arg) => {
+    if (value) return (value = false);
+    const [flag, joined] = splitOption(arg);
+    const takesValue = add === undefined ? undefined : MODE_FLAGS.get(flag);
+    value = takesValue === true && joined === undefined;
+    return takesValue === undefined && arg !== drop;
+  });
+  return [...(add ?? []), ...kept, ...argv.slice(end)];
+}
+
 /** Whether what is typed after `rein` may hold a key, with the values of `--profile` and `--lang`, which a line writes back. */
 const typedKey = (args: readonly string[], { name }: ProfileFlags, lang: string | undefined): boolean =>
   mayHoldKey([...args, name ?? '', lang ?? '']);

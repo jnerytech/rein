@@ -9,21 +9,14 @@ import { gitChecks } from './env-profile.js';
 import { HIDDEN, openPlain } from './fs-util.js';
 import type { MenuTexts } from './menu-texts.js';
 import type { Message } from './message.js';
-import { drawnRefused, usage } from './say.js';
+import { refusedWhole as refusal, usage } from './say.js';
 import { isReinName, readSecrets, SECRET_FILES, type Secrets } from './secret-entries.js';
 import { lineNaming } from './secret-env.js';
 
 const NEW_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 const LONGEST_PURPOSE = 200;
 
-/** A refusal that is one message in every output; its sentence, for a log and a test, is the same words. */
-export function refusal(message: (texts: MenuTexts) => Message): Error {
-  return drawnRefused((t) => {
-    const { title, text = [], next = [] } = message(t);
-    const words = [title, ...text].map((one) => (typeof one === 'string' ? one : one.piped));
-    return [...words, ...next.flatMap(({ say, commands }) => [say, ...commands])].join(' ');
-  }, message);
-}
+export { refusal };
 
 export interface Added {
   /** `there`: the name is in a file already, and nothing was written. */

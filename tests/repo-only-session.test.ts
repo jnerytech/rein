@@ -5,6 +5,7 @@ import { parseArgs } from '../src/args.js';
 import { buildClaudeArgs, formatCommand, PROMPT_FILE_PREFIX } from '../src/command.js';
 import { SETTINGS_PRIVATE_PREFIX, shownSettings } from '../src/connection.js';
 import { absoluteRulePath, managedMcpFile } from '../src/claude-settings.js';
+import type { RefusedError } from '../src/errors.js';
 import { prepare, withSettingsFile } from '../src/launch.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import type { LaunchOptions } from '../src/options.js';
@@ -160,6 +161,51 @@ describe('the settings of a --repo-only session', () => {
   ])('refuse %j with the permission checks off, even with the warning accepted', (argv) => {
     const { repo } = world({ skipDangerousModePermissionPrompt: true });
     expect(() => started(repo, argv)).toThrow(`${argv[0]} cannot be used here with the permission checks off`);
+  });
+
+  /** The commands the refusal of a `--bg` start suggests, for `line`, the arguments rein was given. */
+  const suggested = (line: string[], more: Partial<LaunchOptions> = {}): { commands: string[]; said: string } => {
+    const { repo } = world(LOGIN);
+    const parsed = parseArgs(line, new Set(catalog.keys()), {});
+    if (parsed.action !== 'launch') throw new Error('not a launch');
+    try {
+      prepare(catalog, { ...parsed.options, ...more }, { cwd: repo, line });
+    } catch (error) {
+      const message = (error as RefusedError).drawn!(MENU_TEXTS.en);
+      return { commands: (message.next ?? []).flatMap((way) => way.commands), said: (error as Error).message };
+    }
+    throw new Error('not refused');
+  };
+
+  it('suggest each way on as a whole command, built from what was typed', () => {
+    const { commands, said } = suggested(['--developer', '--repo-only', '--bg', '--model', 'opus', 'fix the test']);
+    expect(commands).toEqual([
+      "rein --safe --developer --repo-only --bg --model opus 'fix the test'",
+      "rein --mode acceptEdits --developer --repo-only --bg --model opus 'fix the test'",
+      "rein --developer --bg --model opus 'fix the test'",
+    ]);
+    expect(said).toContain('In the background nobody is there to answer');
+    for (const command of commands) expect(said).toContain(command);
+  });
+
+  it('take every permission flag out of a suggested line, and leave the request after -- as it is', () => {
+    const { commands } = suggested(['--plain', '--repo-only', '--bg', '--mode=plan', '--permission-mode', 'bypassPermissions', '--', '--safe', 'x']);
+    expect(commands[0]).toBe('rein --safe --plain --repo-only --bg -- --safe x');
+  });
+
+  it('suggest no line without --repo-only for a conversation that is resumed, which keeps it', () => {
+    const { commands } = suggested(['--developer', '--repo-only', '--bg', '--continue']);
+    expect(commands).toHaveLength(2);
+  });
+
+  it.each([
+    ['a key', ['--developer', '--repo-only', '--bg', 'use ghp_FAKEinArequest0123456789abcdefghij']],
+    ['--settings', ['--developer', '--repo-only', '--bg', '--settings', '{"model":"x"}']],
+  ])('show no command, and name the ways, where the line has %s', (_what, line) => {
+    const { commands, said } = suggested(line);
+    expect(commands).toEqual([]);
+    expect(said).toContain('Start with --safe or --mode acceptEdits');
+    expect(said).not.toContain('ghp_FAKE');
   });
 
   it('start in the background with the checks off where there is no such mode', () => {

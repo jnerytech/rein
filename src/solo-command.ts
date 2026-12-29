@@ -239,6 +239,7 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
     solo: mergeSettings(notes?.solo, logSettings(process.cwd())),
     debugLog: parsed.printCmd ? undefined : { who: parsed.options.persona ?? 'session', session: resumed?.id },
     typed: parsed.options.passthrough,
+    line: process.argv.slice(2),
   };
   const args = prepare(catalog, withPromptRefresh(withSetupSkill(withSoloHub(parsed.options)), bin), extras);
   // Said on the error output, so that what `-p` prints into a pipe stays claude's alone, and whole, so that it pastes.

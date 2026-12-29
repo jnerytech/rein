@@ -2,13 +2,13 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { claudeDebugFile } from './log-place.js';
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { unknownPersona } from './args.js';
+import { typedAgain, unknownPersona } from './args.js';
 import { LocalizedError } from './errors.js';
 import { readBlock, replyInstruction } from './blocks.js';
 import { backgroundFilesDir, backgroundSessions, removeGoneBackgroundFiles } from './background-files.js';
 import { claudeProgram } from './claude-bin.js';
 import { claudeConfigDir } from './claude-store.js';
-import { buildClaudeArgs, detachFlag, forwardsFlag, modeOf, MCP_PRIVATE_PREFIX, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, resumesConversation, shouldNameSession } from './command.js';
+import { buildClaudeArgs, detachFlag, formatCommand, forwardsFlag, modeOf, MCP_PRIVATE_PREFIX, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, resumesConversation, shouldNameSession, terminalShell } from './command.js';
 import {
   ADDRESS_VAR,
   type ConnectionContext,
@@ -42,7 +42,7 @@ import {
 } from './personas.js';
 import { loopbackNoProxy } from './profile-session.js';
 import { ignoreReinDir, lookupProject, projectPaths } from './project.js';
-import { refused, saidIn } from './say.js';
+import { refused, refusedWhole, saidIn } from './say.js';
 import { attention, type Message } from './message.js';
 import { printErr, showMessage, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
@@ -448,6 +448,8 @@ export interface PrepareExtras {
   personaTuning?: boolean;
   /** The arguments as the user typed them, when rein has added its own to `options.passthrough`: `--repo-only` names those of theirs. */
   typed?: string[];
+  /** The arguments rein itself was given, for a command a refusal suggests. */
+  line?: readonly string[];
   /** Replaces `options.passthrough` when it depends on the context files the system prompt took. */
   passthrough?: (contextFiles: string[]) => string[];
 }
@@ -601,7 +603,7 @@ function filePrefix(options: LaunchOptions, fromFile: boolean, settings: object,
  * Claude Code takes a yes to its warning about skipped permission checks, for a background session, from the settings it
  * reads, and under `--repo-only` it reads none of the user's: said before anything starts, with the way on.
  */
-function refuseDetachedBypass(options: LaunchOptions, settings: { permissions?: unknown }, cwd: string, env: NodeJS.ProcessEnv): void {
+function refuseDetachedBypass(options: LaunchOptions, settings: { permissions?: unknown }, cwd: string, env: NodeJS.ProcessEnv, line: readonly string[]): void {
   if (options.repoOnly !== true || !startsDetached(options.passthrough)) return;
   const mode = modeOf(options.permission, options.passthrough);
   if (mode !== 'yolo' && mode !== 'bypassPermissions') return;
@@ -609,7 +611,24 @@ function refuseDetachedBypass(options: LaunchOptions, settings: { permissions?: 
   const project = projectFiles(cwd).filter((file) => !file.local);
   if (passed?.disableBypassPermissionsMode === 'disable' || bypassWarning(claudeConfigDir(env), project, undefined, false) !== 'asks') return;
   const flag = detachFlag(options.passthrough)!;
-  throw refused((t) => t.repoOnly.noBackgroundBypass(flag));
+  throw refusedWhole((t) => detachedBypass(t.repoOnly.noBackgroundBypass, flag, line, resumesConversation(options)));
+}
+
+/**
+ * What `refuseDetachedBypass` says, with each way on as a command built from `line`, the arguments rein was given. Where
+ * the menu chose the start, or the line cannot be written back, the ways are named instead.
+ */
+function detachedBypass(texts: MenuTexts['repoOnly']['noBackgroundBypass'], flag: string, line: readonly string[], resumes: boolean): Message {
+  const ways = line.includes(flag)
+    ? [
+        { say: texts.safe, args: typedAgain(line, { add: ['--safe'] }) },
+        { say: texts.acceptEdits, args: typedAgain(line, { add: ['--mode', 'acceptEdits'] }) },
+        // A resumed conversation that was isolated stays so without the option.
+        { say: texts.unisolated, args: resumes ? undefined : typedAgain(line, { drop: '--repo-only' }) },
+      ]
+    : [];
+  const next = ways.flatMap(({ say, args }) => (args ? [{ say, commands: [formatCommand('rein', args, undefined, undefined, terminalShell())] }] : []));
+  return { mark: 'failed', title: texts.title(flag), text: next.length > 0 ? [texts.waits] : [texts.waits, texts.noLine], next };
 }
 
 /**
@@ -719,7 +738,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   const mcpConfig = withRepositoryServers(options.mcpConfig, repoOnly?.servers ?? []);
   // A server's definition may hold a key too, and its file is deleted as the settings' is.
   const prefix = filePrefix(options, fromFile, settings, repoOnly?.ofTheUser === true || mcpConfig !== options.mcpConfig);
-  refuseDetachedBypass(options, settings, extras.cwd ?? process.cwd(), env);
+  refuseDetachedBypass(options, settings, extras.cwd ?? process.cwd(), env, extras.line ?? []);
   if (prefix) stayInForeground(settings, options.passthrough);
   sayRepoOnly(repoOnly, options, extras, flag, leftOfRein);
   const folders = (repoOnly?.pluginFolders ?? []).flatMap((folder) => ['--plugin-dir', folder]);
