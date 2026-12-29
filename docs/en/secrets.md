@@ -47,6 +47,11 @@ Name each password the command needs, or give `--all`:
 The files are `.env` and `.env.local` of the main project folder, also for a member in a worktree. A line in `.env.local`
 counts over the same name in `.env`. rein does not read a `.env` that is a link or over 64 KB, and says so. `list` and `run` leave out names that start with `REIN_`: they are rein's own keys.
 
+A member's own [worktree](worktrees.md) has no `.env`, unless `.worktreeinclude` lists it. There a command that opens
+the file itself, such as `node --env-file=.env app.js`, fails, also under `rein secret run`. Run it without the part that
+opens the file: `rein secret run DB_PASSWORD -- node app.js`. Name each value the command needs, or give `--all`. In a
+script of your project, Node's `--env-file-if-exists=.env` does not fail when the file is missing.
+
 ## What a session cannot do
 
 Its file tools and commands are refused when they would read `.env` or `.env.<anything>`, or write over its values:

@@ -47,6 +47,11 @@ Os arquivos são o `.env` e o `.env.local` da pasta principal do projeto, també
 `.env.local` vale mais que o mesmo nome no `.env`. O rein não lê um `.env` que é um link ou passa de 64 KB, e avisa. O
 `list` e o `run` deixam de fora os nomes que começam com `REIN_`: são as chaves do próprio rein.
 
+A [worktree](worktrees.md) de um membro não tem `.env`, a menos que o `.worktreeinclude` o liste. Nela, um comando que
+abre o arquivo por conta própria, como `node --env-file=.env app.js`, falha, mesmo com o `rein secret run`. Rode-o sem a
+parte que abre o arquivo: `rein secret run DB_PASSWORD -- node app.js`. Cite cada valor de que o comando precisa, ou use
+`--all`. Num script do seu projeto, o `--env-file-if-exists=.env` do Node não falha quando o arquivo não existe.
+
 ## O que uma sessão não pode fazer
 
 As ferramentas de arquivo e os comandos dela são recusados quando leriam um `.env` ou `.env.<qualquer>`, ou escreveriam
