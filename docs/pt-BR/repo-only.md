@@ -6,6 +6,9 @@
 plugins e servidores MCP ficam de fora. Use quando as sessões precisam agir igual para todos que trabalham no
 repositório, ou quando a sua própria configuração atrapalha o projeto.
 
+O que você guarda no rein para este projeto entra, mesmo quando está só na sua máquina: os arquivos de contexto, as
+preferências aceitas e as personas dele. Uma persona sua que você nomeia também entra.
+
 **Isto não é uma caixa de segurança (sandbox).** A opção não protege contra código malicioso: não limita o que uma sessão pode fazer.
 Leia [o que ela não protege](#o-que-ela-não-protege) antes de confiar nela.
 
@@ -23,7 +26,7 @@ rein team <name> --repo-only                           # uma equipe salva
   membro que você retoma sozinha, fora da equipe, mantém a opção como uma sessão sozinha (abaixo).
 - **No menu da equipe:** numa equipe nova, escolha **Opções avançadas**, **Abrir** e **Só este repositório**. A tela de
   uma equipe salva tem o mesmo item. Ligar ali vale como digitar a opção.
-- **Com o `/rein:setup`:** o Claude sugere a opção para uma equipe nova cujos arquivos ficam no repositório. O plano do
+- **Com o `/rein:setup`:** o Claude sugere a opção para uma equipe nova. O plano do
   rein tem uma linha, **Isolada**, e diz acima das respostas o que fica de fora. Aplicar o plano inicia a equipe sem outra
   pergunta; os próximos inícios perguntam, como [abaixo](#a-partir-de-uma-equipe-salva).
 - **Uma sessão sozinha** não tem item no menu: digite `--repo-only`. A retomada o mantém: o rein registra, fora do
@@ -85,7 +88,7 @@ No início, e quando você retoma uma equipe, o rein diz o que fica de fora:
 | Os arquivos locais da pasta do repositório | `CLAUDE.local.md`, e `.claude/settings.local.json` menos o que está abaixo |
 | Arquivos fora do repositório que o `CLAUDE.md` dele importa | O texto importado, mesmo que você já tenha aprovado a importação |
 | A sua conta do claude.ai | Skills, plugins e conectores, e o Claude no Chrome |
-| O que você guarda no rein | Os seus [arquivos de contexto](project-context.md), inclusive os deste projeto, as preferências aceitas e as personas |
+| O que você guarda no rein para todos os projetos | Os seus [arquivos de contexto](project-context.md) para todos os projetos, e as personas suas que você não nomeou |
 
 ## As suas proteções
 
@@ -107,6 +110,25 @@ ligadas, e o início diz quais são.
   `settings.local.json` que o rein não sabe se é seu. Esses ficam de fora, e o início diz quantos são. Onde as suas
   configurações não dizem de onde vem um marketplace, o rein usa a origem que o Claude Code tem para ele; `claude
   plugin marketplace add <endereço>` põe a sua.
+
+## Usar uma coisa sua num projeto
+
+O rein ainda não tem uma lista do que entra da sua configuração pessoal. Até lá, ponha no projeto o que ele precisa:
+
+| Do que você precisa | O que fazer |
+|---|---|
+| Uma skill, um agente ou um comando | Copie para `.claude/skills/`, `.claude/agents/` ou `.claude/commands/` do repositório |
+| Um servidor MCP | Ponha a definição no `.mcp.json` da raiz do repositório, com cada segredo como `${NAME}`, e defina essa variável no seu terminal. O rein [pergunta uma vez](#aprovar-os-servidores-mcp-do-repositório) |
+| As suas instruções, do seu `CLAUDE.md` ou dos arquivos do rein para todos os projetos | Copie a parte necessária para os [arquivos de contexto](project-context.md) do projeto, que podem ficar só na sua máquina |
+| Um plugin | Numa sessão sozinha, digite `--plugin-dir <pasta>`. Para uma equipe ainda não há jeito |
+
+- **Faça commit do que você pôs no repositório** quando uma equipe trabalha nele: membros nas próprias
+  [worktrees](worktrees.md) recebem só o que está em commit. Todos que usam o repositório passam a ter aquilo, então
+  procure antes chaves e dados pessoais.
+- **Um conector da sua conta do claude.ai** não dá para copiar. Acrescente o mesmo serviço como servidor MCP do projeto,
+  quando ele tiver um.
+
+Se o projeto precisa de muito da sua configuração pessoal, inicie sem o `--repo-only`.
 
 ## O que ainda entra
 
@@ -139,7 +161,7 @@ O rein trata um `settings.local.json` como seu quando a pasta está num reposit�
 nenhum link leva a ele. Senão, aproveita só o que restringe: nenhuma regra `allow` e nenhuma resposta ao aviso. Uma conta
 ou uma chave nesse arquivo nunca é usada: a sessão usa a sua própria conta, e o início avisa.
 
-Um membro no [opencode](opencode.md) recebe os arquivos de contexto do repositório, nenhuma preferência sua e nenhum
+Um membro no [opencode](opencode.md) recebe os arquivos de contexto deste projeto, nenhuma preferência sua e nenhum
 servidor MCP do repositório.
 
 **O que você digita** para a sessão passa, e o início de uma sessão sozinha lista: `--mcp-config`, `--plugin-dir`,
@@ -223,7 +245,7 @@ nuvem não foram testados.
 |---|---|
 | A sua própria pasta do Claude Code (você está na sua pasta pessoal) | Inicie num repositório |
 | Uma regra ou um caminho das suas configurações que o rein não sabe o que quer dizer | Corrija no arquivo que o rein nomeia |
-| Uma persona que é só sua, inclusive uma que a equipe pode recrutar | Copie o arquivo para `.rein/personas/<lang>/` |
+| Uma persona sua que a equipe do repositório nomeia, ou que uma sessão pede | Inicie uma equipe sua com ela, ou rode a linha de `rein team add` que o rein mostra. Ou copie o arquivo para `.rein/personas/<lang>/` |
 | `--interactive` ou `--setting-sources` | Tire essa opção |
 | `--bg`, `--background` ou `--tmux` | Tire a opção. Isso acontece quando o rein passa um servidor, ou um texto das suas configurações, num arquivo temporário que ele apaga quando a sessão termina |
 

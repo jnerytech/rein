@@ -99,6 +99,8 @@ export interface CreateRunOptions {
   workspaceOf?: WorkspaceOf;
   /** What was settled for its members on another program (ADR 0021, step 2c). */
   programs?: { ownRepository: boolean };
+  /** The personas of the user's own that a team of `--repo-only` has. */
+  ownPersonas?: string[];
   /** The `.env` profiles the team and its members start with (ADR 0018, item 8); absent: none. */
   profiles?: TeamProfiles;
   /** What the sessions with no profile run in, as `accountLabel` tells it: written to the record for the hub. */
@@ -196,7 +198,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
     }),
     options: {
       lang,
-      ...accessOf(def),
+      ...accessOf(def, opts.ownPersonas),
       model: def.model,
       effort: def.effort,
       ...(def.tier !== undefined ? { tier: def.tier } : {}),
@@ -223,9 +225,9 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
 }
 
 /** What the team's sessions may do without asking, and whether they read the repository alone (ADR 0028). */
-const accessOf = ({ permission, repoOnly }: TeamDef): Pick<TeamRun['options'], 'permission' | 'repoOnly'> => ({
+const accessOf = ({ permission, repoOnly }: TeamDef, ownPersonas: string[] | undefined): Pick<TeamRun['options'], 'permission' | 'repoOnly' | 'ownPersonas'> => ({
   permission: permission ?? 'yolo',
-  ...(repoOnly ? { repoOnly: true } : {}),
+  ...(repoOnly ? { repoOnly: true, ...(ownPersonas ? { ownPersonas } : {}) } : {}),
 });
 
 /** The record's field for a session's profile; nothing for a session with none. */

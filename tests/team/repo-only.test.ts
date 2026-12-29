@@ -15,7 +15,7 @@ import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { projectHasStatusLine } from '../../src/team/quota.js';
 import type { TeamRun } from '../../src/team/registry.js';
-import { allowRepoOnly, bypassUnderRepoOnly, contextOutOfReach, sayLeftOutServers } from '../../src/team/repo-only.js';
+import { allowRepoOnly, bypassUnderRepoOnly, sayLeftOutServers } from '../../src/team/repo-only.js';
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { sessionContext } from '../../src/team/session-record.js';
 import { textsFor } from '../../src/menu-texts.js';
@@ -126,7 +126,7 @@ describe('a team of --repo-only', () => {
     expect(team({ repoOnly: false }).run.options).not.toHaveProperty('repoOnly');
   });
 
-  it('gives the lead and each member the repository\'s settings and context alone, and says nothing of it', () => {
+  it('gives the lead and each member the repository\'s settings and the context of this project, and says nothing of it', () => {
     const t = team();
     const said: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((line: string) => void said.push(line));
@@ -134,7 +134,7 @@ describe('a team of --repo-only', () => {
       expect(argv[argv.indexOf('--setting-sources') + 1]).toBe('project');
       expect(argv).toContain('--strict-mcp-config');
       expect(marks(systemPrompt(argv)!)).not.toContain('MARK-GLOBAL');
-      expect(marks(systemPrompt(argv)!)).not.toContain('MARK-PREFERENCE');
+      expect(marks(systemPrompt(argv)!)).toContain('MARK-PREFERENCE');
       expect(systemPrompt(argv)!).toContain('MARK-REPO');
     }
     expect(said.join('\n')).not.toContain('--repo-only');
@@ -147,30 +147,29 @@ describe('a team of --repo-only', () => {
     expect(marks(systemPrompt(argv)!)).toEqual(['MARK-GLOBAL', 'MARK-PREFERENCE', 'MARK-REPO']);
   });
 
-  it('records the repository\'s files alone as a session\'s context', () => {
+  it('records no file made for every project as a session\'s context', () => {
     const t = team();
     const files = sessionContext(t.cwd, 'developer', t.env, true).files;
     expect(files.length).toBeGreaterThan(0);
-    expect(files.filter((file) => !file.startsWith(join(t.cwd, '.rein')))).toEqual([]);
+    expect(files.filter((file) => file.startsWith(join(t.base, 'config', 'rein', 'personas')))).toEqual([]);
     expect(sessionContext(t.cwd, 'developer', t.env).files.length).toBeGreaterThan(files.length);
   });
 
-  it('counts only the repository\'s files as context in use, and offers to write none it could not read', () => {
+  it('counts the context of this project as in use, wherever it is kept, and not that for every project', () => {
     const inRepo = team();
     expect(contextInUse(inRepo.cwd, new Set(['lead']), inRepo.env, true)).toBeDefined();
-    expect(contextOutOfReach(true, inRepo.cwd, inRepo.env)).toBe(false);
+    rmSync(join(inRepo.cwd, '.rein', 'personas', 'en', 'all.md'));
+    expect(contextInUse(inRepo.cwd, new Set(['lead']), inRepo.env)).toBeDefined();
+    expect(contextInUse(inRepo.cwd, new Set(['lead']), inRepo.env, true)).toBeUndefined();
     const outside = team({ context: 'private' });
-    rmSync(join(outside.base, 'config', 'rein', 'personas', 'en', 'all.md'));
-    expect(contextInUse(outside.cwd, new Set(['lead']), outside.env, true)).toBeUndefined();
-    expect(contextInUse(outside.cwd, new Set(['lead']), outside.env)).toBeDefined();
-    expect(contextOutOfReach(true, outside.cwd, outside.env)).toBe(true);
-    expect(contextOutOfReach(undefined, outside.cwd, outside.env)).toBe(false);
+    expect(contextInUse(outside.cwd, new Set(['lead']), outside.env, true)).toBeDefined();
   });
 
-  it('takes a persona of the user\'s from no command on it', () => {
+  it('takes a persona of the user\'s that they name in their terminal, and none that a session names', () => {
     const t = team();
     expect(addsNewMember(t.run, 'ours', {}, t.catalog, t.ports)).toBe(true);
-    expect(addsNewMember(t.run, 'mine', {}, t.catalog, t.ports)).toBe(false);
+    expect(addsNewMember(t.run, 'mine', {}, t.catalog, t.ports)).toBe(true);
+    expect(addsNewMember(t.run, 'mine', {}, t.catalog, { ...t.ports, env: { ...t.env, CLAUDECODE: '1' } })).toBe(false);
     const all = team({ repoOnly: false });
     expect(addsNewMember(all.run, 'mine', {}, all.catalog, all.ports)).toBe(true);
   });
@@ -212,7 +211,7 @@ function place(settings: object = {}) {
   write(join(t.base, '.claude', 'settings.json'), JSON.stringify(settings));
   t.ports.runs.remove('shop-team-01');
   const catalog = t.catalog;
-  const start = (def: Partial<TeamDef> = {}, cwd = t.cwd) => startTeam({ ...teamFromPersonas(['developer']), lang: 'en', repoOnly: true, ...def }, 'team', catalog, { cwd }, t.ports);
+  const start = (def: Partial<TeamDef> = {}, cwd = t.cwd, projectFile?: string) => startTeam({ ...teamFromPersonas(['developer']), lang: 'en', repoOnly: true, ...def }, 'team', catalog, { cwd, projectFile }, t.ports);
   const warnings = (t.ports as unknown as { warnings: string[] }).warnings;
   warnings.length = 0;
   return { ...t, start, warnings };
@@ -239,12 +238,14 @@ describe('a start of rein team --repo-only', () => {
   });
 
   it.each([
-    ['a persona of the user\'s', { members: [{ persona: 'mine' }] }],
+    ['a persona of the user\'s', { members: teamFromPersonas(['mine']).members }],
     ['one the lead may recruit', { dynamic: { allow: ['mine'] } }],
-  ])('refuses %s before anything is made', (_what, def) => {
+  ])('refuses %s to a team of the repository\'s before anything is made, and takes it in one of theirs', (_what, def) => {
     const t = place();
-    expect(() => t.start(def as Partial<TeamDef>)).toThrow(/persona "mine".*copy the file to \.rein\/personas/);
+    expect(() => t.start(def as Partial<TeamDef>, undefined, 'team.json')).toThrow(/persona "mine".*copy the file to \.rein\/personas/);
     expect(t.ports.runs.list()).toEqual([]);
+    t.start(def as Partial<TeamDef>);
+    expect(t.ports.runs.list().map((run) => run.options.ownPersonas)).toEqual([['mine']]);
   });
 
   it('refuses the home folder and a rule it cannot rewrite, for a lead alone too', () => {
@@ -255,10 +256,13 @@ describe('a start of rein team --repo-only', () => {
     expect(t.ports.runs.list()).toEqual([]);
   });
 
-  it('refuses a persona of the user\'s to a command on the run', () => {
+  it('refuses a persona of the user\'s to a session, with the command for the user, whose own command brings it for good', () => {
     const t = team();
-    expect(() => addMember(t.run, 'mine', {}, t.catalog, undefined, t.ports)).toThrow('persona "mine"');
+    const lead = { ...t.ports, env: { ...t.env, CLAUDECODE: '1' } };
+    expect(() => addMember(t.run, 'mine', {}, t.catalog, undefined, lead)).toThrow(/persona "mine".*rein team add mine --run shop-team-01/);
     expect(t.ports.runs.read('shop-team-01').members).toHaveLength(1);
+    addMember(t.run, 'mine', {}, t.catalog, undefined, t.ports);
+    expect(t.ports.runs.read('shop-team-01').options.ownPersonas).toEqual(['mine']);
     expect(addMember(t.run, 'ours', {}, t.catalog, undefined, t.ports).member.persona).toBe('ours');
   });
 

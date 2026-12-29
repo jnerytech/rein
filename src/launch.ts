@@ -42,7 +42,7 @@ import { attention, type Message } from './message.js';
 import { printErr, showMessage, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
-import { listPreferences, preferencesBlock, preferencesDir } from './memory/preferences.js';
+import { preferencesBlock } from './memory/preferences.js';
 import { memorySettings, notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { anchorSettings, managedMcpFile, mergeSettings, personaSettings } from './claude-settings.js';
 import { added, repoOnlySession, type RepoOnlySession } from './repo-only.js';
@@ -333,19 +333,15 @@ export function endLike(end: SessionEnd): void {
 /** The longest system prompt rein builds: what one argument can carry on Linux, where the text still is one beside a user's file. */
 const MAX_PROMPT_BYTES = 128 * 1024 - 1;
 
-/** What `--repo-only` leaves out of what the user keeps in rein, by number (ADR 0028, section 5). */
+/** What `--repo-only` leaves out of what the user keeps in rein, by number (ADR 0036, section 1). */
 interface ReinOwn {
   context: number;
-  preferences: number;
 }
 
-/** The number of the user's context files and accepted preferences the sessions of `personas` would have had. */
+/** The number of the user's context files for every project the sessions of `personas` would have had. */
 function reinOwn(checkout: string, key: string, personas: readonly string[], env: NodeJS.ProcessEnv): ReinOwn {
-  const files = personas.flatMap((persona) => loadContext(checkout, key, persona, env).files.filter((file) => file.layer !== 'repo').map((file) => file.path));
-  return {
-    context: new Set(files).size,
-    preferences: listPreferences(preferencesDir(key, env), 'accepted').length,
-  };
+  const files = personas.flatMap((persona) => loadContext(checkout, key, persona, env).files.filter((file) => file.layer === 'global').map((file) => file.path));
+  return { context: new Set(files).size };
 }
 
 /**
@@ -362,8 +358,7 @@ function withProjectContext(
   tail = '',
 ): { prompt: string; files: string[]; own?: ReinOwn } {
   const env = extras.env ?? process.env;
-  // With `--repo-only` the repository's context files are the only ones, and no preference goes in.
-  const preferences = repoOnly ? '' : preferencesBlock(key, env);
+  const preferences = preferencesBlock(key, env);
   const cwd = extras.cwd ?? process.cwd();
   const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env, textsFor(lang).problems.repoFile, repoOnly);
   for (const warning of warnings) printErr(`rein: ${warning}`);
@@ -506,8 +501,8 @@ const ADDING_FLAGS = new Set(['--mcp-config', '--plugin-dir', '--plugin-url', '-
 /** The line of what is left out of the user's own in rein; none when there is nothing. */
 function reinOwnLines(texts: MenuTexts, own: (ReinOwn & { personas: number }) | undefined): string[] {
   if (!own) return [];
-  const { contextFiles, preferences, personas, reinOwn: line } = texts.repoOnly;
-  const kinds: [number, (count: number) => string][] = [[own.context, contextFiles], [own.preferences, preferences], [own.personas, personas]];
+  const { contextFiles, personas, reinOwn: line } = texts.repoOnly;
+  const kinds: [number, (count: number) => string][] = [[own.context, contextFiles], [own.personas, personas]];
   const what = kinds.filter(([count]) => count > 0).map(([count, said]) => said(count));
   return what.length > 0 ? [line(what.join(', '))] : [];
 }

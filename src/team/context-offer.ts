@@ -17,7 +17,6 @@ import { saidIn } from '../say.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { refreshedMessage, restartMembers, type RestartOutcome, type Told } from './refresh.js';
 import { activeMembers, type TeamRun } from './registry.js';
-import { contextOutOfReach } from './repo-only.js';
 import { planResume } from './resume.js';
 
 export interface OfferDeps {
@@ -26,8 +25,6 @@ export interface OfferDeps {
   /** The guided session for these names (`all` and personas), reviewed. */
   session: (names: string[]) => Promise<ContextSessionResult>;
   cwd?: string;
-  /** The team that starts takes its context from the repository alone (ADR 0028). */
-  repoOnly?: boolean;
   /** Throws away what the terminal holds unread before a question, so a key typed ahead cannot answer it. */
   drop?: () => Promise<void>;
 }
@@ -62,8 +59,7 @@ export async function offerSetup(personas: readonly string[], deps: OfferDeps, p
   const { env, ask, out } = ports;
   const words = textsFor(deps.lang);
   const t = words.contextOffer;
-  // What would be written outside the repository, a team of --repo-only never reads.
-  if (!ask || insideSession(env) || contextOutOfReach(deps.repoOnly, cwd, env) || !pendingSetup(cwd, complementNames(), env)) return undefined;
+  if (!ask || insideSession(env) || !pendingSetup(cwd, complementNames(), env)) return undefined;
   const yes = async (question: string): Promise<boolean> => {
     await deps.drop?.();
     return ask(question, words.connection.answerHint, words.connection.yesAnswers);
@@ -110,10 +106,6 @@ export async function offerUpdate(run: TeamRun, deps: OfferDeps, ports: TeamPort
   const here = deps.cwd ?? process.cwd();
   const real = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
   if (comparable(real(run.cwd)) !== comparable(real(here))) throw new RefusedError(t.otherFolder(run.run, run.cwd));
-  if (contextOutOfReach(run.options.repoOnly, run.cwd, ports.env)) {
-    out.info(t.outOfReach(run.run));
-    return undefined;
-  }
   const { end, kept } = await deps.session(contextNames([run.lead.persona, ...activeMembers(run).map((m) => m.persona)]));
   if (failed(end)) {
     out.warn(t.sessionEnded);

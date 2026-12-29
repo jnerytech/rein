@@ -21,7 +21,7 @@ import { requireCanStart } from './start-checks.js';
 import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
 import { drawnRefusal, refused as refusal, saidIn } from '../say.js';
 import { type MenuTexts, textsFor } from '../menu-texts.js';
-import { catalogFor, personasOf } from './repo-only.js';
+import { catalogFor } from './repo-only.js';
 
 /** How long a stopped member's Claude Code may take to leave the live sessions. */
 const CLOSE_TIMEOUT_MS = 4000;
@@ -321,7 +321,7 @@ export function refreshMembers(
   ports: TeamPorts = realPorts(),
 ): void {
   refuseOlder(run);
-  catalog = catalogFor(run, catalog, personasOf(run));
+  catalog = catalogFor(run, catalog);
   const supported = ports.claudeSupports(SNAPSHOT_FLAG);
   if (supported === false) throw refusal((t) => t.teamErrors.tooOldToRefresh);
   if (supported === undefined) throw refusal((t) => t.teamErrors.doesNotRun(claudeBin(ports.env)));

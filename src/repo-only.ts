@@ -16,7 +16,7 @@ import { withoutMemoryEntry } from './memory/install.js';
 import { DEFAULT_LANG } from './options.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
 import { attention, type Message } from './message.js';
-import { resolveVariant, withoutUserPersonas, type PersonaCatalog } from './personas.js';
+import { withoutUserPersonas, type PersonaCatalog } from './personas.js';
 import { projectFiles, type Ask } from './project-connection.js';
 import { type AskAbout, askServers, type JudgedServer, judgeServers, keptAnswers, namedServers, namedSome, readRepositoryServers, type ServerRules, type ServerState } from './repo-servers.js';
 import { refused } from './say.js';
@@ -588,19 +588,8 @@ export async function askRepositoryServers(cwd: string, who: Pick<AskAbout, 'env
   await askServers(cwd, servers, { env, ask, drop, texts: textsFor(lang ?? DEFAULT_LANG), width: process.stdout.columns || 80 });
 }
 
-/**
- * The personas a session of `--repo-only` has (ADR 0028, section 5): rein's and the repository's. Stops the start when the one
- * chosen is only the user's.
- */
-export function repositoryPersonas(catalog: PersonaCatalog, chosen: string | undefined, lang: string): PersonaCatalog {
-  const kept = withoutUserPersonas(catalog);
-  const persona = chosen === undefined || kept.has(chosen) ? undefined : catalog.get(chosen);
-  if (persona) {
-    const { path, lang: folder } = resolveVariant(persona, lang).variant;
-    throw refused((t) => t.repoOnly.userPersona(persona.name, shownName(path), shownName(folder)));
-  }
-  return kept;
-}
+/** The personas a session of `--repo-only` has (ADR 0036, section 1): rein's, this project's, and the one of the user's that they chose by its name. */
+export const isolatedPersonas = (catalog: PersonaCatalog, chosen: string | undefined): PersonaCatalog => withoutUserPersonas(catalog, new Set(chosen === undefined ? [] : [chosen]));
 
 /**
  * The conversations opened with `--repo-only`, so that a resume keeps it. One empty file per conversation in rein's state

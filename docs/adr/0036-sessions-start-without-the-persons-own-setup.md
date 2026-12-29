@@ -61,7 +61,7 @@ On 2026-12-28 the user decided, through the lead: "it should always be repo only
 | Settings that change only what the person sees (below) | The claude.ai account's skills, plugins and connectors |
 
 - The second row changes ADR 0028, section 5. rein keeps a project's files outside the repository by default (ADR 0007), so leaving them out would take away the instructions the person wrote for this very project.
-- A persona by its name is a choice already made. A persona of the person's that only a repository's team names is still refused: a repository does not choose what of the person's comes in.
+- A persona by its name is a choice already made. A persona of the person's that only a repository's team names is still refused: a repository does not choose what of the person's comes in. The run's record keeps the names that came in (`options.ownPersonas`). Once a team runs, only the person's own terminal brings another: a session that asks for one is refused, with the line to give them.
 - **Only what the person sees:** `theme`, `statusLine`, `editorMode`, `viewMode`, `verbose`, `prefersReducedMotion`, `spinnerTipsEnabled`, `spinnerVerbs`, `preferredNotifChannel`, `inputNeededNotifEnabled`, `agentPushNotifEnabled`, `awaySummaryEnabled`, from the person's `settings.json` alone, never over a value of the repository's. rein's own status line in a team with a limit stays first. `attribution` passes too: it says what the person signs. `keybindings.json` is not a setting, and Claude Code loads it by itself. `statusLine` runs a command, but it is the person's, from their own file, as today. `language` and `outputStyle` stay out, since a model reads them; rein gives the language.
 - A setting that is not on a list stays out, as in ADR 0028.
 
@@ -184,22 +184,22 @@ None that cannot be undone. The list is a file of its own that rein can stop rea
 
 ## Implementation plan
 
-Each step has both languages. security-01 reads steps 2, 6 and 7; the lead decides at the end of step 4 whether what is there is solid enough for this release.
+Each step has both languages. security-01 reads steps 2, 6 and 7; the lead decided on 2026-12-29 what this release has, below.
 
 **This release: an option in plain sight.** `--repo-only` keeps its name.
 
 1. **Trials with the real program.** Done: the table under this plan.
 2. **The guards, then the list and what it gives a session.** First `src/repo-only.ts` alone: what a guard is, its variables, one that does not work, `disableAllHooks`, the settings of section 1. Then new `src/bring.ts` (the list, copies, what passes by name), `src/context.ts` and `src/personas.ts` (section 1), `src/launch.ts`, `src/team/session-args.ts`. *Verify:* each kind reaches a lead, a member and a single session; a guard with no answer, with a yes, taken out, added later, with a variable missing, with one the repository sets too, with a `CLAUDE_*` one, with its server missing, from a file in doubt; a repository with `disableAllHooks`; a list behind a link, and one of another repository at the same path; the original gone.
-3. **`rein bring` and the menu's list.** `src/bring-command.ts`, `src/args.ts`, `src/interactive.ts`, `src/texts/bring.ts`, help. *Verify:* a key in a copy for everyone; every value of `env` and `headers` turned into a variable; a link in a folder; the editor closed with no change; refused inside a session; 80 and 50 columns.
-4. **The one screen.** `src/bring-screen.ts`, `src/session-project.ts`, `src/team/index.ts`. *Verify:* each answer; Enter alone; Esc three times; nothing to bring; a member, a script and `-p`; a name written by the repository.
+3. **`rein bring` and the menu's list (next release).** `src/bring-command.ts`, `src/args.ts`, `src/interactive.ts`, `src/texts/bring.ts`, help. *Verify:* a key in a copy for everyone; every value of `env` and `headers` turned into a variable; a link in a folder; the editor closed with no change; refused inside a session; 80 and 50 columns.
+4. **The one screen (next release).** `src/bring-screen.ts`, `src/session-project.ts`, `src/team/index.ts`. *Verify:* each answer; Enter alone; Esc three times; nothing to bring; a member, a script and `-p`; a name written by the repository.
 5. **The option where it is seen.** One line in the team's menu beside the worktrees and the language (`src/team/menu.ts`), out of the advanced ones; `/rein:setup` suggests it for a team, with a field in the plan and a line in its review (`src/setup/`, the skill); docs.
 
-If the guards or the list are not solid in time, only step 5 ships, with the option as ADR 0028 built it, and its line in the menu names what it turns off. Then the person whose guards stop is told at each start, as today, and brings nothing back but by hand.
+**What this release has (the lead's decision, 2026-12-29):** steps 1 and 5, and of step 2 the guards and this project's private instructions, preferences and personas. The list and its screens (the rest of step 2, and steps 3 and 4) go to the next release, before the flip that needs them. Nothing of `src/bring.ts` is written. Until then a person brings a thing in by hand, as `docs/en/repo-only.md` says: a copy in `.claude/skills`, `agents` or `commands`, a server in `.mcp.json`, a text in the project's context files. A plugin that is no guard has no way into an isolated team.
 
-**The next release: the default.**
+**The next release: the list, then the default.** First the rest of step 2, and steps 3 and 4.
 
 6. **`--bg`,** as section 2 says.
-7. **The flip,** first thing in that release. `--with-my-setup`, the project's choice, the end of `--repo-only`; `src/solo-command.ts`, `src/team/{repo-only,definition,refresh,resume}.ts`, `mods/rein-hub/`; `rein --plain` stays out by one condition in one place, so that it can change; docs. *Verify:* a team and a conversation from before go on as they were; a folder that is the person's own; `--bg`; the check before a release, with a marked guard of each kind.
+7. **The flip,** once the list and its screens work. `--with-my-setup`, the project's choice, the end of `--repo-only`; `src/solo-command.ts`, `src/team/{repo-only,definition,refresh,resume}.ts`, `mods/rein-hub/`; `rein --plain` stays out by one condition in one place, so that it can change; docs. *Verify:* a team and a conversation from before go on as they were; a folder that is the person's own; `--bg`; the check before a release, with a marked guard of each kind.
 8. **The setup's part `bring`.** `src/setup/{facts,plan,plan-text,review,apply}.ts`, the skill. *Verify:* a plan that names what does not exist, or a thing of the repository's; a guard left out is a line above the answers.
 
 **Later:** hooks and plugins for everyone, a single connector, an edited text inside the plan.

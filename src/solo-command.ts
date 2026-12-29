@@ -20,7 +20,7 @@ import type { PersonaCatalog } from './personas.js';
 import { profileLines, soloHooks, startProfileSession, withTranslator, type ProfileFlags, type ProfileSession } from './profile-session.js';
 import { savedProfile } from './project-answers.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
-import { askRepositoryServers, recordedRepoOnly, recordRepoOnly, repositoryPersonas } from './repo-only.js';
+import { askRepositoryServers, isolatedPersonas, recordedRepoOnly, recordRepoOnly } from './repo-only.js';
 import { claudeConfigDir, latestOrNewSession, lineage, resumedByClaude, resumeMode, timeAgo } from './session-name.js';
 import { refused } from './say.js';
 import { openSessionProject } from './session-project.js';
@@ -202,9 +202,8 @@ function sayCutShort({ first, args }: NonNullable<ActionOf<'launch'>['cut']>, te
 }
 
 export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCatalog, bin: string): Promise<void> {
-  const { repoOnly, persona, lang } = parsed.options;
-  // Before anything else, so that the refusal of a persona asks and records nothing (ADR 0028, section 5).
-  let catalog = repoOnly ? repositoryPersonas(all, persona, lang) : all;
+  const { repoOnly, persona } = parsed.options;
+  let catalog = repoOnly ? isolatedPersonas(all, persona) : all;
   // Before a profile gives claude a folder of its own.
   const lastDir = claudeConfigDir();
   if (parsed.last) resumeLast(parsed.options);
@@ -215,7 +214,7 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   parsed.options.profile = profile;
   const resumed = await keepResumed(parsed, lastDir, texts);
   // Turned on by the conversation that is resumed.
-  if (parsed.options.repoOnly !== repoOnly) catalog = repositoryPersonas(all, persona, lang);
+  if (parsed.options.repoOnly !== repoOnly) catalog = isolatedPersonas(all, persona);
   const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
   if (note) printWhole(comment(note));
   // Only a session with a persona has project context; --print-cmd records nothing about the project.

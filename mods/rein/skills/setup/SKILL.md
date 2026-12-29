@@ -76,7 +76,7 @@ Write instructions for every session (`all`), and for one of rein's own roles on
 Then ask what is left, in one `AskUserQuestion` call:
 
 - Whether to add a maintainer: one session that takes a change from the code to a green CI.
-- For a team whose files go in the repository, when the facts have `choices.isolated` and no chosen role is a persona of their own (`source` `user` or `private` in the facts): "Isolated: only what this repository gives?" Say what a yes leaves out (their own skills, plugins, hooks, MCP servers and CLAUDE.md), that a hook or plugin of theirs that can stop an action stays on, and what it saves: sessions start alike and with less to read. Suggest yes, unless they or the project named something of their own that the work needs.
+- For a team, when the facts have `choices.isolated`, but not when its files go in the repository and a chosen role is a persona of their own (`source` `user` in the facts): "Isolated: only what this repository gives?" Say what a yes leaves out (their own skills, plugins, hooks, MCP servers and CLAUDE.md), that a hook or plugin of theirs that can stop an action stays on, and what it saves: sessions start alike and with less to read. Suggest yes, unless they or the project named something of their own that the work needs.
 
 On a yes to the maintainer, ask which of push, release, deploy, delete, migrate and CI permissions it may do without asking. Its text is a whole persona file: between two `---` lines `name: maintainer`, `description:`, `model: opus`, `effort: medium`, `workspace: worktree`; then the job, the check commands the project has, numbered steps from `git status` to delivering the way the project uses git, and what done means. List each thing it may not do on its own under `## Ask the user before`.
 
@@ -114,7 +114,7 @@ In place of `PLAN_0000` use the `planTag` that `rein setup facts` gave, new each
 
 - `permission` is always in a team or single plan.
 - One session: `kind: single`, with `persona`, `language`, `permission`, `model` and `effort`; no `name`, `members`, `recruit`, `worktrees`, `isolated` or `limit`.
-- `isolated` only for a team, when the facts have `choices.isolated`: `yes` or `no`, as the person answered. `yes` goes only with `files: repo`, and with no persona of the person's own.
+- `isolated` only for a team, when the facts have `choices.isolated`: `yes` or `no`, as the person answered. With `files: repo`, `yes` goes with no persona of the person's own.
 - At most 30 members, and `persona-creator` is never one.
 - `files` is `repo` or `private`; `git` only with `repo`. `repo` needs a git repository: with none, use `private`, or propose `git init` first. `recruit: yes` may add `max: 8`. `limit` is `5h=80`, `7d=60`, both as `5h=80,7d=60`, or `none`.
 - For a team already running, leave out `kind`: the plan takes only `files`, `git` and sections (`language` goes only with `kind`). For its cost level, members or limit, give the person `rein team set` or `rein team add`.

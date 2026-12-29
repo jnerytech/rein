@@ -207,6 +207,8 @@ export interface TeamRun {
     modelCalls?: ModelCallsOptions;
     /** Every session takes its context from the repository alone (ADR 0028). Absent: off. */
     repoOnly?: true;
+    /** With `repoOnly`, the personas of the user's own that they chose for this team (ADR 0036, section 1). Absent: none. */
+    ownPersonas?: string[];
   };
   /** What the rein found and did about the quota (ADR 0013): kept apart from what the user chose in `options.quota`. */
   quotaState?: QuotaState;
@@ -266,7 +268,7 @@ const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState', 'modelCallsOver'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact', 'gateway'],
   member: ['name', 'persona', 'session', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'program', 'lastMail', 'mailCountOwed', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'memory', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls', 'repoOnly'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'memory', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls', 'repoOnly', 'ownPersonas'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 

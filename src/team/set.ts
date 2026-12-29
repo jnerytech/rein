@@ -23,7 +23,7 @@ import { isLeadUp } from './run-state.js';
 import { choosePlace, mayReadFolder, requireFolder, requirePlaces, runWorktreesDir, worktreeBase, type NoWorktrees } from './workspace.js';
 import { refused } from '../say.js';
 import { withPath } from '../terminal.js';
-import { catalogFor, personasOf } from './repo-only.js';
+import { catalogFor } from './repo-only.js';
 
 export interface TeamChange {
   tier?: Tier;
@@ -173,7 +173,7 @@ export function restartForTier(runId: string, members: RunMember[], words: MenuT
 /** `rein team set`, worded in the run's language. */
 export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatalog, ports: TeamPorts = realPorts()): void {
   refuseOlder(run);
-  catalog = catalogFor(run, catalog, personasOf(run));
+  catalog = catalogFor(run, catalog);
   // Before the tier is written, and before a member is stopped (ADR 0012, section 10).
   if (change.tier !== undefined) checkRestarts(run, ports);
   const tuningOf = catalogTuning(catalog, ports);

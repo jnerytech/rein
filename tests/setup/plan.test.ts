@@ -72,18 +72,19 @@ describe('the text of a plan', () => {
     });
   });
 
-  it('becomes an isolated team, but not where it would leave out what the person has: a persona, or the instructions themselves', () => {
+  it('becomes an isolated team, but not one of the repository\'s with a persona of the person\'s own', () => {
     const at = world();
     const team = (more: string) => `plan: 1\nkind: team\nname: a\npermission: plan\nmembers: developer\n${more}`;
     expect(planOf(team('files: repo\ngit: yes\nisolated: yes\n'), at).team?.def.repoOnly).toBe(true);
     expect(planOf(team('files: private\nisolated: no\n'), at).team?.def.repoOnly).toBe(false);
     expect(problemsOf(team('files: repo\ngit: yes\nisolated: maybe\n'), at)).toHaveLength(1);
-    expect(problemsOf(team('files: private\nisolated: yes\n'), at)).toEqual([expect.stringMatching(/^line 7, isolated: .*only on this machine/)]);
+    expect(planOf(team('files: private\nisolated: yes\n'), at).team?.def.repoOnly).toBe(true);
     expect(problemsOf('plan: 1\nkind: single\npermission: plan\nisolated: yes\n', at)).toEqual([expect.stringContaining('only with kind: team')]);
     const own = join(at.cwd, '..', 'own');
     write(join(own, 'en', 'mine.md'), '---\nname: mine\ndescription: d\n---\nWork.\n');
     const here = { ...at, catalog: loadPersonas(builtinPersonaDir(), own) };
     expect(problemsOf(team('files: repo\ngit: yes\nisolated: yes\n').replace('developer', 'developer, mine'), here)).toEqual([expect.stringContaining('"mine" is a persona of the person')]);
+    expect(planOf(team('files: private\nisolated: yes\n').replace('developer', 'developer, mine'), here).team?.def.repoOnly).toBe(true);
   });
 
   it('becomes a single session', () => {
