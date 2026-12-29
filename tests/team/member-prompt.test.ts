@@ -82,7 +82,7 @@ describe('the prompt of a member on opencode', () => {
   });
 
   it('has the persona, the writing rules, the team and the workflow, and speaks of its own subagents', () => {
-    const t = setup({ lang: 'pt-BR' });
+    const t = setup({ lang: 'pt-BR', langChosen: true });
     const developer = t.member('developer-01', 'developer', { program: { name: 'opencode', session: 's' } });
     const { system } = t.prompt(developer);
     expect(system).toContain('# Persona: Developer');
@@ -92,7 +92,7 @@ describe('the prompt of a member on opencode', () => {
     expect(system).toContain('- devops-01 (devops)');
     expect(system).toContain('# Team workflow');
     expect(system.endsWith('in English when it has none.')).toBe(true);
-    expect(system).toContain('Brazilian');
+    expect(system).toContain('Reply to the user in Brazilian Portuguese.');
   });
 
   it('refuses a persona that drives Claude Code sessions', () => {

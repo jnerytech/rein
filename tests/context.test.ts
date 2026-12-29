@@ -9,6 +9,7 @@ import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';
 import { teamFromPersonas } from '../src/team/definition.js';
 import { leadArgs, memberArgs } from '../src/team/session-args.js';
+import { replyInstruction } from '../src/blocks.js';
 import { personaText } from './fakes/persona-file.js';
 import { fakePorts } from './fakes/ports.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -346,7 +347,7 @@ describe('project context in a session', () => {
     const { root, env } = project();
     const path = join(root, '.rein', 'personas', 'en', 'all.md');
     write(path, 'Run `make check`.');
-    expect(solo(root, env, 'developer', 'THE APPENDIX')).toMatch(/^The developer persona\.[\s\S]*\n\n## Project context\n[\s\S]*\n\nRun `make check`\.\n\nTHE APPENDIX$/);
+    expect(solo(root, env, 'developer', 'THE APPENDIX')).toMatch(/^The developer persona\.[\s\S]*\n\n## Project context\n[\s\S]*\n\nRun `make check`\.\n\nTHE APPENDIX\n\nReply to the user in the language they write in,[^\n]*$/);
     expect(solo(root, env, 'developer')).toContain(`(loaded by rein from: ${path})\nOnly the persona creator writes`);
     expect(solo(root, env, 'developer')).toContain('in a terminal of theirs.\n\nRun `make check`.');
   });
@@ -355,7 +356,7 @@ describe('project context in a session', () => {
     const { root, env } = project();
     write(join(root, '.rein', 'personas', 'en', 'all.md'), 'Run `make check`.');
     expect(solo(root, env)).toBeUndefined();
-    expect(solo(root, env, undefined, 'THE APPENDIX')).toBe('THE APPENDIX');
+    expect(solo(root, env, undefined, 'THE APPENDIX')).toBe(`THE APPENDIX\n\n${replyInstruction('en', false)}`);
   });
 
   it('starts without a file that is too big, with an error', () => {
@@ -405,7 +406,7 @@ describe('project context in a session', () => {
     expect(got).toContain('a'.repeat(64 * 1024));
     expect(got).not.toContain('bbbb');
     expect(got).not.toContain('small, but');
-    expect(got.endsWith('THE APPENDIX')).toBe(true);
+    expect(got.endsWith(`THE APPENDIX\n\n${replyInstruction('en', false)}`)).toBe(true);
     // The header names only what is in the prompt.
     expect(got).toContain(`(loaded by rein from: ${big})`);
     const skipped = (path: string) => [`rein: skipping context file ${path}: the system prompt would pass 131071 bytes, the longest rein builds`];
@@ -460,7 +461,7 @@ describe('project context in a session', () => {
     expect(member.indexOf(run.run)).toBeGreaterThan(member.indexOf('DEVELOPER RULE'));
 
     const lead = systemPrompt(leadArgs(run, catalog, undefined, undefined, ports))!;
-    expect(lead.endsWith('PRIVATE RULE\n\nLEAD RULE')).toBe(true);
+    expect(lead.endsWith(`PRIVATE RULE\n\nLEAD RULE\n\n${replyInstruction('en', false)}`)).toBe(true);
     expect(lead).not.toContain('DEVELOPER RULE');
   });
 });
