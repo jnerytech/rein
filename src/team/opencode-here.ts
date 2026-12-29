@@ -4,6 +4,7 @@ import { listRuns, sameProject } from './registry.js';
 
 /** A saved team, or a run of the project of `cwd` that may be resumed. */
 export function hasOpencodeMember(cwd: string): boolean {
-  const members = [...listTeams(cwd).flatMap((team) => team.def.members ?? []), ...listRuns().filter((run) => sameProject(run.cwd, cwd)).flatMap((run) => run.members)];
-  return members.some((member) => member.program === 'opencode');
+  // A definition names the program; a run's record keeps its name beside its session.
+  const saved = listTeams(cwd).some((team) => team.def.members?.some((member) => member.program === 'opencode'));
+  return saved || listRuns().some((run) => sameProject(run.cwd, cwd) && run.members.some((member) => member.program?.name === 'opencode'));
 }
