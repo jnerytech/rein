@@ -21,7 +21,7 @@ import { isMemberSession, readsAsOwn } from './member-session.js';
 import { openState } from './member-row.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
-import { isLeadUp, isOlder } from './run-state.js';
+import { isLeadUp, isOlder, isOpenInClaude } from './run-state.js';
 import { boardPath, LAST_REIN_FOR_OLDER, olderCanResume, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { allInBase, showSwept, swept } from './sweep-view.js';
 import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
@@ -135,13 +135,15 @@ function deadSessions(run: TeamRun, probe: Probe, lead: HostProbe): string[] {
 
 /**
  * Running while its lead is open, in tmux or for Claude Code, or a member's program runs, even after `stop` marked it
- * stopped. A session whose program exited does not count: it closes with the run.
+ * stopped. A session whose program exited does not count: it closes with the run. One that the host does not find counts
+ * while Claude Code has it open: it may be on a tmux server that rein does not know of (ADR 0002).
  */
 function stateOf(run: TeamRun, ports: TeamPorts, probe: Probe = probeOnce(run, ports), lead: HostProbe = probeLead(run, ports), live?: ReadonlyMap<string, string>): PruneState {
   // Its record names no session rein could ask about (ADR 0008).
   if (isOlder(run)) return 'older';
   // A member on another program may run on after its pane is gone.
-  const up = isLeadUp(run, ports, live, lead) || run.members.some((m) => probe(m) === 'running' || (m.program !== undefined && openState(run, m, ports) !== undefined));
+  const isUp = (m: RunMember): boolean => probe(m) === 'running' || (m.program === undefined ? isOpenInClaude(run, m.session, ports, live) : openState(run, m, ports) !== undefined);
+  const up = isLeadUp(run, ports, live, lead) || run.members.some(isUp);
   if (up) return 'running';
   return run.stoppedAt ? 'stopped' : 'resumable';
 }

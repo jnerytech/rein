@@ -25,7 +25,7 @@ import {
   alreadyStopped,
   isAlreadyStopped,
   runLabels,
-  stopRun,
+  stopSessions,
 } from './commands.js';
 import { printList } from './status-view.js';
 import { isLeadInTmux } from './run-state.js';
@@ -224,11 +224,10 @@ async function stop(id: string | undefined): Promise<void> {
     realPorts().out.show(alreadyStopped(run));
     return;
   }
-  stopRun(run);
+  const { elsewhere } = stopSessions(run);
   await endLeftoverServers(run, run.members, undefined, { waitMs: LEFTOVER_WAIT_MS });
-  // A script learns so that some of it goes on, or that its record could not be marked.
-  const { stoppedAt, newer }: TeamRun & { readonly newer?: true } = realPorts().runs.read(run.run);
-  if (stoppedAt === null && !newer) process.exitCode = 1;
+  // A script learns so that some of it goes on.
+  if (elsewhere.length > 0) process.exitCode = 1;
 }
 
 /** Asks which of several teams a subcommand means, in the menu's language. */

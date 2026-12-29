@@ -66,7 +66,7 @@ export function isLeadInTmux(run: TeamRun, ports: TeamPorts, probed?: HostProbe)
  * account folder the caller has (ADR 0027, section 4).
  */
 export function isLeadUp(run: TeamRun, ports: TeamPorts, states?: LiveStates, probed?: HostProbe): boolean {
-  return liveOf(ports, run.lead.session, states) !== undefined || isLeadInTmux(run, ports, probed);
+  return isOpenInClaude(run, run.lead.session, ports, states) || isLeadInTmux(run, ports, probed);
 }
 
 /** A run from an older rein (ADR 0008): listed and pruned, and no other command takes it. */

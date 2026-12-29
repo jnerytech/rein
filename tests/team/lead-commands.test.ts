@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/errors.js';
 import { teamView } from '../../src/mcp/view.js';
@@ -159,6 +161,33 @@ describe('stop from a terminal that does not find a session that runs', () => {
     expect(isAlreadyStopped(f.run(), f.ports)).toBe(false);
     stopRun(f.run(), f.ports);
     expect(f.run().stoppedAt).toBeNull();
+  });
+
+  it('is not deleted by prune', () => {
+    const f = elsewhere();
+    stopRun(f.run(), f.ports);
+    expect(pruneEntry(f.run(), f.ports).state).toBe('running');
+    pruneRuns([f.run()], f.ports);
+    expect(f.run().run).toBe(f.id);
+    expect(f.run().stoppedAt).toBeNull();
+  });
+
+  it("is seen in the team's own Claude Code folder, when the terminal uses another", () => {
+    const f = elsewhere();
+    f.ports.claude.live.clear();
+    const dir = tmpDir('rein-lead-cmds-claude-');
+    const opens = (name: string) => {
+      mkdirSync(join(dir, 'sessions'), { recursive: true });
+      writeFileSync(join(dir, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: '7b1c2f0e-1111-4222-8333-444455556666', cwd: f.cwd, name, status: 'idle', startedAt: Date.now() }));
+    };
+    f.ports.runs.update(f.id, (run) => void (run.options.profile = { dir }));
+    const run = f.run();
+    expect(isRunActive(run, f.ports)).toBe(false);
+    for (const name of [run.members[0]!.session, run.lead.session]) {
+      opens(name);
+      expect(isRunActive(run, f.ports), name).toBe(true);
+      expect(pruneEntry(run, f.ports).state, name).toBe('running');
+    }
   });
 
   it('counts a session that ends a moment later as ended', () => {

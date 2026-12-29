@@ -106,7 +106,7 @@ A user can have more than one tmux server (`-L`, `-S`, `TMUX_TMPDIR`), and a com
   does so there while the socket is there, else on the terminal's. `rein team prune` deletes the file with the team.
 - **In the host, not in the run's record:** every use of a session goes through the host by the session's name, so no command has to know
   of servers, and a member that starts again elsewhere has its place right without a second write to the record.
-- **The path is not trusted:** it is used only when it is a socket, no link, and the user's own. What closes a member or a lead is still the command its pane was started with.
+- **The path is not trusted:** it is used only when it is a socket, no link, and the user's own. What closes a member or a lead is still the command its pane was started with. This contains nobody: a member's own code runs as the user, could change the file, and so make rein miss that session. It could already do as much without it.
 - **Alive and not found is not stopped:** where a session is not found and Claude Code has it open, asked also in the team's own Claude
-  Code folder, the team stays marked as running, `rein team stop` says who goes on and where to type it, and ends with 1. This is what a team started before this note gets. rein does not look for its server: it would be a guess.
+  Code folder, the team stays marked as running, `rein team stop` says who goes on and where to type it, and ends with 1, and `rein team prune` does not delete it. This is what a team started before this note gets. rein does not look for its server: it would be a guess.
 - **A lead alone** that is not found is said to be open, as before (ADR 0027, section 4), and the team is marked stopped: rein cannot tell one in a terminal from one on another server.

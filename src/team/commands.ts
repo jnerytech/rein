@@ -159,7 +159,7 @@ export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: 
 function stopLead(run: TeamRun, ports: TeamPorts): 'stopped' | 'up' | 'open' | 'none' {
   const id = leadSessionId(run.run);
   const probe = ports.host.probe(id);
-  const elsewhere = (): 'open' | 'none' => (ports.claude.liveState(run.lead.session) === undefined ? 'none' : 'open');
+  const elsewhere = (): 'open' | 'none' => (isOpenInClaude(run, run.lead.session, ports) ? 'open' : 'none');
   if (probe === 'absent') return elsewhere();
   if (!isLeadThere(run.run, ports.host)) {
     ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.leftAlone(id)}`);
@@ -265,6 +265,11 @@ function closeMembers(run: TeamRun, ports: TeamPorts): Omit<Stopped, 'lead'> {
  * where rein does not find it is not marked: it goes on, and that is said.
  */
 export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPorts = realPorts()): number {
+  return stopSessions(run, ports).stopped;
+}
+
+/** As `stopRun`; the answer also names the members that go on where rein does not find them. */
+export function stopSessions(run: TeamRun & { readonly newer?: true }, ports: TeamPorts = realPorts()): Pick<Stopped, 'stopped' | 'elsewhere'> {
   refuseOlder(run);
   let latest: TeamRun = run;
   if (run.newer) {
@@ -293,7 +298,7 @@ export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPor
     // What was stopped is said also when the folders could not be looked at.
     showStopped(run, { stopped, lead, left, elsewhere }, entries, ports);
   }
-  return stopped;
+  return { stopped, elsewhere };
 }
 
 /** Whether a stop has nothing to do: the team was stopped, and none of its sessions runs. Its worktrees were swept then; `rein team sweep` does it again. */
