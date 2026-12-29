@@ -57,10 +57,11 @@ export async function leaveLead($: EngineInterface, run: string, w: Words): Prom
   const place = await leadPlace($)
   if (place === 'terminal') return w.leave.terminal(/^[\w.-]+$/.test(run) ? `rein team resume ${run}` : 'rein team resume')
   if (!place) return w.leave.nothing
-  const answer = await tmux($, ['display-message', '-p', '#{prefix} #{client_name}'])
-  const [prefix, ...rest] = (answer ?? '').split(' ')
+  // With no terminal on the lead's session, tmux names one of another session: it is not the one to close.
+  const answer = await tmux($, ['display-message', '-p', '#{==:#{client_session},#{session_name}} #{prefix} #{client_name}'])
+  const [isHere, prefix, ...rest] = (answer ?? '').split(' ')
   const client = rest.join(' ')
-  if (!client) return w.leave.nothing
+  if (isHere !== '1' || !client) return w.leave.nothing
   const hasLeft =
     (place === 'own' && (await tmux($, ['switch-client', '-c', client, '-l'])) !== undefined) || (await tmux($, ['detach-client', '-t', client])) !== undefined
   return hasLeft ? w.leave[place](`${prefix} d`) : w.leave.nothing

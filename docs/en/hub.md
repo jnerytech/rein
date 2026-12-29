@@ -100,8 +100,8 @@ The table gives up its own rows to keep this line. The hub of a lead opened by a
 `/leave` sends the terminal that typed it back to where it came from, also while the lead is answering. It ends nothing:
 the lead and the members keep working, and another terminal on the same lead stays. In a tmux session of rein's, a
 terminal that came from another tmux session goes back to it, and any other is detached; in a pane of your own tmux,
-you are detached from that whole tmux session, your other windows staying open. It answers with the tmux keys that do
-the same. In a plain terminal it changes nothing and says how to end the lead and resume it.
+you are detached from that whole tmux session, your other windows staying open. It answers with how to come back and
+with the tmux keys that detach. In a plain terminal it changes nothing and says how to end the lead and resume it.
 
 If you have a command of your own named `/leave`, yours stays, and the line names the tmux keys in its place.
 

@@ -949,7 +949,7 @@ const typed = ($: Parameters<TestBody>[0], kind: 'composer' | 'bridge' = 'compos
 const oneClient =
   ({ back }: { back: boolean }) =>
   (args: readonly string[]) =>
-    args[0] === 'display-message' ? 'C-a /dev/pts/7\n' : args[0] === 'switch-client' && !back ? undefined : ''
+    args[0] === 'display-message' ? '1 C-a /dev/pts/7\n' : args[0] === 'switch-client' && !back ? undefined : ''
 
 /** The tmux calls of `/leave`, without the one that asks who typed. */
 const acted = (ran: string[][]) => ran.filter(call => call[1] !== 'display-message').map(call => call.slice(1, -1).join(' '))
@@ -971,7 +971,7 @@ for (const [place, back, calls] of [
     // Run from the root folder: a project can have a file named tmux.
     expect(ran.every(call => call[0] === 'tmux' && call.at(-1) === 'cwd=/')).toBe(true)
     expect(answer).toEqual({
-      text: `rein: the lead goes on without this terminal. To come back: ${place === 'own' ? 'rein team attach' : 'tmux attach'}. The keys for the same: C-a d.`,
+      text: `rein: the lead goes on without this terminal. To come back: ${place === 'own' ? 'rein team attach' : 'tmux attach'}. The tmux keys that detach: C-a d.`,
     })
   })
 }
@@ -988,13 +988,17 @@ test('/leave in a plain terminal touches nothing, and says how to end the lead a
 
 for (const [what, tmux] of [
   ['does not answer', () => undefined],
-  ['names no client', () => 'C-a '],
-  ['cannot detach it', (args: readonly string[]) => (args[0] === 'display-message' ? 'C-a /dev/pts/7' : undefined)],
+  ['names no client', () => '0 C-a '],
+  // Nobody is on the lead's session: what tmux names is a terminal of another one, which stays.
+  ['names a client of another session', (args: readonly string[]) => (args[0] === 'display-message' ? '0 C-a /dev/pts/9' : '')],
+  ['cannot detach it', (args: readonly string[]) => (args[0] === 'display-message' ? '1 C-a /dev/pts/7' : undefined)],
 ] as const) {
   test(`when tmux ${what}, /leave says that nothing changed`, async ($, on) => {
-    world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'own' }, { tmux })
+    const ran: string[][] = []
+    world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'own' }, { tmux, ran })
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-    expect(await typed($)).toMatchObject({ text: expect.stringMatching(/^rein: tmux did not answer, so nothing changed/) })
+    expect(await typed($)).toMatchObject({ text: expect.stringMatching(/^rein: tmux named no terminal on this session, so nothing changed/) })
+    if (what === 'names a client of another session') expect(acted(ran)).toEqual([])
   })
 }
 
