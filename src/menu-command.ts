@@ -95,6 +95,10 @@ export async function interactiveCommand(parsed: ActionOf<'interactive'>, catalo
     await carryOutChoice(team, catalog, language.lang);
     return;
   }
+  if (result.goBack) {
+    await carryOutChoice(result.goBack, catalog, language.lang);
+    return;
+  }
   if (result.setup) {
     await openSetupSession(language, catalog, bin, parsed.profile);
     return;

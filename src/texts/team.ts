@@ -1,4 +1,5 @@
 /** Teams: building, resuming, the lead in tmux, the quota and model calls, in both languages; `menu-texts.ts` joins the subjects (ADR 0009). */
+import type { Message } from '../message.js';
 import { AUTOCOMPACT_FORMATS, FORMATS_PT } from './common.js';
 
 export const teamEn = {
@@ -15,8 +16,8 @@ export const teamEn = {
     endedWith: (code: number): string => `The lead ended with code ${code}. Its last lines:`,
     endedUnknown: 'The lead ended, and how is not known. Its last lines:',
     inTerminal: (run: string): string => `The lead of ${run} is open in a terminal, not in tmux: go to that terminal.`,
-    noSession: (run: string): string => `The lead of ${run} has no tmux session: it has ended, or it is open in a terminal. If it has ended, "rein team resume ${run}" starts it again.`,
-    ended: (run: string): string => `The lead of ${run} has ended. "rein team resume ${run}" starts it again.`,
+    closed: (run: string): string => `The lead of team ${run} is not running. "rein team resume ${run}" starts it again.`,
+    closedShown: (run: string): Message => ({ mark: 'failed', title: `The lead of team ${run} is not running.`, next: [{ say: 'To start it again:', commands: [`rein team resume ${run}`] }] }),
     notOurs: (session: string): string => `The tmux session ${session} does not run the lead of this team, so rein does not attach to it. If it is not yours, close it with "tmux kill-session -t =${session}".`,
     leftAlone: (session: string): string => `The tmux session ${session} does not run the lead of this team, so rein left it as it is. If it is not yours, close it with "tmux kill-session -t =${session}".`,
     memberLeftAlone: (member: string, session: string): string => `The tmux session ${session} is not known to be ${member}'s (it runs another command, or rein could not read it), so rein left it running rather than close it. If it is not yours, close it with "tmux kill-session -t =${session}".`,
@@ -84,6 +85,9 @@ export const teamEn = {
   },
   team: {
     message: 'Team',
+    goBack: (name: string): string => `Go back to team ${name}`,
+    goBackMany: (count: number): string => `Go back to a running team (${count})`,
+    goBackHint: (members: number): string => `running, ${members === 0 ? 'no' : members} member${members === 1 ? '' : 's'}`,
     resume: 'Resume a team',
     resumeHint: (count: number): string => `${count} in this folder can be resumed`,
     saved: 'Start a saved team',
@@ -227,8 +231,8 @@ export const teamPt: typeof teamEn = {
     endedWith: (code) => `A líder terminou com o código ${code}. As últimas linhas:`,
     endedUnknown: 'A líder terminou, e não se sabe como. As últimas linhas:',
     inTerminal: (run) => `A líder de ${run} está aberta num terminal, não no tmux: vá até esse terminal.`,
-    noSession: (run) => `A líder de ${run} não tem sessão no tmux: ela terminou, ou está aberta num terminal. Se terminou, "rein team resume ${run}" abre de novo.`,
-    ended: (run) => `A líder de ${run} terminou. "rein team resume ${run}" abre de novo.`,
+    closed: (run) => `A líder da equipe ${run} não está rodando. "rein team resume ${run}" abre de novo.`,
+    closedShown: (run) => ({ mark: 'failed', title: `A líder da equipe ${run} não está rodando.`, next: [{ say: 'Para abrir de novo:', commands: [`rein team resume ${run}`] }] }),
     notOurs: (session) => `A sessão ${session} do tmux não roda a líder desta equipe, então o rein não se conecta a ela. Se ela não for sua, feche com "tmux kill-session -t =${session}".`,
     leftAlone: (session) => `A sessão ${session} do tmux não roda a líder desta equipe, então o rein a deixou como está. Se ela não for sua, feche com "tmux kill-session -t =${session}".`,
     memberLeftAlone: (member, session) => `A sessão ${session} do tmux não é reconhecida como a de ${member} (roda outro comando, ou o rein não conseguiu lê-la), então o rein a deixou rodando em vez de fechá-la. Se ela não for sua, feche com "tmux kill-session -t =${session}".`,
@@ -291,6 +295,9 @@ export const teamPt: typeof teamEn = {
   },
   team: {
     message: 'Equipe',
+    goBack: (name) => `Voltar para a equipe ${name}`,
+    goBackMany: (count) => `Voltar para uma equipe rodando (${count})`,
+    goBackHint: (members) => `rodando, ${members === 0 ? 'sem' : members} ${members === 1 ? 'membro' : 'membros'}`,
     resume: 'Retomar uma equipe',
     resumeHint: (count) => `${count} desta pasta ${count === 1 ? 'pode ser retomada' : 'podem ser retomadas'}`,
     saved: 'Iniciar uma equipe salva',

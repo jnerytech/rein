@@ -88,6 +88,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     restart: (from) => void restarts.push(from),
     waits: () => false,
     chdir: (dir) => chdirs.push(dir),
+    typedIn: process.cwd(),
     mkdir: (dir) => mkdirs.push(dir),
     writeNew: (file, text) => void writes.push({ file, text }),
     // A notice is recorded as a terminal of no width would show it: plain.

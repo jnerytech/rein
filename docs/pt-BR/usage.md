@@ -333,6 +333,8 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
 
 `rein` sozinho abre um menu. A primeira etapa, **Começar**, escolhe o que iniciar:
 
+- **Voltar para a equipe X**: quando uma [equipe](teams.md#o-menu-da-equipe) desta pasta está rodando, esta linha é a
+  primeira e o menu começa nela.
 - **Configurar este projeto com o Claude**: abre o Claude Code aqui com a skill `/rein:setup` do rein já rodando. O
   Claude olha o projeto, faz algumas perguntas e rascunha uma equipe ou uma sessão, com as instruções do projeto. Ele
   pergunta antes de rodar um comando. Para uma equipe, também sugere [`--repo-only`](repo-only.md), que deixa de fora

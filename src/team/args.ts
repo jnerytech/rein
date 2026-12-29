@@ -64,7 +64,8 @@ export type TeamArgs =
   | StartArgs
   /** `target` is a persona, or the exact name of a member to bring back; `fresh` is `--new`. */
   | { kind: 'add'; target: string; name?: string; run?: string; autocompact?: string; profile?: string; program?: ProgramChoice; fresh: boolean; printCmd: boolean }
-  | { kind: 'attach'; member: string; run?: string }
+  /** With no `member`, the lead. */
+  | { kind: 'attach'; member?: string; run?: string }
   /** `json`: the view of ADR 0020, for scripts. */
   | { kind: 'status'; run?: string; json?: boolean }
   | { kind: 'stop'; run?: string }
@@ -457,9 +458,7 @@ function parseList(rest: string[]): TeamArgs {
 }
 
 function parseAttach(rest: string[]): TeamArgs {
-  const usage = 'rein team attach <member> [--run <run>]';
-  const { positionals, run } = readSimple(rest, 1, usage);
-  if (!positionals[0]) throw badUsage((t) => t.commandErrors.whichMember(usage));
+  const { positionals, run } = readSimple(rest, 1, 'rein team attach [<member>|lead] [--run <run>]');
   return { kind: 'attach', member: positionals[0], run };
 }
 

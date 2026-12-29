@@ -8,6 +8,7 @@ import { checkFolder, runFolder } from './account.js';
 import { readLeadEnd } from './lead-end.js';
 import { leadPlace } from './lead-place.js';
 import { markWaiting, takeRestartRequest } from './lead-wait.js';
+import { attachCommands } from './open-command.js';
 import type { TeamPorts } from './ports.js';
 import type { RunMember, TeamRun } from './registry.js';
 import { isDown, isLeadInTmux, memberState } from './run-state.js';
@@ -54,6 +55,12 @@ function recordOf(run: string, ports: TeamPorts): TeamRun | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** How to open the lead of `run` from where the person typed: with no record to tell it by, the whole command. */
+function attachLeadCommand(run: string, ports: TeamPorts): string {
+  const record = recordOf(run, ports);
+  return record ? attachCommands(record, ports)('lead') : `rein team attach lead --run ${run}`;
 }
 
 /**
@@ -121,7 +128,7 @@ export function openLead({ run, hostId, lang }: { run: string; hostId: string; l
     ports.out.notice({
       title: t.teamTitle(run),
       line: attached === 0 ? texts.leadTmux.goesOn : texts.leadTmux.notOpened,
-      commands: [[t.comeBack, `rein team attach lead --run ${run}`], [t.stop, `rein team stop ${run}`]],
+      commands: [[t.comeBack, attachLeadCommand(run, ports)], [t.stop, `rein team stop ${run}`]],
     });
     return attached;
   }

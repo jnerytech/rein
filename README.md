@@ -71,8 +71,8 @@ rein team --members developer,reviewer   # a lead here, two members in the backg
 
 - In a git repository, the first session also adds rein's memory to the project, hidden from git: a hook, two skills
   and `.rein/`. `rein memory uninstall` takes them out ([Team notes](docs/en/team-notes.md#the-memory-files-in-your-repository)).
-- A team needs [tmux](https://github.com/tmux/tmux/wiki). `/leave` in the lead keeps it running, `/exit` ends only the
-  lead, `rein team stop` the team, and `rein team resume <name>` brings it back ([Teams](docs/en/teams.md#where-the-lead-runs)).
+- A team needs [tmux](https://github.com/tmux/tmux/wiki). `/leave` in the lead keeps it running and `rein team attach` comes
+  back. `/exit` ends only the lead, `rein team stop` the team, `rein team resume <name>` brings it back ([Teams](docs/en/teams.md#where-the-lead-runs)).
 - Anything else you type goes to `claude`: `rein --debugger --model opus "why does the build fail?"`.
 - To keep your own setup out of a project, add `--repo-only` ([what it does and does not](docs/en/repo-only.md)).
 

@@ -3,7 +3,7 @@ import { UsageError } from '../../src/errors.js';
 import { teamView } from '../../src/mcp/view.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { alreadyStopped, attachMember, isAlreadyStopped, resumeHint, stopRun } from '../../src/team/commands.js';
+import { alreadyStopped, attachMember, isAlreadyStopped, resumeHint, runningHere, stopRun } from '../../src/team/commands.js';
 import { printList, printStatus } from '../../src/team/status-view.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { resumeTeam, startTeam } from '../../src/team/launch.js';
@@ -76,6 +76,58 @@ describe('attach lead', () => {
     ended.ports.host.exit(ended.lead);
     expect(() => attachMember(ended.run(), 'lead', ended.ports)).toThrow(UsageError);
     expect([...other.ports.host.attached, ...ended.ports.host.attached]).toEqual([]);
+  });
+});
+
+describe('the way back to the lead that rein prints', () => {
+  it('names no lead or run in the team folder, and both from elsewhere or with two teams', () => {
+    const f = fixture();
+    f.ports.typedIn = f.cwd;
+    attachMember(f.run(), 'lead', f.ports);
+    expect(said(f.ports)).toMatch(/rein team attach$/m);
+    expect(said(f.ports)).not.toContain('attach lead');
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: f.cwd }, f.ports);
+    f.ports.info.length = 0;
+    attachMember(f.run(), 'lead', f.ports);
+    expect(said(f.ports)).toContain(`rein team attach lead --run ${f.id}`);
+  });
+
+  it('says how to open a running lead where there is no terminal, and asks and attaches nothing', () => {
+    const f = fixture();
+    f.ports.waits = () => true;
+    expect(attachMember(f.run(), 'lead', f.ports, false)).toBe(1);
+    expect(said(f.ports)).toContain(`rein team attach lead --run ${f.id}`);
+    expect(f.ports.host.attached).toEqual([]);
+    expect(f.ports.restarts).toEqual([]);
+  });
+
+  it('draws a closed lead with the resume on a line of its own, whether its session is gone or ended', () => {
+    for (const hosted of [true, false]) {
+      const f = fixture({ hosted });
+      if (hosted) f.ports.host.exit(f.lead);
+      const error = (() => {
+        try {
+          attachMember(f.run(), 'lead', f.ports);
+        } catch (err) {
+          return err as UsageError;
+        }
+        return undefined;
+      })();
+      expect(error?.drawn?.(MENU_TEXTS.en)).toEqual({
+        mark: 'failed',
+        title: `The lead of team ${f.id} is not running.`,
+        next: [{ say: 'To start it again:', commands: [`rein team resume ${f.id}`] }],
+      });
+    }
+  });
+});
+
+describe('the teams the menus offer to go back to', () => {
+  it('are those of the folder that run, and none that was stopped', () => {
+    const f = fixture();
+    expect(runningHere(f.cwd, f.ports).map((run) => run.run)).toEqual([f.id]);
+    stopRun(f.run(), f.ports);
+    expect(runningHere(f.cwd, f.ports)).toEqual([]);
   });
 });
 

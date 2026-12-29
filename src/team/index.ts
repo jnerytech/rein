@@ -28,6 +28,8 @@ import {
   stopRun,
 } from './commands.js';
 import { printList } from './status-view.js';
+import { isLeadInTmux } from './run-state.js';
+import { attention } from '../message.js';
 import { endLeftoverServers } from './leftovers.js';
 import { randomTeamName, takenTeamNames } from './random-name.js';
 import { AmbiguousRunError, findMember, refuseOlder, type TeamRun } from './registry.js';
@@ -250,6 +252,13 @@ async function chooseResumable(id: string | undefined): Promise<TeamRun> {
   }
 }
 
+/** "Go back to team X" of a lead that is up: this terminal goes to it, or is told where it is. */
+function goBack(run: TeamRun): void {
+  const ports = realPorts();
+  if (isLeadInTmux(run, ports)) process.exitCode = attachMember(run, run.lead.session, ports);
+  else ports.out.show(attention(textsFor(run.options.lang).leadTmux.inTerminal(run.run)));
+}
+
 /**
  * What the team menu chose, done: the offers of a guided context session first (ADR 0015, sections 3 and 5), then the
  * resume or the start. The menu of `rein team` and the one of `rein` both end here, so they cannot differ.
@@ -257,7 +266,9 @@ async function chooseResumable(id: string | undefined): Promise<TeamRun> {
 export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog, lang: string): Promise<void> {
   // As in `runTeam`: the menu of `rein` starts teams through here too.
   dropGitRepositoryEnv();
-  if (result.kind === 'resume') {
+  if (result.kind === 'goBack') {
+    goBack(result.run);
+  } else if (result.kind === 'resume') {
     await openSessionProject(result.run.cwd, catalog, result.run.options.lang, { repoOnly: result.run.options.repoOnly });
     await askAboutServers(result.run.options.repoOnly, result.run.cwd, result.run.options.lang);
     if (result.context) {
@@ -322,6 +333,12 @@ async function resumeCommand(args: ArgsOf<'resume'>, catalog: PersonaCatalog): P
   }
   const programs = await checkOpencodeResume(run, catalog, realPorts(), { printCmd: args.printCmd });
   resumeTeam(run, catalog, { printCmd: args.printCmd, programs, change: { tier: args.tier, worktrees: args.worktrees } });
+}
+
+/** `rein team attach`: with no name, the lead. */
+async function attachCommand(args: ArgsOf<'attach'>): Promise<void> {
+  const run = await pickRun(args.run, ['rein team attach', args.member].filter(Boolean).join(' '));
+  process.exitCode = attachMember(run, args.member ?? run.lead.session, realPorts(), Boolean(process.stdin.isTTY && process.stdout.isTTY));
 }
 
 async function sweepCommand(args: ArgsOf<'sweep'>): Promise<void> {
@@ -442,7 +459,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       await sweepCommand(args);
       return;
     case 'attach':
-      process.exitCode = attachMember(await pickRun(args.run, `rein team attach ${args.member}`), args.member);
+      await attachCommand(args);
       return;
     case 'add':
       await addCommand(args, catalog);

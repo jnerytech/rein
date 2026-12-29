@@ -15,6 +15,7 @@ import { boardHolder, isProjectBoard, refuseTakenBoard } from './project-board.j
 import { isDown, isLeadInTmux, memberState, shownState } from './run-state.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
+import { attachCommands } from './open-command.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { hubPluginArgs } from './hub.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
@@ -545,7 +546,7 @@ function reopenLead({ run, resumed, fresh }: Brought, resume: Resume, catalog: P
     const isInTmux = lead.way === 'attach';
     ports.out.show({
       title: isInTmux ? t.leadInTmux : t.leadNotOpen,
-      next: [{ say: t.openLead, commands: [isInTmux ? `rein team attach lead --run ${run.run}` : `rein team resume ${run.run}`] }],
+      next: [{ say: t.openLead, commands: [isInTmux ? attachCommands(run, ports)('lead') : `rein team resume ${run.run}`] }],
     });
     return;
   }

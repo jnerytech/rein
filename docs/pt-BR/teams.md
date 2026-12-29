@@ -30,7 +30,7 @@ rein team --dynamic                        # a líder recruta membros conforme o
 rein team feature                          # inicia a equipe salva "feature"
 rein team add debugger                     # mais um membro em segundo plano
 rein team attach reviewer                  # abre um membro aqui (para sair: Ctrl+B e depois D)
-rein team attach lead                      # volta para a líder
+rein team attach                           # volta para a líder
 rein team status                           # membros, nomes de sessão, modelo·effort, ocioso/ocupado, comandos de attach
 rein team remove debugger                  # para um membro e o tira da equipe (--discard descarta também o trabalho não integrado)
 rein team add debugger                     # ...e depois o traz de volta com a conversa dele
@@ -86,6 +86,10 @@ A partir daí a líder trabalha para você: aqui ela relata uma mudança que o r
 `rein team` (ou **Equipe** no primeiro passo do `rein`) começa perguntando o que fazer. Ele lista
 só as escolhas que existem:
 
+- **Voltar para a equipe X**: quando uma equipe desta pasta está rodando, é a primeira e já vem selecionada, com quantos
+  membros tem. Com várias, **Voltar para uma equipe rodando (2)** pergunta qual. O rein conecta o seu terminal a uma
+  líder no tmux, [retoma](team-lifecycle.md#retomar-uma-equipe) uma equipe cuja líder fechou e avisa quando a líder está
+  aberta em outro terminal. A primeira tela do `rein` também a oferece primeiro.
 - **Retomar uma equipe**: uma das equipes desta pasta que pode ser [retomada](team-lifecycle.md#retomar-uma-equipe). As que
   você parou vêm por último, marcadas com `parada`. Depois você escolhe
   **Retomar**, **Retomar e atualizar o contexto antes** ou **Mudar o tier de custo**. Uma equipe parada pelo limite de
@@ -156,7 +160,10 @@ conexão SSH que caiu não a encerra.
 
 - **Deixar rodando:** digite [`/leave`](hub.md#sair-da-líder-e-voltar) na líder, pressione `Ctrl+B` e depois `D` (o seu
   prefixo do tmux, se você o mudou), ou feche o terminal. O rein diz que a líder continua, e como voltar e como parar.
-- **Voltar:** `rein team attach lead` a abre de qualquer terminal, com ou sem `CLAUDE_CONFIG_DIR`.
+- **Voltar:** `rein team attach`, na pasta da equipe, a abre de qualquer terminal, com ou sem `CLAUDE_CONFIG_DIR`. Com
+  várias equipes rodando ali, ele pergunta qual, e de outra pasta diga a equipe: `rein team attach --run <run>`. Quando a
+  líder fechou, ele imprime `rein team resume <run>` e não inicia nada. Num pipe ou no shell de um agente, ele diz como
+  abrir a líder e não conecta nada. O **Voltar para a equipe X** do menu faz o mesmo.
   `rein team resume` também reinicia os membros parados, e precisa que o terminal use a pasta do Claude Code da equipe
   (veja [A conta de uma equipe](accounts.md#a-conta-de-uma-equipe)): em outra, ele para e diz os dois caminhos.
 - **Dois terminais** na mesma líder mostram a mesma tela, e os dois podem digitar.

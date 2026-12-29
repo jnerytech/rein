@@ -30,7 +30,7 @@ rein team --dynamic                        # the lead recruits members as the wo
 rein team feature                          # start the saved team "feature"
 rein team add debugger                     # one more member in the background
 rein team attach reviewer                  # open a member here (detach: Ctrl+B then D)
-rein team attach lead                      # come back to the lead
+rein team attach                           # come back to the lead
 rein team status                           # members, session names, model·effort, idle/busy, attach commands
 rein team remove debugger                  # stop one member and drop it from the team (--discard drops its unmerged work too)
 rein team add debugger                     # ...and later bring it back with its conversation
@@ -86,6 +86,10 @@ its prompt.
 `rein team` (or **Team** at the first step of `rein`) first asks what to do. It lists
 only the choices that exist:
 
+- **Go back to team X**: when a team of this folder is running, it comes first and selected, with how many members it
+  has. With several, **Go back to a running team (2)** asks which. rein attaches your terminal to a lead in tmux,
+  [resumes](team-lifecycle.md#resuming-a-team) a team whose lead has closed, and says so when the lead is open in another
+  terminal. The first screen of `rein` offers it first too.
 - **Resume a team**: one of this folder's teams that can be [resumed](team-lifecycle.md#resuming-a-team). The ones you
   stopped come last, marked `stopped`. You then choose
   **Resume**, **Resume and update the context first** or **Change cost tier**. A team stopped by its quota limit also
@@ -157,7 +161,10 @@ terminal or a dropped SSH connection does not end it.
 - **Leave it running:** type [`/leave`](hub.md#leaving-the-lead-and-coming-back) in the lead, press `Ctrl+B` then `D`
   (your tmux prefix, if you changed it), or close the terminal. rein says that the lead goes on, and how to come back
   and how to stop.
-- **Come back:** `rein team attach lead` opens it from any terminal, with or without `CLAUDE_CONFIG_DIR`.
+- **Come back:** `rein team attach`, in the team's folder, opens it from any terminal, with or without
+  `CLAUDE_CONFIG_DIR`. With several teams running there it asks which, and from another folder name the team:
+  `rein team attach --run <run>`. When the lead has closed, it prints `rein team resume <run>` and starts nothing. In a
+  pipe or an agent's shell it says how to open the lead and attaches nothing. The menu's **Go back to team X** does the same.
   `rein team resume` also restarts the members that are down, and needs the terminal to use the team's Claude Code
   folder (see [A team's account](accounts.md#a-teams-account)): in another one it stops and says both ways.
 - **Two terminals** on the same lead show the same screen, and both can type.

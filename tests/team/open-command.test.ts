@@ -20,7 +20,7 @@ describe('the command that opens a session of a team', () => {
   it('is the short one in the team\'s folder, and below it', () => {
     const { ports, run } = started();
     expect(attachCommands(run, ports, undefined, CWD)('tester-01')).toBe('rein team attach tester-01');
-    expect(attachCommands(run, ports, undefined, `${CWD}/src`)('lead')).toBe('rein team attach lead');
+    expect(attachCommands(run, ports, undefined, `${CWD}/src`)('lead')).toBe('rein team attach');
   });
 
   it('names the team from another folder, and in a session of another team', () => {
