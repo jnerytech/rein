@@ -96,7 +96,7 @@ const PRIVATE_KEY = '-----BEGIN [A-Z0-9 ]*PRIVATE KEY';
  */
 export function committedLines(root: string, text: string, path?: string): { file: string; line: number; text: string }[] | undefined {
   const grep = (args: readonly string[]) => {
-    const run = ask(root, ['--literal-pathspecs', 'grep', '--no-color', '--full-name', '--no-textconv', '--no-recurse-submodules', '-z', ...args, 'HEAD', '--', ...(path === undefined ? [] : [path])]);
+    const run = ask(root, ['--literal-pathspecs', 'grep', '--no-column', '--no-color', '--full-name', '--no-textconv', '--no-recurse-submodules', '-z', ...args, 'HEAD', '--', ...(path === undefined ? [] : [path])]);
     // 1 is git's answer for nothing found.
     return run.ok || run.status === 1 ? run.out : undefined;
   };

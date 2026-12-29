@@ -144,6 +144,16 @@ describe('a fact that is to check', () => {
     expect(factsOf(w.folder, w.key, w.env).accepted.map((fact) => fact.name)).toEqual(['build']);
   });
 
+  it('is still replaced, never doubled, when the review of that day failed', async () => {
+    const w = world();
+    w.accept('build', 'npm run old', GONE);
+    await w.run(day(21), [rewrite('fact:build')], [], { ask: async () => { throw new Error('no answer in time'); } });
+    expect(w.text('facts/build.md')).toContain('npm run old');
+    expect(await w.run(day(22), [], [{ id: 'build', outcome: 'create' }], { auto: false })).toMatchObject({ plan: { added: [], replaced: ['build'] } });
+    expect(w.prompts[0]).toContain('written to replace the fact build');
+    expect(w.asked).toHaveLength(1);
+  });
+
   it.each<[string, object, Proposal]>([
     ['its own check still holds', { check: NEW, modified: '2026-08-01T12:00:00.000Z' }, rewrite('fact:build')],
     ['the new one has no check', GONE, rewrite('fact:build', { check: undefined })],
@@ -190,6 +200,12 @@ it('says what the calls cost with the result, and adds it up by month', async ()
   const done = await w.run(day(21), [rewrite('candidate:one')], [{ id: 'one', outcome: 'create' }]);
   expect(done).toMatchObject({ line: expect.stringContaining('1 fact added, 0 discarded, 0 left for you (US$ 0.30 at list price). Undo:') });
   expect((w.state().usd as Record<string, number>)['2026-12']).toBeCloseTo(0.35);
+  // One that only cost is said too.
+  const idle = world();
+  await idle.left('one');
+  takeMessage(idle.root, idle.env);
+  await idle.run(day(21));
+  expect(takeMessage(idle.root, idle.env)).toBe('memory: 0 facts added, 0 discarded, 0 left for you (US$ 0.25 at list price)');
   expect(reviewCounts(w.key, w.env).reviews).toBe(2);
 });
 

@@ -75,6 +75,8 @@ interface State {
   asked?: { day: string; count: number };
   /** The person was told once that rein looks after the memory. */
   introduced?: true;
+  /** The candidates the curator wrote to replace a fact, by name, until a review had them: a review that failed is asked again. */
+  replaces?: Record<string, { hash: string; fact: string }>;
   /** The facts it would drop, which wait for the person. */
   drops?: Pass['drops'];
   /** What the runs of a month cost at list prices, by `YYYY-MM`. */
@@ -201,8 +203,8 @@ export interface ReviewOptions {
 
 export type ReviewResult = { ran: false; why: string } | { ran: true; line: string; plan?: Plan };
 
-/** Whether a run did something a person is to know of. */
-const tells = ({ added, changed, replaced, discarded, left }: ReviewFigures): boolean => added + changed + replaced + discarded + left > 0;
+/** Whether a run did something a person is to know of; that it cost is one. */
+const tells = ({ added, changed, replaced, discarded, left, usd = 0 }: ReviewFigures): boolean => added + changed + replaced + discarded + left + usd > 0;
 
 const figures = (plan: Plan, id: string | undefined, usd: number, shown: boolean, switchOff: boolean): ReviewFigures => ({
   added: plan.added.length,
@@ -350,6 +352,24 @@ function addCost(file: string, now: Date, usd: number | undefined): void {
 const asReplacement = (decision: Decision, look: Look | undefined): Decision =>
   look && 'replaces' in look && decision.outcome === 'create' ? { ...decision, outcome: 'replace', fact: look.replaces } : decision;
 
+/** Keeps which candidates of `looks` replace a fact, and adds to `looks` those of a run whose review failed. */
+function keepReplaces(file: string, folder: string, looks: Pass['looks']): void {
+  const state = readState(file);
+  const replaces: NonNullable<State['replaces']> = {};
+  for (const candidate of listCandidates(folder)) {
+    const { name } = candidate;
+    const hash = factHash(candidate.text);
+    const look = looks.get(name);
+    const kept = state.replaces?.[name];
+    if (look && 'replaces' in look) replaces[name] = { hash, fact: look.replaces };
+    else if (!look && kept?.hash === hash && !isLeft(state.waiting, candidate)) {
+      replaces[name] = kept;
+      looks.set(name, { replaces: kept.fact });
+    }
+  }
+  if (state.replaces || Object.keys(replaces).length) writeJsonAtomic(file, { ...state, replaces });
+}
+
 /** The curator's part of a run, before the review: nothing when no item waits for it. */
 async function lookFirst(memory: Memory, who: Personal, caller: () => Promise<Caller>, now: Date, ask?: typeof askCurator): Promise<{ looks: Pass['looks']; failed?: string; usd?: number }> {
   const { folder, key, env, repository } = memory;
@@ -410,6 +430,7 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     if (auto && (await waitsForYes(memory, callerOnce, options.fixedPrice, now))) return { ran: false, why: 'the account may be billed by use, so only you start it' };
     const day = now.toISOString().slice(0, 10);
     const { looks, failed: noLook, usd: lookUsd = 0 } = await lookFirst(memory, who, callerOnce, now, options.askCurator);
+    keepReplaces(file, folder, looks);
     const state = readState(file);
     const left: Plan['left'] = [];
     /** What holds a key or something personal is never sent. */

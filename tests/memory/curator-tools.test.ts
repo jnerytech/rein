@@ -38,6 +38,9 @@ describe('find_in_code and read_code', () => {
 
   it('take a text and a path as they are, never as a pattern', () => {
     const w = world({ 'a.ts': 'x.y\nxzy\n', 'b/c.ts': 'x.y\n', '-v.ts': '-e\n' });
+    // A setting of the person's git changes nothing of the answer.
+    sh(w.root, 'config', 'grep.column', 'true');
+    expect(w.call('find_in_code', { text: 'x.y' }).text).toContain('a.ts:1: x.y\n');
     expect(w.call('find_in_code', { text: 'x.y' }).text).not.toContain('xzy');
     expect(w.call('find_in_code', { text: 'x.y', path: 'b' }).text).not.toContain('a.ts');
     expect(w.call('find_in_code', { text: 'x.y', path: '*' }).text).toContain('No committed file');
