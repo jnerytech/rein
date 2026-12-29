@@ -68,6 +68,15 @@ export const memoryEn = {
       outside: (count: number, folder: string) => `${count} ${count === 1 ? 'fact is' : 'facts are'} outside the repository, in ${folder}, and no session here loads ${count === 1 ? 'it' : 'them'}.`,
       move: 'To move them into the repository, in a terminal (one with a key never goes):',
       readThere: 'To read them where they are:',
+      /** Facts whose check or paths rein cannot read, and what to do with them. */
+      cannot: {
+        secret: (names: readonly string[]) => `rein never reads a file that may hold a secret, so nothing can confirm ${names.join(', ')}: name another file in check_file.`,
+        unread: (names: readonly string[]) => `rein cannot read the committed file that confirms ${names.join(', ')}: it is over 1 MiB or not fetched. Fetch it, or name another file in check_file.`,
+        check: (names: readonly string[]) => `rein cannot read the check of ${names.join(', ')}. Write check_file, a path from the repository's root, and check_text, a text of that file.`,
+        paths: (names: readonly string[]) => `rein cannot read some paths of ${names.join(', ')}, so a change there goes unseen. Write them as paths: ["src/a.ts"], each from the repository's root.`,
+        edited: 'After you edit a fact, rein asks your yes to it at the next start in a terminal.',
+        git: (names: readonly string[]) => `rein could not ask git about ${names.join(', ')}: check that this is a git repository with a commit.`,
+      },
     },
     native: (count: number, folder: string) =>
       `Claude Code's memory is off in rein's sessions. Its ${count} ${count === 1 ? 'note' : 'notes'} in ${folder} ${count === 1 ? 'is' : 'are'} no longer read, and the rules and permissions in them no longer apply here.`,
@@ -201,6 +210,12 @@ export const memoryEn = {
       gone: (folder: string) => `What you kept or discarded does not come back to this list, not even after an undo. Those proposals stay in ${folder} for 90 days.`,
       seeWaiting: 'To see the ones that wait:',
       waiting: (count: number): Message => ({ mark: 'attention', title: `${count} ${count === 1 ? 'fact waits' : 'facts wait'} for your decision.`, next: [{ say: 'To see and answer, in a terminal:', commands: [MEMORY] }] }),
+      /** Facts that load, kept although the curator would drop them: no file changed, so no undo takes it back. */
+      stayedSince: (day: string, names: readonly string[]): Message => ({
+        mark: 'attention',
+        title: `On ${day}, rein's questions were answered to keep ${names.join(', ')}, which the curator would drop.`,
+      }),
+      stayedFiles: (count: number, folder: string): string => `If that was not you, delete ${count === 1 ? 'its file' : 'their files'} in ${folder}.`,
       keptSince: ({ day, count, undo }: { day: string; count: number; undo: readonly string[] }): Message => ({
         mark: 'attention',
         title: `On ${day}, ${count} ${count === 1 ? 'fact was' : 'facts were'} kept or taken out in the questions of rein.`,
@@ -409,6 +424,14 @@ export const memoryPt: typeof memoryEn = {
       outside: (count, folder) => `${count} ${count === 1 ? 'fato está' : 'fatos estão'} fora do repositório, em ${folder}, e nenhuma sessão daqui ${count === 1 ? 'o carrega' : 'os carrega'}.`,
       move: 'Para mover para o repositório, num terminal (um com chave nunca vai):',
       readThere: 'Para ler onde estão:',
+      cannot: {
+        secret: (names) => `O rein nunca lê um arquivo que pode guardar um segredo, então nada confirma ${names.join(', ')}: dê outro arquivo em check_file.`,
+        unread: (names) => `O rein não consegue ler o arquivo commitado que confirma ${names.join(', ')}: passa de 1 MiB ou não foi baixado. Baixe-o, ou dê outro arquivo em check_file.`,
+        check: (names) => `O rein não consegue ler a conferência de ${names.join(', ')}. Escreva check_file, um caminho a partir da raiz do repositório, e check_text, um texto desse arquivo.`,
+        paths: (names) => `O rein não consegue ler alguns caminhos de ${names.join(', ')}, então uma mudança ali passa despercebida. Escreva como paths: ["src/a.ts"], cada um a partir da raiz do repositório.`,
+        edited: 'Depois que você editar um fato, o rein pede o seu sim a ele na próxima abertura num terminal.',
+        git: (names) => `O rein não conseguiu perguntar ao git sobre ${names.join(', ')}: veja se aqui é um repositório git com um commit.`,
+      },
     },
     native: (count: number, folder: string) => {
       const notes = count === 1 ? 'A nota' : `As ${count} notas`;
@@ -547,6 +570,11 @@ export const memoryPt: typeof memoryEn = {
       gone: (folder) => `O que você guardou ou descartou não volta a esta lista, nem depois de desfazer. Essas propostas ficam em ${folder} por 90 dias.`,
       seeWaiting: 'Para ver os que esperam:',
       waiting: (count) => ({ mark: 'attention', title: `${count} ${count === 1 ? 'fato espera' : 'fatos esperam'} a sua decisão.`, next: [{ say: 'Para ver e responder, num terminal:', commands: [MEMORY] }] }),
+      stayedSince: (day, names) => ({
+        mark: 'attention',
+        title: `Em ${day}, a resposta nas perguntas do rein foi manter ${names.join(', ')}, que o curador tiraria.`,
+      }),
+      stayedFiles: (count, folder) => `Se não foi você, apague ${count === 1 ? 'o arquivo dele' : 'os arquivos deles'} em ${folder}.`,
       keptSince: ({ day, count, undo }) => ({
         mark: 'attention',
         title: `Em ${day}, ${count} ${count === 1 ? 'fato foi guardado ou tirado' : 'fatos foram guardados ou tirados'} nas perguntas do rein.`,

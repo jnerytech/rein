@@ -70,8 +70,9 @@ describe('the check of a note', () => {
   it('searches no file whose name says it may hold a secret', () => {
     const r = repo();
     r.commit({ '.env': 'TOKEN=fake\n', 'keys/id_fake': 'fake\n' });
-    expect(r.why({ check: { file: '.env', text: 'TOKEN' } })).toBe(gone('.env'));
-    expect(r.why({ check: { file: 'keys/id_fake', text: 'fake' } })).toBe(gone('keys/id_fake'));
+    // Not "the text is not there": rein did not look.
+    expect(r.why({ check: { file: '.env', text: 'TOKEN' } })).toBe('rein could not check it');
+    expect(r.why({ check: { file: 'keys/id_fake', text: 'fake' } })).toBe('rein could not check it');
   });
 
   it('says it could not check where git cannot answer', () => {

@@ -194,7 +194,13 @@ function sayReviewed(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, show: Me
   }
   const preferences = takeKept(preferencesDir(lookupProject(cwd, env).key, env));
   if (preferences) show(texts.preference.keptSince(preferences));
-  if (kept) show(texts.judge.keptSince(kept));
+  if (kept?.count) show(texts.judge.keptSince(kept));
+  if (kept?.stayed?.length) {
+    const { stayed } = kept;
+    // No file changed, so there is nothing for `rein memory undo`: taking the fact out is deleting it.
+    const facts = join(notesFolder({ cwd, options: {} }, env), FACTS);
+    show({ ...texts.judge.stayedSince(kept.day, stayed), text: [withPath((path) => texts.judge.stayedFiles(stayed.length, path), facts)] });
+  }
   if (waiting && !said) show(texts.judge.waiting(waiting));
 }
 

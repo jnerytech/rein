@@ -315,11 +315,13 @@ export function writeAnswers(folder: string, key: string, env: NodeJS.ProcessEnv
       recordByHand(key, new Map([...written, ...stays]), env);
       // A key stays in no copy.
       for (const one of applied) if (one.answer === 'delete') removeFile(noteFile(inboxDir(folder), one.question.id));
+      const stayed = stays.map(([name]) => name);
+      const told = { day: now.toISOString().slice(0, 10), count: undo ? kept.length + dropped.length : 0, undo: undo ? [undo] : [], ...(stayed.length ? { stayed } : {}) };
       noteJudged(
         key,
         judged.map((one) => one.question.id),
         drops.map((one) => one.question.id),
-        undo ? { day: now.toISOString().slice(0, 10), count: kept.length + dropped.length, undo: [undo] } : undefined,
+        undo || stayed.length ? told : undefined,
         env,
       );
       return {

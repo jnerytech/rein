@@ -65,8 +65,11 @@ interface State {
   off?: boolean;
   /** Candidates that a review left for the user, by name: until written again they are not sent again. A string is the hash of one left before reasons were kept. */
   waiting?: Record<string, string | Left>;
-  /** What a person kept by `rein memory`, which the next start tells once: a session can open a terminal too. */
-  kept?: { day: string; count: number; undo: string[] };
+  /**
+   * What a person kept by `rein memory`, which the next start tells once: a session can open a terminal too. `stayed` are
+   * the facts that load and were kept although the curator would drop them: no file changed, so there is no undo.
+   */
+  kept?: { day: string; count: number; undo: string[]; stayed?: string[] };
   /** When a start last said how many wait for the person. */
   told?: string;
   /** What the next start says, once. */
@@ -166,7 +169,8 @@ export function noteJudged(key: string, names: readonly string[], dropped: reado
   const drops = Object.fromEntries(Object.entries(state.drops ?? {}).filter(([name]) => !dropped.includes(name)));
   const before = state.kept;
   // Each run has an entry of its own to undo, the last one first.
-  const all = kept && { ...kept, count: kept.count + (before?.count ?? 0), undo: [...kept.undo, ...(before?.undo ?? [])] };
+  const stayed = [...new Set([...(kept?.stayed ?? []), ...(before?.stayed ?? [])])];
+  const all = kept && { ...kept, count: kept.count + (before?.count ?? 0), undo: [...kept.undo, ...(before?.undo ?? [])], ...(stayed.length ? { stayed } : {}) };
   writeJsonAtomic(file, { ...state, waiting, ...(state.drops ? { drops } : {}), ...(all ? { kept: all } : {}) });
 }
 

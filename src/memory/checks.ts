@@ -209,11 +209,17 @@ export function personalLines(text: string, who: Personal): { line: number; what
 export const personalLine = (text: string, who: Personal): { line: number; what: string } | undefined => personalLines(text, who)[0];
 
 /**
+ * Why a fact is to check. `unchecked` is what rein could not read: its file may hold a secret, the committed content is too
+ * large or not here, or git could not be asked.
+ */
+export type Stale = { code: 'unchecked'; cause: 'secret' | 'unread' | 'git' } | { code: 'notFound'; file: string } | { code: 'changed' } | { code: 'older'; days: number };
+
+/**
  * Why each of `facts` is to check, by name; a fact that is not named holds as far as rein can tell, which does not mean
  * that it is true. `root` is the repository they are about, undefined where there is none.
  */
-export function toCheck(facts: readonly Fact[], root: string | undefined, now: Date, words = MENU_TEXTS.en.memory.status.why): Map<string, string> {
-  const why = new Map<string, string>();
+export function staleFacts(facts: readonly Fact[], root: string | undefined, now: Date): Map<string, Stale> {
+  const why = new Map<string, Stale>();
   const written = (fact: Fact): number => Date.parse(fact.verified ?? fact.modified);
   const checks = facts.flatMap((fact) => (fact.check ? [fact.check.file] : []));
   const texts = root === undefined ? undefined : committed(root, [...new Set(checks)]);
@@ -228,17 +234,31 @@ export function toCheck(facts: readonly Fact[], root: string | undefined, now: D
     const limit = MAX_AGE_DAYS[fact.type ?? 'learning'];
     const at = written(fact);
     const text = fact.check && texts?.get(fact.check.file);
-    if (fact.check && (!texts || text === null)) {
-      why.set(fact.name, words.unchecked);
+    const secret = fact.check !== undefined && SECRET_NAME.test(posix.basename(fact.check.file));
+    if (fact.check && (secret || !texts || text === null)) {
+      const other = texts ? 'unread' : 'git';
+      why.set(fact.name, { code: 'unchecked', cause: secret ? 'secret' : other });
     } else if (fact.check && !text?.includes(fact.check.text)) {
-      why.set(fact.name, words.notFound(fact.check.file));
+      why.set(fact.name, { code: 'notFound', file: fact.check.file });
     } else if (commits?.some((commit) => commit.at > at && commit.files.some((file) => fact.paths?.some((path) => isUnder(path, file, posix))))) {
-      why.set(fact.name, words.changed);
+      why.set(fact.name, { code: 'changed' });
     } else if (limit !== undefined && now.getTime() - at > limit * DAY_MS) {
-      why.set(fact.name, words.older(limit));
+      why.set(fact.name, { code: 'older', days: limit });
     } else if (!commits && asked.has(fact)) {
-      why.set(fact.name, words.unchecked);
+      why.set(fact.name, { code: 'unchecked', cause: 'git' });
     }
   }
   return why;
 }
+
+type WhyWords = typeof MENU_TEXTS.en.memory.status.why;
+
+export function staleWords(stale: Stale, words: WhyWords): string {
+  if (stale.code === 'notFound') return words.notFound(stale.file);
+  if (stale.code === 'older') return words.older(stale.days);
+  return words[stale.code];
+}
+
+/** `staleFacts` in words. */
+export const toCheck = (facts: readonly Fact[], root: string | undefined, now: Date, words: WhyWords = MENU_TEXTS.en.memory.status.why): Map<string, string> =>
+  new Map([...staleFacts(facts, root, now)].map(([name, stale]) => [name, staleWords(stale, words)]));

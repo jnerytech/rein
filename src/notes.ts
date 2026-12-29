@@ -145,6 +145,23 @@ export function parsedNote(name: string, text: string): Note {
   };
 }
 
+/**
+ * Whether a note's file has a check, or paths, that `parsedNote` leaves out for not being able to use them: nothing else
+ * says so, and the note then looks as if it had none.
+ */
+export function droppedOrigin(text: string): { check: boolean; paths: boolean } {
+  const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
+  const { check, paths = [] } = parsedNote('', text);
+  const written = field(head, 'paths');
+  const items = list(written);
+  // A list over several lines, as YAML also writes one, is not read.
+  const block = /^[ \t]*paths:[ \t]*\r?\n[ \t]*- /m.test(head);
+  return {
+    check: check === undefined && Boolean(field(head, 'check_file') || field(head, 'check_text')),
+    paths: block || (written !== '' && written !== '[]' && (!items.length || paths.length < items.length)),
+  };
+}
+
 /** The note `name`, or undefined when there is no plain file of that name that rein can read. */
 export function readNote(folder: string, name: string): Note | undefined {
   const read = safeRead(noteFile(folder, name), MAX_FILE_BYTES);

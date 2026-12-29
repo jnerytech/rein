@@ -153,6 +153,7 @@ const SCREENS: [string, (texts: MenuTexts) => Message][] = [
   ['facts that wait for a yes', (t) => t.memory.facts.waiting(2)],
   ['facts that wait for a decision', (t) => t.memory.judge.waiting(2)],
   ['facts kept or taken out since the last start', (t) => t.memory.judge.keptSince({ day: '2026-12-28', count: 2, undo: ['2026-12-28-2', '2026-12-28'] })],
+  ['facts kept that the curator would drop', (t) => t.memory.judge.stayedSince('2026-12-28', ['build', 'tests-of-the-hub'])],
   ['rein memory curate that did nothing', (t) => t.memory.curate.notRun(t.memory.curate.why.few(10, 14))],
   ['rein memory curate --on', (t) => t.memory.curate.on(true)],
   ['rein memory curate --off', (t) => t.memory.curate.off(false, false)],

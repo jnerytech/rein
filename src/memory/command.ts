@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { git } from '../locations.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import type { Message, Words } from '../message.js';
-import { factRoot, listFacts, notesProblem } from '../notes.js';
+import { droppedOrigin, factRoot, listFacts, notesProblem, stateOf } from '../notes.js';
 import { lookupProject, notesFolder, projectKeyDir } from '../project.js';
 import { badLine, refused } from '../say.js';
 import { REIN_DIR } from '../storage.js';
@@ -18,7 +18,7 @@ import { startAsked } from './background.js';
 import { costByMonth, countUndone, curatorFailure, leftFacts, MAX_ASKED, type NotRun, reviewCounts, runReview, setAutoReview, TRIGGER_COUNT, TRIGGER_DAYS, waitingFacts, wording, type ReviewOptions, consent, memoryChoice, turnedOff } from './auto.js';
 import type { Plan } from './apply.js';
 import { installMemory, type Left as LeftFile, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
-import { thisMachine, toCheck } from './checks.js';
+import { staleFacts, staleWords, thisMachine, type Stale } from './checks.js';
 import { historyState, isRead } from './history-record.js';
 import { historyFigures } from './history-run.js';
 import { listCandidates } from './inbox.js';
@@ -78,6 +78,22 @@ function conversations({ cwd, env, texts }: Context, key: string): string[] {
   return [t.read, others ? t.others(others) : '', over ? t.over(over) : '', unmarked ? t.unmarked(unmarked) : ''];
 }
 
+/** The facts whose check or paths rein cannot read, with what to do about each kind. */
+function unreadable(folder: string, stale: ReadonlyMap<string, Stale>, t: Texts['status']['cannot']): string[] {
+  const files = [...filesOfFacts(join(folder, FACTS)), ...filesOfFacts(folder).filter((file) => !stateOf(file.name))];
+  const dropped = files.map(({ name, text }) => ({ name, ...droppedOrigin(text) }));
+  const of = (cause: 'secret' | 'unread' | 'git'): string[] => [...stale].flatMap(([name, why]) => (why.code === 'unchecked' && why.cause === cause ? [name] : []));
+  const toEdit = [
+    [t.secret, of('secret')],
+    [t.unread, of('unread')],
+    [t.check, dropped.filter((one) => one.check).map((one) => one.name)],
+    [t.paths, dropped.filter((one) => one.paths).map((one) => one.name)],
+  ] as const;
+  const lines = toEdit.flatMap(([say, names]) => (names.length ? [say(names)] : []));
+  const git = of('git');
+  return [...lines, lines.length ? t.edited : '', git.length ? t.git(git) : ''];
+}
+
 function status(context: Context): Message {
   const { cwd, env, now } = context;
   const t = context.texts.status;
@@ -90,7 +106,7 @@ function status(context: Context): Message {
   const costs = costByMonth(key, env).slice(0, 3);
   const noLook = curatorFailure(key, env);
   const outside = leftOutside(folder, key, env);
-  const stale = toCheck(facts, factRoot(folder, cwd), now, t.why);
+  const stale = staleFacts(facts, factRoot(folder, cwd), now);
   const unchecked = facts.filter((fact) => !fact.check).length;
   const held = factsOf(folder, key, env).waiting;
   // One with a key loads by no yes.
@@ -99,11 +115,12 @@ function status(context: Context): Message {
     title: t.title(facts.length, stale.size),
     rows: facts.flatMap((fact) => {
       const why = stale.get(fact.name);
-      return why ? [{ cells: [fact.name, t.line(fact.source ?? t.unsourced, why)] }] : [];
+      return why ? [{ cells: [fact.name, t.line(fact.source ?? t.unsourced, staleWords(why, t.why))] }] : [];
     }),
     text: [
       withPath(t.folder, folder),
       unchecked ? t.unchecked(unchecked) : '',
+      ...unreadable(folder, stale, t.cannot),
       candidates ? t.candidates(candidates, leftFacts(folder, key, env).length) : '',
       held.length ? t.notLoaded(held.map((one) => (one.why === 'key' ? t.holdsKey(one.name) : one.name)).join(', ')) : '',
       reviews ? t.reviews(reviews, known, undone) : '',

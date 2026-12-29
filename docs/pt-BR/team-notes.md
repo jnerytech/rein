@@ -106,7 +106,9 @@ verdadeira. Para tirar a marca, olhe de novo e escreva a nota outra vez.
 
 Um fato guarda a origem e o autor da sua candidata, e o que uma sessão carrega acrescenta a marca, perguntada de novo a
 cada início. Uma nota de um assunto escrita antes de existirem as revisões vira candidata no próximo início, e aparece
-como `source: written before reviews`. O `rein memory status` lista os fatos para conferir e por quê.
+como `source: written before reviews`. O `rein memory status` lista os fatos para conferir e por quê. Também cita os
+fatos cuja conferência ou cujos caminhos ele não consegue ler, como quando a conferência aponta um arquivo que pode
+guardar um segredo ou um caminho está escrito de outro jeito, e diz o que fazer com cada um.
 
 ## Uma só memória, e as suas preferências
 
@@ -281,8 +283,9 @@ diante. **Tirar** move o arquivo dele para `archive/`, e o `rein memory undo` o 
 continua carregando.
 
 Um início nunca pergunta sobre essas. Ele diz quantas esperam, junto da mensagem de uma revisão e depois no máximo a
-cada 14 dias, e uma vez depois que você guardou alguma, com o comando que desfaz. O rein não dá a nenhuma sessão, opção
-ou ferramenta um jeito de responder, e recusa dentro de uma sessão que ele reconhece. Uma sessão com um shell ainda
+cada 14 dias, e uma vez depois que você guardou alguma, com o comando que desfaz. Um **Guardar** num fato que já carrega
+não muda arquivo nenhum, então não há o que desfazer: esse início cita o fato, e apagar o arquivo dele o tira. O rein
+não dá a nenhuma sessão, opção ou ferramenta um jeito de responder, e recusa dentro de uma sessão que ele reconhece. Uma sessão com um shell ainda
 poderia abrir um terminal e responder, ou escrever os arquivos ela mesma: isso mantém a ordem, não é um muro.
 
 ### Quais fatos carregam

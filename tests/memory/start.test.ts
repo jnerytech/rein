@@ -96,6 +96,21 @@ describe('what a start says of facts kept by hand', () => {
     expect(t.said).toContain('    rein memory undo 2026-12-27');
     expect(t.said.filter((line) => line.includes('\n'))).toEqual([]);
   });
+
+  it('names those the curator would drop that were kept, with where their files are and no undo', async () => {
+    const p = project();
+    const facts = join(notesFolder({ cwd: p.cwd, options: {} }, p.env), 'facts');
+    write(join(facts, 'a.md'), 'a\n');
+    write(join(reviewDir(p.key, p.env), 'state.json'), JSON.stringify({ kept: { day: '2026-12-27', count: 0, undo: [], stayed: ['a'] } }));
+    const t = p.terminal('no');
+    await startMemory(p.cwd, p.env, TEXTS, [], t.io);
+    const said = t.said.join(' ');
+    expect(said).toContain("On 2026-12-27, rein's questions were answered to keep a, which the curator would drop.");
+    expect(said).toContain('If that was not you, delete its file in');
+    expect(said).toContain('facts');
+    expect(said).not.toContain('rein memory undo');
+    expect(said).not.toContain('kept or taken out');
+  });
 });
 
 describe("Claude Code's memory", () => {

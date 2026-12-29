@@ -324,6 +324,19 @@ describe('a fact the curator would take out', () => {
     expect(p.asked).toEqual([]);
   });
 
+  it('is told of at the next start, once, beside what has an undo', async () => {
+    const p = project();
+    p.drop('ci');
+    p.drop('hub');
+    p.left('new');
+    await p.run('later', 'keep', 'later');
+    await p.run('keep', 'keep');
+    const { kept } = judgeNotices(p.root, p.env, false, NOW);
+    expect(kept).toMatchObject({ count: 1, undo: ['2026-12-28'] });
+    expect(kept?.stayed?.toSorted()).toEqual(['ci', 'hub']);
+    expect(judgeNotices(p.root, p.env, false, NOW)).toEqual({ waiting: 0 });
+  });
+
   it('waits when nobody decides, and is not asked about once it changed or while another answer would change it', async () => {
     const p = project();
     p.drop('hub', 'gone', 'Node 24');

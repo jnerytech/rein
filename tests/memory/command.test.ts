@@ -24,7 +24,10 @@ function project() {
   const folder = join(cwd, '.rein', 'memory');
   write(join(folder, '.gitignore'), '*\n');
   const add = (name: string, over: Partial<Note> = {}) => write(join(folder, `${name}.md`), noteText({ name, description: name, modified: '2026-12-23T12:00:00.000Z', ...over }, 'text'));
-  return { folder, add, status: (texts?: MenuTexts) => wordsOf(...runMemory(['status'], cwd, env, NOW, texts)) };
+  /** A fact as a person may write its file, with `lines` of metadata. */
+  const byHand = (name: string, ...lines: string[]) =>
+    write(join(folder, 'facts', `${name}.md`), `---\nname: ${name}\ndescription: ${name}\nmetadata:\n${lines.map((line) => `  ${line}\n`).join('')}  modified: 2026-12-23T12:00:00.000Z\n---\n\ntext\n`);
+  return { cwd, folder, add, byHand, status: (texts?: MenuTexts) => wordsOf(...runMemory(['status'], cwd, env, NOW, texts)) };
 }
 
 describe('rein memory status', () => {
@@ -62,6 +65,44 @@ describe('rein memory status', () => {
     ]);
     expect(p.status()).toContain('    old    older than 90 days (source: written before reviews)');
     expect(p.status()).toContain('    wrong  its check does not find the text in ci.yml as committed (source: the CI file)');
+  });
+
+  it('names the facts whose check or paths it cannot read, and says what to do with each', () => {
+    const p = project();
+    write(join(p.cwd, 'big.txt'), 'node 26\n'.repeat(150_000));
+    write(join(p.cwd, 'ci.yml'), 'node 26\n');
+    sh(p.cwd, 'add', 'big.txt', 'ci.yml');
+    sh(p.cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '-m', 'files');
+    p.byHand('fine', 'paths: ["ci.yml"]', 'check_file: "ci.yml"', 'check_text: "node 26"');
+    p.byHand('env', 'check_file: ".env"', 'check_text: "PORT"');
+    p.byHand('large', 'check_file: "big.txt"', 'check_text: "node 26"');
+    p.byHand('outside', 'check_file: "../ci.yml"', 'check_text: "node 26"');
+    p.byHand('half', 'check_file: "ci.yml"');
+    p.byHand('plain', 'paths: src/a.ts, src/b.ts');
+    p.byHand('some', 'paths: ["ci.yml", "/etc/hosts"]');
+    p.byHand('block', 'paths:', '  - ci.yml');
+    const said = p.status();
+    expect(said).toContain('nothing can confirm env: name another file in check_file.');
+    expect(said).toContain('the committed file that confirms large: it is over 1 MiB or not fetched.');
+    expect(said).toContain('rein cannot read the check of half, outside. Write check_file');
+    expect(said).toContain('some paths of block, plain, some, so a change there goes unseen.');
+    expect(said).toContain('After you edit a fact, rein asks your yes to it at the next start in a terminal.');
+    expect(said).not.toContain('rein could not ask git');
+    expect(said).not.toContain('text in .env');
+    const pt = p.status(MENU_TEXTS['pt-BR']);
+    expect(pt).toContain('então nada confirma env: dê outro arquivo em check_file.');
+    expect(pt).toContain('a conferência de half, outside.');
+    expect(pt).toContain('alguns caminhos de block, plain, some,');
+  });
+
+  it('says nothing of that where it can read them all, and names those git cannot be asked about', () => {
+    const p = project();
+    p.add('wrong', { check: { file: 'ci.yml', text: 'node' } });
+    expect(p.status()).not.toMatch(/cannot|could not|After you edit/);
+    // With no commit, git has no answer.
+    sh(p.cwd, 'update-ref', '-d', 'HEAD');
+    expect(p.status()).toContain('rein could not ask git about wrong: check that this is a git repository with a commit.');
+    expect(p.status()).not.toContain('After you edit');
   });
 
   it('takes nothing but status', () => {

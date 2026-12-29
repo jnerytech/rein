@@ -106,7 +106,9 @@ true. To clear the mark, look again and write the note once more.
 
 A fact keeps the source and the author of its candidate, and what a session loads adds the mark, asked again at each
 start. A note with a subject written before there were reviews becomes a candidate at the next start, and reads as
-`source: written before reviews`. `rein memory status` lists the facts to check and why.
+`source: written before reviews`. `rein memory status` lists the facts to check and why. It also names the facts
+whose check or paths it cannot read, as when a check names a file that may hold a secret or a path is written another
+way, and says what to do with each.
 
 ## One memory, and your preferences
 
@@ -273,8 +275,9 @@ with its reason and asks whether it stays. **Keep** leaves it as it is, and no r
 **Take it out** moves its file to `archive/`, and `rein memory undo` brings it back. Until you answer, it goes on loading.
 
 A start never asks about these. It says how many wait, with a review's message and then at most every 14 days, and
-once after you kept some, with the command that undoes it. rein gives no session, option or tool a way to answer, and
-refuses inside a session it recognises. A session with a shell could still open a terminal and answer, or write the
+once after you kept some, with the command that undoes it. A **Keep** on a fact that already loads changes no file, so
+there is nothing to undo: that start names the fact, and deleting its file takes it out. rein gives no session, option
+or tool a way to answer, and refuses inside a session it recognises. A session with a shell could still open a terminal and answer, or write the
 files itself: this keeps order, it is not a wall.
 
 ### Which facts load
