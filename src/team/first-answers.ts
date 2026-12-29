@@ -77,7 +77,7 @@ export async function askInClaude(def: TeamDef, cwd: string, lang: string = def.
   const t = words.firstAnswers;
   const answer = await deps.ask({
     about: 'claude',
-    parts: [t.why, ...missing.map((what) => `- ${t.missing[what]}`), t.then],
+    parts: [t.why, ...missing.map((what) => `- ${t.missing[what]}`), t.after],
     options: [
       { value: 'yes', label: t.open },
       { value: 'no', label: t.notNow },
