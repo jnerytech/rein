@@ -4,7 +4,7 @@
  */
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { widthOf } from '../../src/memory/screen.js';
+import { widthOf } from '../src/question-screen.js';
 
 /** The measure clack uses, which rein does not depend on by name. */
 const { default: clackWidth } = (await import(createRequire(import.meta.resolve('@clack/core')).resolve('fast-string-width'))) as { default: (text: string) => number };

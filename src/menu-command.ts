@@ -7,7 +7,7 @@ import { terminalAsk } from './ask-sync.js';
 import { claudeConfigDir, continuedConversation } from './claude-store.js';
 import { requireClaude } from './claude-bin.js';
 import { prepareContextFile, refuseContextWrite } from './context-command.js';
-import { dropTypedInput } from './context-review.js';
+import { dropTypedInput } from './typed-input.js';
 import { finishPendingReview, openGuided } from './context-session.js';
 import { creatorGuard, runOpened } from './creator-command.js';
 import { helpText } from './help.js';

@@ -8,7 +8,7 @@ import { languageFlag } from './args.js';
 import { terminalAsk } from './ask-sync.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { flagValue, formatCommand, forwardsFlag, modeOf, PROMPT_FILE_PREFIX, resumesConversation, shouldNameSession, terminalShell } from './command.js';
-import { dropTypedInput } from './context-review.js';
+import { dropTypedInput } from './typed-input.js';
 import { launch, prepare } from './launch.js';
 import { menuLanguage } from './menu-language.js';
 import type { MenuTexts } from './menu-texts.js';

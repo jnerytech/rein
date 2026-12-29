@@ -579,3 +579,20 @@ Checked in the code at `284ab48f`: steps 0 to 8 are built, so `implementation` i
 
 Those deny rules also answer the open question about the members: every Claude Code session of a team has them, not only
 the lead's. A shell gets around them, and the detection of step 7 still stands behind.
+
+## Note (2026-12-28): how the review after the session asks
+
+The user found the review of a ten-line file unreadable: one warning for each backtick, about 45 lines, which pushed
+the text being judged off the screen. Section 4 changes in this:
+
+- **Each file is said first** ("File 2 of 3", new, changed or removed, its path), then the changed lines with their
+  numbers, wrapped with the continuation set further in, and then the warnings, one row for each kind with its lines.
+- **Backticks are no flag by themselves.** A pair around one word of letters, digits and `. _ - / @ : # * ~ = +` says
+  nothing. Any other pair, and a line of a fenced block, counts in one row for the file. It is named with its text when
+  it holds `$(`, `${`, `;`, `|`, `&`, `<`, `>` or a backtick, or has `!` before it. A backtick or a fence that does not
+  close is named. The whole pair is compared with the previous text, not the backtick. The other checks still read the
+  whole line, and what is refused is unchanged.
+- **The question is a screen with two answers**, each saying what it does, chosen with the arrows, in place of
+  "Keep it? [y/N]" read as a typed line (the note of 2026-12-26 goes with it). It starts on the answer that keeps
+  nothing of the session, which Enter, Esc and Ctrl+C give. Input typed before it is drawn is dropped, as before.
+  After the last file one summary says what became of each.

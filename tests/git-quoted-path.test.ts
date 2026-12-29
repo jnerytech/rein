@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { reviewSession, takeSnapshot } from '../src/context-review.js';
+import { fakeReviewIo } from './fakes/review-io.js';
 import { textsFor } from '../src/menu-texts.js';
 import { lookupProject, projectKeyDir, storageState } from '../src/project.js';
 import { setStorage } from '../src/project-storage.js';
@@ -74,8 +75,8 @@ describe('a file whose name git would quote', () => {
     const snapshot = takeSnapshot(root, [target], env);
     write(join(dirname(target.path), 'revisão.md'), 'new\n');
     write(join(root, 'ação.sh'), 'echo\n');
-    const said: string[] = [];
-    await reviewSession(snapshot, { interactive: true, out: (line) => said.push(line), confirm: async () => true }, textsFor('en').contextReview);
+    const { io, said } = fakeReviewIo([true]);
+    await reviewSession(snapshot, io, textsFor('en').contextReview);
     expect(said.filter((line) => line.startsWith('  ??'))).toEqual(['  ?? ação.sh']);
   });
 

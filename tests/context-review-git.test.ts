@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { reviewSession, takeSnapshot, type ReviewIo } from '../src/context-review.js';
+import { reviewSession, takeSnapshot } from '../src/context-review.js';
+import { fakeReviewIo } from './fakes/review-io.js';
 import { textsFor } from '../src/menu-texts.js';
 import { contextTarget } from '../src/context-command.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -74,8 +75,9 @@ async function review(repo: string, env: NodeJS.ProcessEnv, session: () => void)
   const snapshot = takeSnapshot(repo, [target], env);
   session();
   const said: string[] = [];
-  const io: ReviewIo = { interactive: true, out: (line) => said.push(line), confirm: async () => true };
+  const { io, said: all } = fakeReviewIo([true]);
   await reviewSession(snapshot, io, textsFor('en').contextReview);
+  said.push(...all);
   return said.filter((line) => /^  (\?\?| M|M |A |D ) /.test(line) || line === textsFor('en').contextReview.gitUnlisted);
 }
 
@@ -139,8 +141,7 @@ describe('what else the session touched', () => {
     mkdirSync(join(target.path, '..'), { recursive: true });
     const snapshot = takeSnapshot(repo, [target], env);
     writeFileSync(target.path, 'mine\n');
-    const said: string[] = [];
-    const io: ReviewIo = { interactive: true, out: (line) => said.push(line), confirm: async () => true };
+    const { io, said } = fakeReviewIo([true]);
     await reviewSession(snapshot, io, textsFor('en').contextReview);
     expect(said.filter((line) => line.startsWith('  ??'))).toEqual([]);
   });

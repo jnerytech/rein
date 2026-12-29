@@ -6,10 +6,10 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { forwardsFlag } from '../command.js';
 import { insideSession } from '../connection.js';
-import { dropTypedInput, stopReading, terminalReviewIo, type ReviewIo } from '../context-review.js';
 import { plain } from '../fs-util.js';
 import type { Message } from '../message.js';
-import { showMessage, visible } from '../terminal.js';
+import { printErr, showMessage, visible } from '../terminal.js';
+import { atTerminal, dropTypedInput, stopReading } from '../typed-input.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { listFacts, notesProblem } from '../notes.js';
 import { ignoreReinDir, lookupProject, mayHaveNotes, notesFolder } from '../project.js';
@@ -26,7 +26,10 @@ import { type Answer, askPreferences, listPreferences, type PreferenceAnswer, ty
 
 type Texts = MenuTexts['memory'];
 
-export interface MemoryIo extends Pick<ReviewIo, 'interactive' | 'out'> {
+export interface MemoryIo {
+  /** Whether a person can answer. */
+  interactive: boolean;
+  out(line: string): void;
   /** Asks a yes or no question: only the yes words of the language are yes, and only `n` or `no` is no. Ctrl+C is cancel; anything else is later. */
   ask(question: string): Promise<Answer>;
   /** Asks about a preference, on its own screen. */
@@ -73,15 +76,14 @@ async function askTerminal<T extends Answer>(question: string, hint: string, wor
 }
 
 export function terminalMemoryIo(texts: Texts): MemoryIo {
-  const review = terminalReviewIo();
   const { yes, hint } = texts.answers;
   const yesNo: Record<string, 'yes' | 'no'> = { ...Object.fromEntries(['y', 'yes', ...yes].map((word) => [word, 'yes' as const])), n: 'no', no: 'no' };
   let shown = false;
   return {
     get interactive() {
-      return review.interactive;
+      return atTerminal();
     },
-    out: review.out,
+    out: (line) => printErr(line),
     ask: (question) => askTerminal<'yes' | 'no'>(question, hint, yesNo),
     // The screens are loaded by the few starts that have something to ask on one.
     askPreference: async (asked) => (await import('./preference-question.js')).askPreferenceTerminal(texts, asked),
@@ -157,7 +159,7 @@ async function stopAtUnknownScript(cwd: string, env: NodeJS.ProcessEnv, { texts,
  * 0026, section 4): with no question, also where nobody can answer, once for a project on this machine. Never for a run
  * that only prints, nor in CI. Whatever fails here, one line says so and the start goes on.
  */
-export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, passthrough: string[] = [], out: MemoryIo['out'] = terminalReviewIo().out): void {
+export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, passthrough: string[] = [], out: MemoryIo['out'] = (line) => printErr(line)): void {
   if (env.CI || forwardsFlag(passthrough, '-p', '--print')) return;
   const say = (line: string): void => out(`rein: ${line}`);
   try {

@@ -61,7 +61,7 @@ import { copyStart } from './workspace.js';
 import { copyFolder, copyLines, deleteCopies, deleteLines } from './copy.js';
 import { textFromInput } from './note-command.js';
 import { tell } from './tell.js';
-import { dropTypedInput } from '../context-review.js';
+import { dropTypedInput } from '../typed-input.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
 import { refused, usage } from '../say.js';
 import { allowRepoOnly, sayLeftOutServers, teamCatalog } from './repo-only.js';
