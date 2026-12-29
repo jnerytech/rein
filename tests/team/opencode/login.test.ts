@@ -32,6 +32,12 @@ function setup(vars: Record<string, string> = {}) {
 }
 
 describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
+  it('starts no server after a trial of the isolation that did not end', async () => {
+    const s = setup();
+    await expect(loginOpencode({ ...s.options, reasons: () => ['timeout'] })).rejects.toThrow('did not end within 15 seconds. Run the command again.');
+    expect(s.logged('start')).toEqual([]);
+  });
+
   it("runs opencode's own login against a server with a member's settings, and ends the server", async () => {
     const s = setup({ FAKE_LOGIN_SAVES: '1' });
     await loginOpencode(s.options);

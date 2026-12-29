@@ -269,6 +269,12 @@ describe.skipIf(WINDOWS)("rein's opencode settings folder", () => {
     writeFileSync(join(settingsDir(env), name), text);
   };
 
+  it('does not start a member after a trial of the isolation that did not end, and names the command that tries again', () => {
+    const s = setup();
+    const guards = opencodeGuards({ ...s.options, reasons: () => ['timeout'] });
+    expect(() => guards.prepare()).toThrow(`did not end within 15 seconds. To try again: \`rein team resume ${s.options.member.run.run}\``);
+  });
+
   it('takes providers, written with comments and trailing commas', () => {
     const s = setup();
     write(s.env, 'opencode.jsonc', '{\n  // a local model\n  "$schema": "https://opencode.ai/config.json",\n  "providers": { "local": { "settings": { "baseURL": "http://127.0.0.1:1/v1", }, }, }, /* end */\n}\n');

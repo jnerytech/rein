@@ -122,6 +122,9 @@ logins. This needs `ip` (from iproute2) and `perl`, on an x86-64 or ARM 64 proce
 **On macOS, native Windows, or a Linux that does not allow the isolation, rein only stops mistakes.** It says
 why, and the member joins only after you accept that.
 
+rein tries the isolation at each start. If that trial does not end within 15 seconds, rein does not ask you to
+work without it: nothing of opencode starts, and rein says how to try again.
+
 **What it leaves in its work runs with your logins once somebody runs it.** A script, a test, a git hook or an
 install step of a package can hold anything, and outside its isolation nothing holds it back. Have a Claude
 member read its branch before anybody installs, builds or tests it.

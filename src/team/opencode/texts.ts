@@ -74,6 +74,10 @@ const en = {
   unisolatedNeedsTerminal: (why: string, command: string) =>
     `rein cannot hide your logins from this member here (${why}). It could push or publish with them, and reach the services of this machine and of your network, if it tried. Only a person can accept that: run \`${command}\` in a terminal outside any session.`,
   unisolatedDeclined: 'Not accepted. Nothing was changed.',
+  unfinished: (why: string, command?: string) => {
+    const again = command ? `To try again: \`${command}\`` : 'Run the command again.';
+    return `rein cannot tell whether it can hide your logins here: ${why}. ${again}`;
+  },
   refusedLocal: (target: string, address: string) =>
     `rein does not let this member reach ${target}: ${address} is on this machine or on your network. Only the user can open it, by running \`rein opencode allow ${target}\` in a terminal; it then counts once the member is removed and added again.`,
   refusedForGood: (target: string, address: string) => `rein does not let this member reach ${target} (${address}), and nothing opens it.`,
@@ -189,6 +193,10 @@ const ptBR: OpencodeTexts = {
   unisolatedNeedsTerminal: (why, command) =>
     `o rein não consegue esconder seus logins deste membro aqui (${why}). Ele poderia fazer push ou publicar com eles, e alcançar os serviços desta máquina e da sua rede, se tentasse. Só uma pessoa pode aceitar isso: rode \`${command}\` num terminal fora de qualquer sessão.`,
   unisolatedDeclined: 'Não aceito. Nada mudou.',
+  unfinished: (why, command) => {
+    const again = command ? `Para tentar de novo: \`${command}\`` : 'Rode o comando de novo.';
+    return `o rein não consegue saber se pode esconder os seus logins aqui: ${why}. ${again}`;
+  },
   refusedLocal: (target, address) =>
     `o rein não deixa este membro alcançar ${target}: ${address} é desta máquina ou da sua rede. Só o usuário pode abrir, rodando \`rein opencode allow ${target}\` num terminal; vale depois que o membro for removido e adicionado de novo.`,
   refusedForGood: (target, address) => `o rein não deixa este membro alcançar ${target} (${address}), e nada abre esse endereço.`,

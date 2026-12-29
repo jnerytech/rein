@@ -10,10 +10,11 @@ import { insideSession } from '../../connection.js';
 import { plain } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';
 import { printErr } from '../../terminal.js';
+import { refused } from '../../say.js';
 import { checkVersion, findOpencode } from './binary.js';
 import { listed, projectStateDir, recordLogin } from './consent.js';
 import { checkSettingsFolder, memberEnvironment, memberPolicies, PROVIDER_NAME, screenFolder, settingsDir } from './guards.js';
-import { canIsolate, isolationReasons, type Reason } from './isolation.js';
+import { canIsolate, isolationReasons, unfinished, type Reason } from './isolation.js';
 import { isolate, type Isolation, type IsolationRequest } from './member-view.js';
 import { memberNetwork } from './network.js';
 import { confined, startServer, type OpencodeServer, type ServerOptions } from './server.js';
@@ -75,7 +76,10 @@ export function serverHere({ cwd, provider, env: seen, lang, reasons = isolation
   if (!PROVIDER_NAME.test(provider)) throw new RefusedError(t.badProvider(plain(provider)));
   const { bin, guarded } = installedOpencode({ cwd, provider, env: seen, lang });
   const screen = screenFolder(cwd, seen);
-  const isolates = canIsolate(reasons());
+  const missing = reasons();
+  const late = unfinished(missing, lang);
+  if (late) throw refused(() => late);
+  const isolates = canIsolate(missing);
   const view = (network?: IsolationRequest['network']): Isolation => isolate({ env: guarded, seen, state: projectStateDir(cwd, seen), settings: settingsDir(seen), screen, bin, lang, network });
   const from = isolates ? screen : cwd;
   const startIn = (isolation: Isolation | undefined, startMs: number | undefined, onSpawn?: ServerOptions['onSpawn']): Promise<OpencodeServer> =>

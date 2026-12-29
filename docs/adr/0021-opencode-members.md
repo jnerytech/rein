@@ -422,6 +422,7 @@ careful with instructions, and rein has not measured it; and the code goes to an
 
 7. **Where it cannot isolate** (macOS, native Windows, a Linux that forbids user namespaces, as Ubuntu 24.04 does outside WSL, or an old `unshare`), **rein refuses and says why:** "rein cannot hide your logins from this member here (<reason>). It could push or publish with them if it tried."
    It opens only after the user accepts, typed in a terminal outside any session, once for the project. The answer is kept with the consent, out of a member's reach, and is asked again when less is protected than when it was given: the answer keeps the reasons it was given for, and a new reason asks again. When isolation is possible, it is used, whatever was accepted. Then items 1 to 5 are all there is.
+   A trial of the isolation that does not end within 15 seconds (2026-12-29) is not one of these: it says nothing lasting about the system, so nothing is asked or kept, the member does not start, and the next start tries again.
 
 **What this does not stop, isolated:**
 

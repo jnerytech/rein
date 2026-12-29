@@ -14,6 +14,7 @@ import { plain, writeJsonAtomic } from '../../fs-util.js';
 import { home, reinConfigDir, reinStateDir } from '../../locations.js';
 import { MENU_TEXTS } from '../../menu-texts.js';
 import type { Ask } from '../../project-connection.js';
+import { refused } from '../../say.js';
 import { onWindowsDrive } from './binary.js';
 import { projectStateDir } from './consent.js';
 import { FREEZE, UNSHARE, type JailCheck, type JailEntry, type JailPlan } from './jail.js';
@@ -393,8 +394,20 @@ export function isAcceptedWith(cwd: string, reasons: readonly Reason[], env: Nod
   return reasons.every((one) => accepted.includes(one));
 }
 
+/**
+ * What stops a start whose trial ran out of time, with `command` to start again where the caller knows it. Such a trial
+ * says nothing lasting of the system, so nothing is asked or kept, and the next start tries again.
+ */
+export function unfinished(reasons: readonly Reason[], lang: string | undefined, command?: string): string | undefined {
+  if (!reasons.includes('timeout')) return undefined;
+  const t = textsFor(lang);
+  return t.unfinished(t.reason.timeout, command);
+}
+
 /** Asks, once for a project, to work with less protection. Throws unless every reason is accepted afterwards. */
 export function acceptUnisolated({ cwd, env, lang, ask, command }: UnisolatedQuestion, reasons: readonly Reason[] = isolationReasons()): void {
+  const late = unfinished(reasons, lang, command);
+  if (late) throw refused(() => late);
   if (isAcceptedWith(cwd, reasons, env)) return;
   const t = textsFor(lang);
   const why = reasons.map((one) => t.reason[one]).join('; ');

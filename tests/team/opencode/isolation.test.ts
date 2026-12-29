@@ -154,6 +154,20 @@ describe.skipIf(WINDOWS)('what only a person decides', () => {
 });
 
 describe('the reasons a system gives less', () => {
+  it('asks and keeps nothing about a trial that ran out of time, which says nothing lasting of the system', () => {
+    const s = setup();
+    const asked: string[] = [];
+    const ask = (question: string): boolean => (asked.push(question), true);
+    const question = { cwd: s.at('work'), env: s.seen, ask, command: 'rein team shop' };
+    expect(() => acceptUnisolated(question, ['timeout'])).toThrow('did not end within 15 seconds. To try again: `rein team shop`');
+    expect(() => acceptUnisolated({ ...question, ask: undefined }, ['timeout'])).toThrow('To try again');
+    expect(asked).toEqual([]);
+    expect(isAcceptedWith(s.at('work'), ['timeout'], s.seen)).toBe(false);
+    // What a system lacks is still asked once and kept.
+    acceptUnisolated(question, ['namespaces']);
+    expect(isAcceptedWith(s.at('work'), ['namespaces'], s.seen)).toBe(true);
+  });
+
   it.skipIf(!CAN_HERE)('does not believe a mount that ends well and leaves everything writable', () => {
     const s = setup();
     mkdirSync(s.at('old'));

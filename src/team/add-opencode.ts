@@ -9,7 +9,7 @@ import { attention } from '../message.js';
 import type { PersonaCatalog } from '../personas.js';
 import { ownRepositoryFor, requireOpencodeMember, resolveAddTarget, type AddOptions } from './add.js';
 import { allowProvider, type AllowOptions } from './opencode/allow.js';
-import { acceptUnisolated, canIsolate, isolationReasons, type Reason } from './opencode/isolation.js';
+import { acceptUnisolated, canIsolate, isolationReasons, unfinished, type Reason } from './opencode/isolation.js';
 import { installedOpencode } from './opencode/login.js';
 import { textsFor } from './opencode/texts.js';
 import { openState } from './member-row.js';
@@ -107,8 +107,8 @@ async function checkStarts(
     return asked;
   };
   for (const member of members) {
-    // The folder was made for one of the two, as the member's guards find too.
-    const folder = folderRefusal(run, member, missing);
+    // The folder was made for one of the two, as the member's guards find too. A trial that ran out of time tells neither.
+    const folder = unfinished(missing, run.options.lang, command) ?? folderRefusal(run, member, missing);
     if (folder !== undefined) {
       checked.set(member.name, folder);
       continue;

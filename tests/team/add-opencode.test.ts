@@ -335,9 +335,10 @@ describe('rein team resume of a member on opencode', () => {
   it.each([
     ['its provider refused', { allow: async () => Promise.reject(new Error('Nobody has allowed it')) }, 'Nobody has allowed it'],
     ['this system not accepted', { ask: () => false }, 'stays down: '],
+    ['a trial of the isolation that did not end', { reasons: ['timeout'] as Reason[] }, `To try again: \`rein team resume ${RUN}\``],
     ['a session that cannot work with it', { sessions: { takesOtherPrograms: () => false } }, 'stays down: '],
     ['a repository of its own that cannot be opened here', { own: true }, 'has a repository of its own'],
-  ])('leaves them down with %s, says why, and brings the others back', async (_what, { allow, ask, sessions, own }: { allow?: (options: AllowOptions) => Promise<void>; ask?: () => boolean; sessions?: object; own?: boolean }, why) => {
+  ])('leaves them down with %s, says why, and brings the others back', async (_what, { allow, ask, sessions, own, reasons }: { allow?: (options: AllowOptions) => Promise<void>; ask?: () => boolean; sessions?: object; own?: boolean; reasons?: Reason[] }, why) => {
     const t = down();
     if (own) {
       t.ports.runs.update(RUN, (latest) => {
@@ -346,7 +347,7 @@ describe('rein team resume of a member on opencode', () => {
     }
     const ports: TeamPorts = { ...t.ports, ...(ask ? { ask } : {}), ...(sessions ? { sessions: { ...t.ports.sessions, ...sessions } } : {}) };
     const before = t.run().members;
-    const programs = await checkOpencodeResume(t.run(), catalog, ports, {}, allow ?? t.allow);
+    const programs = await checkOpencodeResume(t.run(), catalog, ports, {}, allow ?? t.allow, reasons && (() => reasons));
     resumeTeam(t.run(), catalog, { programs, interactive: false }, ports);
     expect(t.started()).toEqual([t.claude.host.id]);
     expect(t.run().members).toEqual(before);
