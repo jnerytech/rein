@@ -27,6 +27,41 @@ Por SSH, o `rein read` mostra em vez disso uma linha de `scp`. Rode no seu compu
 
 A página tem as suas notas, e uma cópia vai sem a proteção do original: quem receber o arquivo lê as notas.
 
+## Ler em português
+
+Os agentes trabalham com uma fonte só, e você pode preferir ler na sua língua. Quando a sua língua no rein é o
+português, o `rein read` traduz os documentos em inglês para você ler. O original fica como está, e é ele que os agentes
+leem. Nenhuma outra língua tem isso ainda.
+
+1. A página é gravada na hora, com as traduções que já existem. Um documento sem tradução avisa.
+2. Depois o comando diz quantos documentos e palavras vai traduzir e **para onde o texto vai**: a sua conta do Claude, pelo
+   e-mail, ou o endereço do seu gateway. Na primeira vez num projeto, ele espera cinco segundos antes de enviar algo.
+3. No fim, recarregue a página. O próximo `rein read` traduz só as partes que mudaram.
+
+`Esc` ou `Ctrl+C` interrompe. O que foi traduzido fica guardado.
+
+O rein pergunta antes, com a resposta em **Agora não**, quando o texto iria para um lugar novo neste projeto (um gateway,
+uma chave de API, outra conta do claude.ai) e quando são mais de 20.000 palavras. **Nunca neste
+projeto** desliga a tradução aqui. Num login que pode ser cobrado por uso, como o do Claude Console, ele também pergunta. Ele usa o seu plano ou a sua chave: 5.500
+palavras levaram menos de um minuto com o Claude Sonnet, o que no preço de tabela dá uns 20 centavos de dólar.
+
+```sh
+rein read --no-translate   # neste projeto, não mais
+rein read --translate      # de novo
+```
+
+O menu do `rein` tem a mesma opção, em **Configurações do projeto**.
+
+- **Quem traduz é um modelo, e ele pode errar.** O rein confere os títulos, o código, os links e os números, e deixa em
+  inglês o trecho que não passa, com um aviso ali. Nenhuma conferência acha um sentido errado. **Ver o original** fica
+  acima de cada documento traduzido.
+- Blocos de código não são enviados. Um arquivo com cara de ter uma chave também não, com os limites ditos abaixo.
+- Quadros de tarefas e ADRs não são traduzidos.
+- As traduções ficam na pasta do próprio rein, fora do repositório. Não as edite: mude o original. Se você editar, o rein
+  põe a sua de lado e diz onde ela ficou.
+- Nada é traduzido de dentro de uma sessão, num script, com `CI` definida, nem enquanto uma equipe do projeto está parada
+  no limite de uso dela.
+
 ## Ouvir e treinar
 
 A página fala uma frase por vez e a marca. Com algumas vozes, marca também a palavra.

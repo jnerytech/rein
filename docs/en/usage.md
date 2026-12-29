@@ -37,7 +37,8 @@ rein project store [...]    Show or move where rein keeps this project's files (
 rein profile [...]          Keep your gateway profiles (see Gateway profiles)
 rein memory [...]           Answer the preferences and facts that wait for your yes (see Team notes)
 rein note [<subject>]       Inside a session: write a note of the project (see Team notes)
-rein read [--lang <lang>]   Write one page with the project's documents, to read and hear (see Read and hear)
+rein read [--lang <lang>] [--translate|--no-translate]
+                            Write one page with the project's documents, to read and hear (see Read and hear)
 rein setup                  Show the setup a Claude session left here, and apply or delete it
 rein setup facts|save|show  What a Claude session runs to draft your setup: nothing changes until your yes
 ```
@@ -349,7 +350,8 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
 - **Read the documents**: writes the page of [`rein read`](read.md) and starts no session. Not shown outside a
   project.
 - **Project settings**: where rein keeps this project's files, whether git ignores `.rein/` and tracks the
-  specs, whether teams share one board, and whether rein keeps its two [logs](logs.md) (see
+  specs, whether teams share one board, whether rein keeps its two [logs](logs.md) and, in Portuguese, whether documents
+  are [translated for you to read](read.md#read-in-portuguese) (see
   [Where rein keeps project files](project-files.md#where-rein-keeps-project-files)). When the only rule that ignores `.rein/`
   is on this machine (`.git/info/exclude`, or a global `core.excludesFile`), the item reads `Git ignores
   .rein/: yes (only on this machine)`: other clones would track `.rein/`. Enter explains that and offers to

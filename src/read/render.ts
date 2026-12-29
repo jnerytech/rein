@@ -190,19 +190,23 @@ function block(token: Token, page: Page): string {
 }
 
 /** `tokens`, with a line above each stretch that stayed in English. A stretch is of the text the tokens were read from. */
-function marked(tokens: readonly Token[], { english, length }: { english: readonly Stretch[]; length: number }, page: Page, note: string): string {
-  const line = `<p class="english" lang="${page.said}">${escapeHtml(note)}</p>\n`;
+function marked(tokens: readonly Token[], { english, length }: { english: readonly Stretch[]; length: number }, page: Page): string {
+  const t = textsFor(page.said).read;
+  const line = (words: string): string => `<p class="english" lang="${page.said}">${escapeHtml(words)}</p>\n`;
   // The reader may count a text otherwise than it is: then what it does not know where to say, it says once, on top.
-  if (english.length && tokens.reduce((sum, { raw }) => sum + raw.length, 0) !== length) return line + blocks(tokens, page);
+  if (english.length && tokens.reduce((sum, { raw }) => sum + raw.length, 0) !== length) return line(t.partEnglish) + blocks(tokens, page);
   const waiting = [...english];
   let at = 0;
   return tokens
     .map((token) => {
-      const end = at + token.raw.length;
-      const starts = token.type !== 'space' && waiting[0] !== undefined && waiting[0][0] < end;
-      if (starts) waiting.shift();
+      const [from, end] = [at, at + token.raw.length];
       at = end;
-      return (starts ? line : '') + block(token, page);
+      if (token.type === 'space') return '';
+      // A long list may hold more than one stretch, and end inside none of them.
+      const here = waiting.splice(0, waiting.findLastIndex(([start]) => start < end) + 1);
+      if (!here.length) return block(token, page);
+      const whole = here[0]![0] <= from && here[0]![1] >= from + token.raw.trimEnd().length;
+      return line(whole ? t.stayedEnglish : t.partEnglish) + block(token, page);
     })
     .join('');
 }
@@ -228,7 +232,7 @@ function rendered(source: Pick<Source, 'group' | 'path' | 'file' | 'text'>, id: 
     const said = heading ? plain(children(heading)).trim() : '';
     // Shown as code: it is data about the document, and a voice says only that it is there.
     const about = frontmatter === undefined ? '' : codeBlockHtml(frontmatter, 'yaml', page.lang);
-    return { ...document, title: said === '' ? name : said, html: about + marked(tokens, { english: (english ?? []).map(([from, to]) => [from - opening.length, to - opening.length]), length: markdown.length }, page, textsFor(lang).read.stayedEnglish) };
+    return { ...document, title: said === '' ? name : said, html: about + marked(tokens, { english: (english ?? []).map(([from, to]) => [from - opening.length, to - opening.length]), length: markdown.length }, page) };
   } catch {
     return asWritten();
   }

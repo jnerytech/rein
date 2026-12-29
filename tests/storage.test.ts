@@ -7,6 +7,7 @@ import { contextDirs, loadContext, projectKey } from '../src/context.js';
 import { checkoutRoot, projectReinDir } from '../src/locations.js';
 import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas, projectPersonaDir } from '../src/personas.js';
+import { saveTranslation } from '../src/project-answers.js';
 import { projectPaths, projectStorage } from '../src/project.js';
 import { setStorage } from '../src/project-storage.js';
 import { assertReinPath, ignoreState, isLocalRule, prepareRunDir, readStorage, writeStorage } from '../src/storage.js';
@@ -557,11 +558,14 @@ describe('a team, by the storage mode', () => {
       }
     });
 
-    it('names the spec template to the pm: the project\'s own, else rein\'s in the team\'s language (the templates stay bilingual)', () => {
+    it('names the spec template to the pm: the project\'s own, else rein\'s in the language the team writes its specs in', () => {
       const { root, env } = project();
       const ports = fakePorts(undefined, env);
       const run = claimNewRun({ ...teamFromPersonas(['pm']), lang: 'pt-BR' }, 'team', root, {}, ports);
       const pm = () => prompt(memberArgs(run, run.members[0]!, builtin, undefined, undefined, ports));
+      expect(pm()).toContain(`from the template in \`${join(builtinTemplateDir(), 'en', 'spec.md')}\``);
+      // With no translation the person reads what the pm writes (ADR 0034, section 7).
+      saveTranslation(root, { off: true }, env);
       expect(pm()).toContain(`from the template in \`${join(builtinTemplateDir(), 'pt-BR', 'spec.md')}\``);
       write(join(root, '.rein', 'templates', 'spec.md'), 'ours');
       expect(pm()).toContain(`from the template in \`${join(root, '.rein', 'templates', 'spec.md')}\``);

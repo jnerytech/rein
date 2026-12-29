@@ -1,5 +1,6 @@
 /** The answers the user gave about a project, and the profiles saved for it, kept in its private record (ADR 0012, section 6; ADR 0018). */
 import { projectName } from './context.js';
+import { matchLang } from './lang.js';
 import { type TeamProfileChoice, type AcceptedProfile, type AcceptedAccount, type AcceptedConnection, originRemote, recordFile, readRecord, writeRecord, lookupProject } from './project.js';
 
 const isNames = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -38,6 +39,26 @@ export function acceptedProfiles(cwd: string, env: NodeJS.ProcessEnv = process.e
 export function savedProfile(cwd: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
   const name = readRecord(recordFile(env, lookupProject(cwd, env).key))?.profile;
   return typeof name === 'string' && name !== '' ? name : undefined;
+}
+
+/** What the user said about translating the documents of the project `cwd` is in: whether not to, and the places they may go to. */
+export function translationChoice(cwd: string, env: NodeJS.ProcessEnv = process.env): { off: boolean; places: string[] } {
+  const found: unknown = readRecord(recordFile(env, lookupProject(cwd, env).key))?.translation;
+  const { off, places } = (typeof found === 'object' && found !== null ? found : {}) as { off?: unknown; places?: unknown };
+  return { off: off === true, places: isNames(places) ? places : [] };
+}
+
+/** Whether `rein read` translates the documents of the project `cwd` is in for a person whose language in rein is `lang`. */
+export function isTranslated(lang: string, cwd: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return matchLang(lang, ['en', 'pt-BR']) === 'pt-BR' && !translationChoice(cwd, env).off;
+}
+
+/** Changes what `change` names of it. */
+export function saveTranslation(cwd: string, change: { off?: boolean; places?: readonly string[] }, env: NodeJS.ProcessEnv = process.env): void {
+  const lookup = lookupProject(cwd, env);
+  const own = lookup.moved ? {} : { name: projectName(lookup.root), path: lookup.root, remote: originRemote(lookup.root) };
+  const { off, places } = { ...translationChoice(cwd, env), ...change };
+  writeRecord(env, lookup.key, { ...own, translation: { ...(off ? { off: true } : {}), ...(places.length ? { places: places.slice(-MAX_ACCEPTED) } : {}) } });
 }
 
 /** Saves the profile this project's sessions use; `undefined` takes it back. */

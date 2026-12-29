@@ -601,6 +601,21 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(hasEscHint(screen)).toBe(true);
   });
 
+  it('has the translation of the documents where the menu is in Portuguese, and switches it', async () => {
+    project();
+    const label = () => asked.filter((a) => a.message === 'Configurações do projeto').map((a) => a.options!.find((o) => o.value === 'translation')?.label);
+    answers = around('translation', 'translation');
+    await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
+    expect(label()).toEqual(['Documentos traduzidos para você ler: sim', 'Documentos traduzidos para você ler: não', 'Documentos traduzidos para você ler: sim']);
+    // A session may not turn on what sends the documents.
+    asked.length = 0;
+    vi.stubEnv('CLAUDECODE', '1');
+    answers = around();
+    await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
+    vi.unstubAllEnvs();
+    expect(label()).toEqual([undefined]);
+  });
+
   it('shows each log with its state and size, and switches the one chosen', async () => {
     // `REIN_LOG=0` in the environment of the tests would hide the two items (tests/setup-env.ts).
     const kept = process.env.REIN_LOG;
@@ -902,6 +917,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Specs no git: não',
       'Board: um por equipe',
       ...(WINDOWS ? [] : [`Pasta das worktrees: ${defaultWorktrees()} (o padrão)`]),
+      'Documentos traduzidos para você ler: sim',
       'Perfis',
     ]);
   });

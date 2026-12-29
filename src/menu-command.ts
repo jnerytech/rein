@@ -19,14 +19,13 @@ import type { MenuTexts } from './menu-texts.js';
 import type { LaunchOptions } from './options.js';
 import { preparePersonaDir } from './persona-new.js';
 import { complementNames, type PersonaCatalog } from './personas.js';
-import { runRead } from './read/command.js';
+import { readCommand } from './read-command.js';
 import { openSessionProject } from './session-project.js';
 import { askRepositoryServers, isolatedPersonas } from './repo-only.js';
 import { checkSoloProject, keepRepoOnly, noteRepoOnly, resumeById, sayNewer, soloProfile } from './solo-command.js';
 import { openSetupSession, openWaitingSetup } from './setup-command.js';
 import { soloSession } from './solo-notes.js';
 import { carryOutChoice } from './team/index.js';
-import { projectRuns } from './team/active-runs.js';
 import { runTeamMenu } from './team/menu.js';
 import { printErr, printOut } from './terminal.js';
 
@@ -101,7 +100,7 @@ export async function interactiveCommand(parsed: ActionOf<'interactive'>, catalo
     return;
   }
   if (result.read) {
-    runRead({ cwd: process.cwd(), env: process.env, lang: language.lang, texts: language.texts.read, runs: projectRuns(process.cwd()) });
+    await readCommand(language);
     return;
   }
   await openChosen(result, parsed, catalog, bin, language.texts);

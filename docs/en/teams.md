@@ -290,7 +290,8 @@ ask for it.
 **Your own templates.** Put `board.md` or `spec.md` in the project's `.rein/templates/` to replace rein's,
 in any language. In the board, rein fills in `{{RUN}}` and `{{DATE}}`. A file behind a symbolic link, or
 outside `.rein/`, is not used: rein says which and takes its own. rein's templates are in
-[`templates/`](../../templates/en), in English and Portuguese; a team gets the ones in its language.
+[`templates/`](../../templates/en), in English and Portuguese; a team gets the ones in its language,
+but the English `spec.md` where it writes its specs in English.
 
 The lead writes some things itself: a plan, a handoff, a report, notes or another Markdown text that is not worth a
 delegation. Its prompt, not a lock, tells it to leave product code (source, tests, build and CI configuration) to a
@@ -479,7 +480,9 @@ PowerShell instead: see [the printed commands](usage.md#options).
 each member gets) are English, which is what a model reads best. Without a choice, the lead and the members answer in the
 language you write in. `--lang`, or `lang` in the team file, sets the language they answer in and the language of what
 rein prints, as in a single session (see [Answer language](usage.md#answer-language)), so `--lang pt` gives you the whole
-team in Portuguese.
+team in Portuguese. Only its new specs, research reports and notes are written in English, because
+[`rein read --pt` translates them for you](read.md#read-in-portuguese). With the translation off in the project, the team
+writes them as any other text; one that runs takes the change when its sessions start again.
 
 **Model and effort per session.** Without `--model`/`--effort`, each session runs on what its persona has
 in the team's [cost tier](usage.md#cost-tiers). In `medium`, the default,

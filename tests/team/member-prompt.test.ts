@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../../src/args.js';
 import { contextFolder, projectKey } from '../../src/context.js';
+import { saveTranslation } from '../../src/project-answers.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamDescription, memberPreamble } from '../../src/team/member.js';
 import { programMemberPrompt } from '../../src/team/member-prompt.js';
@@ -62,6 +63,23 @@ describe('the prompt of a member on opencode', () => {
     expect(system).toContain('MARK-REPO');
     expect(system).toContain('MARK-PRIVATE');
     expect(system).not.toContain('MARK-GLOBAL');
+  });
+
+  // ADR 0034, section 7.
+  it('writes documents in English only where the person has them translated', () => {
+    const ask = '## Documents in English';
+    const pm = (lang: string, before?: (t: ReturnType<typeof setup>) => void) => {
+      const t = setup({ lang });
+      before?.(t);
+      return t.prompt(t.member('pm-01', 'pm', { program: { name: 'opencode', session: 'ses_3' } })).system;
+    };
+    const on = pm('pt-BR');
+    expect(on).toContain(ask);
+    expect(on).toContain(join('templates', 'en', 'spec.md'));
+    const off = pm('pt-BR', (t) => saveTranslation(t.cwd, { off: true }, t.env));
+    expect(off).not.toContain(ask);
+    expect(off).toContain(join('templates', 'pt-BR', 'spec.md'));
+    for (const lang of ['en', 'es']) expect(pm(lang)).not.toContain(ask);
   });
 
   const personas = [...catalog.keys()].filter((name) => !CLAUDE_ONLY.includes(name));

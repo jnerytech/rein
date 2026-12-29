@@ -21,11 +21,12 @@ import {
   leadLaunchOptions,
   memberLaunchOptions,
   memberPreamble,
-  researchFolder,
   projectContext,
   projectSetup,
   refusesPrompts,
+  specLang,
   teamDescription,
+  teamDocuments,
   type MemberEvent,
   type ResumeNote,
 } from './member.js';
@@ -222,7 +223,8 @@ export function memberArgs(
   const board = boardPath(run, ports.env);
   const notes = teamNotes(run, ports);
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
-    appendix: memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), ports.env), notes.folder, researchFolder(run, ports.env)),
+    appendix: memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), ports.env), notes.folder, teamDocuments(run, ports.env)),
+    specLang: specLang(run, ports.env),
     passthrough,
     board,
     specs: specsPath(run, board),
@@ -264,11 +266,12 @@ export function leadArgs(
   const setup = pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env, run.options.repoOnly);
   const board = boardPath(run, ports.env);
-  const team = [teamDescription(run, catalog, board, note, ports.host, notes.folder, researchFolder(run, ports.env))];
+  const team = [teamDescription(run, catalog, board, note, ports.host, notes.folder, teamDocuments(run, ports.env))];
   if (setup) team.push(projectSetup());
   if (inUse !== undefined) team.push(projectContext());
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
     team: team.join('\n\n'),
+    specLang: specLang(run, ports.env),
     board,
     specs: specsPath(run, board),
     manual: reinManual(run.cwd),

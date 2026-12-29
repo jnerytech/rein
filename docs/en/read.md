@@ -28,6 +28,41 @@ Over SSH, `rein read` prints an `scp` line instead. Run it on your own computer 
 
 The page holds your notes, and a copy goes without the protection of the original: whoever gets the file reads them.
 
+## Read in Portuguese
+
+The agents work from one source, and you may prefer to read in your language. When your language in rein is
+Portuguese, `rein read` translates the English documents for you to read. The original stays as it is, and it is what the
+agents read. No other language has this yet.
+
+1. The page is written at once, with the translations there are. A document without one says so.
+2. The command then says how many documents and words it translates and **where the text goes**: your Claude account, by
+   its e-mail, or the host of your gateway. The first time in a project it waits five seconds before it sends anything.
+3. At the end, reload the page. The next `rein read` translates only the parts that changed.
+
+`Esc` or `Ctrl+C` stops it. What was translated is kept.
+
+rein asks first, with the answer on **Not now**, when the text would go somewhere new for this project (a gateway, an API
+key, another claude.ai account), and when there are more than 20,000 words. **Never in this project** turns the
+translation off here. For a login that may be billed by use, as one of the Claude Console, it asks too. It uses your plan or your key: 5,500 words
+took us under a minute with Claude Sonnet, which at the list price is about 20 cents of a dollar.
+
+```sh
+rein read --no-translate   # not in this project any more
+rein read --translate      # again
+```
+
+The menu of `rein` has the same switch, under **Project settings**.
+
+- **A model translates, and it can be wrong.** rein checks the headings, the code, the links and the numbers, and leaves a
+  part that fails in English, with a note there. No check finds a wrong meaning. **See the original** is above each
+  translated document.
+- Code blocks are not sent. A file that looks like it holds a key is not sent either, with the limits said below.
+- Task boards and ADRs are not translated.
+- The translations are in rein's own folder, outside the repository. Do not edit them: change the original. If you do,
+  rein moves yours aside and says where.
+- Nothing is translated from inside a session, in a script, with `CI` set, or while a team of the project is stopped at
+  its usage limit.
+
 ## Listen and practise
 
 The page speaks one sentence at a time and marks it. With some voices it marks the word too.

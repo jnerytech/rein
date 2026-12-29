@@ -51,6 +51,8 @@ export interface ProjectRecord {
   seenContext?: Record<string, string>;
   /** `declined`: the user did not want the lead to set the project up (ADR 0003, section 3). */
   setup?: string;
+  /** What the user said about translating this project's documents (ADR 0034, section 3): `off`, and where they may go, never a key. */
+  translation?: { off?: true; places?: string[] };
   /** The person saw the menu begin on the setup with Claude, and chose another row (ADR 0033, section 1). */
   setupPassed?: true;
   /**

@@ -77,8 +77,8 @@ export const contextErrorsEn = {
       'user-folder': 'the .claude folder here is your own, for every project',
       external: "this project keeps rein's files outside the repository",
     },
-    reviewModel: (profile: string): string => `The review asks for Sonnet, and profile ${profile} names no model for it.`,
-    reviewKey: (host: string): string => `The review is not run: rein sees no key for ${host}, and claude would send your claude.ai login there.`,
+    reviewModel: (profile: string): string => `This asks for Sonnet, and profile ${profile} names no model for it.`,
+    reviewKey: (host: string): string => `Nothing was sent: rein sees no key for ${host}, and claude would send your claude.ai login there.`,
   },
 };
 
@@ -149,7 +149,7 @@ export const contextErrorsPt: typeof contextErrorsEn = {
       'user-folder': 'a pasta .claude daqui é a sua, de todos os projetos',
       external: 'este projeto guarda os arquivos do rein fora do repositório',
     },
-    reviewModel: (profile) => `A revisão pede o Sonnet, e o perfil ${profile} não indica um modelo para ele.`,
-    reviewKey: (host) => `A revisão não roda: o rein não vê uma chave para ${host}, e o claude enviaria para lá o seu login do claude.ai.`,
+    reviewModel: (profile) => `Isto pede o Sonnet, e o perfil ${profile} não indica um modelo para ele.`,
+    reviewKey: (host) => `Nada foi enviado: o rein não vê uma chave para ${host}, e o claude enviaria para lá o seu login do claude.ai.`,
   },
 };

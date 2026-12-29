@@ -62,6 +62,7 @@ const SAME = new Set([
   'memory.facts.keys.enter', 'memory.judge.keys.enter', 'contextReview.question.changed.keys.enter', 'contextReview.question.new.keys.enter', 'contextReview.question.removed.keys.enter', 'memory.judge.why.what', 'memory.preference.keys.enter',
   // For a provider, its variable and address as they are.
   'connection.accountOf',
+      'read.translation.where.host',
   'repoOnly.personas',
 ]);
 

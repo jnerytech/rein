@@ -21,7 +21,7 @@ import { REIN_DIR } from '../storage.js';
 import { findTemplate, templateWarning } from '../templates.js';
 import { printErr } from '../terminal.js';
 import { messageFile } from '../shared/mail.js';
-import { memberKickoff, memberPreamble } from './member.js';
+import { memberKickoff, memberPreamble, specLang, teamDocuments } from './member.js';
 import { needsClaudeCode, type MemberPrompt } from './program.js';
 import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
@@ -121,7 +121,7 @@ export function programMemberPrompt(
   const messages = messageFile('*', '*');
   // Its own repository leaves them out from the start, and git outside does not open its folder.
   if (!ownRepository && addToExclude(cwd, `**/${messages}`, env) === 'refused') warn(`rein: ${messages} could not be left out of git: its exclude file is a link`);
-  const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', lang) : undefined;
+  const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', specLang(run, env)) : undefined;
   const refused = spec && templateWarning(spec, lang);
   if (refused) warn(`rein: ${refused}`);
   const rendered = renderPersona(variant.body, {
@@ -140,7 +140,7 @@ export function programMemberPrompt(
     program: member.program?.name,
   });
   const own = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
-  const team = memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), env), undefined, paths.research);
+  const team = memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), env), undefined, { ...teamDocuments(run, env), research: paths.research });
 
   const loaded = loadContext(checkoutRoot(project), paths.key, persona.name, env, textsFor(lang).problems.repoFile, run.options.repoOnly);
   for (const warning of loaded.warnings) warn(`rein: ${warning}`);

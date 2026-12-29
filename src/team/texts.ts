@@ -14,6 +14,7 @@ export const TEAM_TEXT_NAMES = [
   'team-preamble-worktree',
   'team-preamble-main',
   'team-specs-tracked',
+  'team-documents-english',
   'team-notes',
   'team-notes-lead',
   'team-description',

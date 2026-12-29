@@ -11,12 +11,14 @@ import { matchLang } from '../lang.js';
 import { reinStateDir } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { projectKeyDir, projectPaths } from '../project.js';
+import { saveTranslation, translationChoice } from '../project-answers.js';
 import { refused } from '../say.js';
 import { printOut, printWhole } from '../terminal.js';
 import { collect, type Source } from './collect.js';
 import { readPage, type ReadLang } from './page.js';
 import { renderDocuments, type Copied } from './render.js';
 import { textLang } from './text-lang.js';
+import { translateForReading, writeKnownCopies, type TranslationPorts } from './translation.js';
 
 export interface ReadPorts {
   cwd: string;
@@ -24,9 +26,13 @@ export interface ReadPorts {
   platform?: NodeJS.Platform;
   /** The language of the menu, for the page's own words. */
   lang: string;
-  texts: MenuTexts['read'];
+  texts: MenuTexts;
   /** The ids of the project's recorded teams, for their boards. */
   runs: readonly string[];
+  /** Turns the translation of this project's documents on or off (ADR 0034). */
+  translate?: boolean;
+  /** There where a person can answer and stop it. */
+  translation?: TranslationPorts;
 }
 
 /** Writes `page` over rein's own page of this project, through no link. */
@@ -52,7 +58,7 @@ function sshTarget(env: NodeJS.ProcessEnv): string {
 }
 
 /** What to do with the written file: nothing is opened, and over SSH it is on another machine. */
-function sayNext(file: string, { env, platform = process.platform, texts: t }: ReadPorts): void {
+function sayNext(file: string, { env, platform = process.platform, texts: { read: t } }: ReadPorts): void {
   if (env.SSH_CONNECTION || env.SSH_TTY) {
     printOut(t.scp);
     const from = `${sshTarget(env)}:${file}`;
@@ -72,15 +78,35 @@ function sayNext(file: string, { env, platform = process.platform, texts: t }: R
 const copySource = ({ copies, file, path, text }: Source): CopySource | undefined => copies && { group: copies, name: basename(file), label: path, text };
 
 /** What there is of `source` in the language of the copies in `store`. */
-function copyIn(store: CopyStore, lang: ReadLang, source: Source): Copied | undefined {
+function copyIn(store: CopyStore, lang: ReadLang, source: Source, off: boolean): Copied | undefined {
   const known = copySource(source);
   if (!known || textLang(source.text) === lang) return undefined;
-  return readCopy(store, known) ?? (hasOldCopy(store, known) ? 'changed' : 'new');
+  const copy = readCopy(store, known);
+  // Where nothing is translated, a document in English lacks nothing.
+  if (copy || off) return copy;
+  return hasOldCopy(store, known) ? 'changed' : 'new';
 }
 
-export function runRead(ports: ReadPorts): void {
-  const { cwd, env, platform = process.platform, texts: t } = ports;
+/** Keeps the person's choice, and says it. */
+function chooseTranslation({ cwd, env, texts: { read: t }, translate, translation }: ReadPorts, lang: ReadLang): void {
+  if (translate === undefined) return;
+  // Off needs nobody: it sends less.
+  if (translate && !translation) throw refused((x) => x.read.translation.person);
+  saveTranslation(cwd, { off: !translate }, env);
+  printOut(translate ? t.translation.on : t.translation.off);
+  if (translate && lang !== 'pt-BR') printOut(t.translation.english);
+}
+
+/** The newest first: what the person is most likely to open. */
+function newestFirst(sources: readonly Source[]): Source[] {
+  const changed = new Map(sources.map(({ file }) => [file, lstatSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0]));
+  return sources.toSorted((a, b) => changed.get(b.file)! - changed.get(a.file)!);
+}
+
+export async function runRead(ports: ReadPorts): Promise<void> {
+  const { cwd, env, platform = process.platform, texts: { read: t } } = ports;
   const lang = (matchLang(ports.lang, ['en', 'pt-BR']) ?? 'en') as ReadLang;
+  chooseTranslation(ports, lang);
   const { project, sources, leftOut } = collect(cwd, env, ports.runs, lang);
   const sayLeftOut = () => {
     if (!leftOut.length) return;
@@ -94,11 +120,19 @@ export function runRead(ports: ReadPorts): void {
   }
   const { key } = projectPaths(cwd, env, () => {});
   const store: CopyStore = { folder: join(projectKeyDir(key, env), 'copies', lang), env };
-  const documents = renderDocuments(sources, lang, (source) => (lang === 'en' ? undefined : copyIn(store, lang, source)));
-  const file = writePage(env, key, readPage({ project, made: new Date(), lang, documents, leftOut }));
+  const { off } = translationChoice(cwd, env);
+  const write = (): string => {
+    const documents = renderDocuments(sources, lang, (source) => (lang === 'en' ? undefined : copyIn(store, lang, source, off)));
+    return writePage(env, key, readPage({ project, made: new Date(), lang, documents, leftOut }));
+  };
+  const translation = lang === 'pt-BR' && ports.translation && !off ? { cwd, env, store, lang, texts: ports.texts, ports: ports.translation } : undefined;
+  const known = translation && (await writeKnownCopies(newestFirst(sources).flatMap((source) => copySource(source) ?? []), translation));
+  const file = write();
   printOut(t.written(sources.length));
   printWhole(`  ${plain(file)}`);
   printOut(platform === 'win32' ? `${t.private} ${t.windows}` : t.private);
   sayLeftOut();
   sayNext(file, ports);
+  known?.sayKnown();
+  if (translation && known?.plans.length && (await translateForReading(known.plans, translation))) write();
 }

@@ -60,6 +60,8 @@ Two `AskUserQuestion` calls at most, up to four questions each. Put your suggest
 1. One session or a team; the language the sessions answer in (the one the person writes in, suggested, or one they name); where rein's files live ("in the repository, shared with whoever clones it" or "only on this machine"); what sessions may do without asking. Always ask the last one.
 2. For a team: the roles that start, and whether the lead may add more; the cost level; where members work (a git worktree for each one that writes code, or all in this folder); the limit on the use of their plan (the default first, "no limit" next). For one session: the role, model and effort.
 
+When the person reads in Portuguese and the project's documents are in English, say in the text of the language question that `rein read --pt` translates them for the person to read, with some of their plan. The agents go on reading the original. It is not a choice of this setup.
+
 For what sessions may do without asking, give these three, each with what it does:
 
 - `auto`, your suggestion for a team: a second model checks each action and refuses what looks unsafe, and the rest runs. A member that is refused does not wait: it tells the lead. It needs an account and a model that have it, and behind a gateway it may not work.

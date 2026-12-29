@@ -52,6 +52,12 @@ it('opens Claude Code with the skill running, in the language of the menu, askin
   expect(offerPlan).toHaveBeenCalledWith(expect.objectContaining({ starts: true, changes: true }));
 });
 
+it('names no language to answer in where the person chose none', async () => {
+  reviews('later');
+  await open();
+  expect(argsOf(0).at(-1)).toBe('/rein:setup');
+});
+
 it('goes back to the same conversation when the person wants to change the plan', async () => {
   reviews('change', 'later');
   await open();

@@ -3,7 +3,7 @@
  * them only regular `.md` files with no link in any part of the path below the project's root or its private folder.
  * Nothing else is opened. It writes nothing.
  */
-import { existsSync, lstatSync, readdirSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { byCode } from '../by-code.js';
 import type { CopyGroup } from '../copies/store.js';
@@ -11,7 +11,7 @@ import { readPlain } from '../fs-util.js';
 import { checkoutRoot } from '../locations.js';
 import { FACTS } from '../memory/facts.js';
 import { keyLine, NOTE_NAME } from '../notes.js';
-import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir, projectPersonaDir } from '../personas.js';
+import { ALL_COMPLEMENT, builtinPersonaNames, PERSONA_NAME, privatePersonaDir, projectPersonaDir } from '../personas.js';
 import { projectKeyDir, projectPaths } from '../project.js';
 import { stateDir } from '../run-paths.js';
 import { REIN_DIR } from '../storage.js';
@@ -125,14 +125,22 @@ function places(cwd: string, env: NodeJS.ProcessEnv, runs: readonly string[], la
   const builtins = new Set([ALL_COMPLEMENT, ...builtinPersonaNames()]);
   /** The files of a personas folder: what adds to rein's personas, read from English alone, and the project's own personas. */
   const instructions = (personas: string, layer: 'private' | 'repo'): Place[] => {
-    const own = (tag: ReadLang) => join(personas, tag);
-    const persona = (name: string): boolean => !builtins.has(name.slice(0, -3));
-    // One that a person wrote in the language of the page is shown in place of the English one.
-    const theirs = (name: string): boolean => lang !== 'en' && existsSync(join(own(lang), name));
+    const other = lang === 'en' ? 'pt-BR' : 'en';
+    const named = (name: string): boolean => PERSONA_NAME.test(name.slice(0, -3));
+    const persona = (name: string): boolean => named(name) && !builtins.has(name.slice(0, -3));
+    const from = (tag: ReadLang, takes: (name: string) => boolean): Place[] =>
+      folder('instructions', join(personas, tag), { takes, ...(tag === 'en' ? { copies: `persona-${layer}` } : {}) });
+    // One that a person wrote in the language of the page is shown in place of the other, when it can be.
+    const shown = (name: string): boolean => {
+      const [at] = folder('instructions', join(personas, lang));
+      if (!at || folderState(at) !== 'folder') return false;
+      const found = contents(join(personas, lang, name));
+      return 'bytes' in found && keyLine(found.bytes.toString('utf8')) === undefined;
+    };
     return [
-      ...folder('instructions', own('en'), { takes: (name) => !persona(name), copies: `context-${layer}` }),
-      ...folder('instructions', own('en'), { takes: (name) => persona(name) && !theirs(name), copies: `persona-${layer}` }),
-      ...(lang === 'en' ? [] : folder('instructions', own(lang), { takes: persona })),
+      ...folder('instructions', join(personas, 'en'), { takes: (name) => named(name) && !persona(name), copies: `context-${layer}` }),
+      ...from(lang, persona),
+      ...from(other, (name) => persona(name) && !shown(name)),
     ];
   };
   const teams = stateDir(env);
