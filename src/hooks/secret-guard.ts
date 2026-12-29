@@ -137,7 +137,9 @@ async function main(): Promise<void> {
   const input = JSON.parse(readFileSync(0, 'utf8')) as HookInput;
   if (input.hook_event_name === 'UserPromptSubmit') {
     const reason = await promptRefusal(input, process.argv[2] ?? 'en');
-    if (reason) process.stdout.write(JSON.stringify({ decision: 'block', reason }));
+    // Without the flag Claude Code writes the stopped message, value and all, into the session's record on this machine.
+    const hookSpecificOutput = { hookEventName: 'UserPromptSubmit', suppressOriginalPrompt: true };
+    if (reason) process.stdout.write(JSON.stringify({ decision: 'block', reason, hookSpecificOutput }));
     return;
   }
   const why = await toolRefusal(input);
