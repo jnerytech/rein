@@ -43,7 +43,7 @@ export function userConfigFile(env: NodeJS.ProcessEnv): string {
 }
 
 /** `config.json`: empty when there is none. One that cannot be read stops the start, rather than a fall back to the default. */
-function readUserConfig(env: NodeJS.ProcessEnv): { worktrees?: unknown } {
+export function readUserConfig(env: NodeJS.ProcessEnv): { worktrees?: unknown; log?: unknown } {
   const file = userConfigFile(env);
   let data: unknown;
   try {

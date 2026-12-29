@@ -23,6 +23,33 @@ export const drawnRefusal = (text: string, drawn: Drawn): RefusedError => new Re
 /** A worded error of a class of its own, such as `FolderError`, which callers tell apart. */
 export const errorOf = <E extends UsageError>(Kind: new (message: string, localized: Worded) => E, worded: Worded): E => new Kind(worded(MENU_TEXTS.en), worded);
 
+/**
+ * The name in the catalogue of the text `worded` reads, such as `contextErrors.link`, for the log (ADR 0035): it is run
+ * with a stand-in for the texts that notes the first two names read. Undefined when it reads none, or one that is not
+ * there, and whenever it cannot be run this way.
+ */
+export function textNameOf(worded: Worded): string | undefined {
+  const read: string[] = [];
+  const standIn = (depth: number): unknown =>
+    new Proxy(function text() {}, {
+      get: (_, key) => {
+        // What turns a text into a string, as a template does.
+        if (typeof key === 'symbol') return () => '';
+        if (depth < 2 && read.length === depth) read.push(key);
+        return standIn(depth + 1);
+      },
+      apply: () => '',
+    });
+  try {
+    worded(standIn(0) as MenuTexts);
+  } catch {
+    // What it read before it failed is still its name.
+  }
+  const [group = '', entry = ''] = read;
+  const texts = MENU_TEXTS.en as unknown as Record<string, object>;
+  return Object.hasOwn(texts, group) && Object.hasOwn(texts[group]!, entry) ? `${group}.${entry}` : undefined;
+}
+
 /** What `err` says to a person who reads `texts`: its wording when the catalog has one, else its own message. */
 export function saidIn(err: unknown, texts: MenuTexts): string {
   if (err instanceof UsageError && err.localized) return err.localized(texts);

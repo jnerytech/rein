@@ -32,6 +32,8 @@ async function main(): Promise<void> {
     console.log(version());
     return;
   }
+  // The log of this run (ADR 0035). Not for `--version`, above, which loads nothing more.
+  (await import('./log.js')).logRun(process.argv.slice(2));
   // `rein note` is run by sessions, many times: it needs no persona, menu or other command.
   if (command === 'note' && !rest.includes('-h') && !rest.includes('--help')) {
     // It asks git where the repository is once, as the start of a session does.
@@ -54,10 +56,22 @@ async function sayInputClosed(): Promise<void> {
   process.stdout.write(`\n${(await menuTexts()).inputClosed}\n`);
 }
 
+/** The `error` line of the log: the name of the text of a refusal, else where rein failed. */
+async function noteError(err: unknown): Promise<void> {
+  try {
+    const [{ errorFields, logEvent }, { textNameOf }] = await Promise.all([import('./log.js'), import('./say.js')]);
+    const worded = err instanceof UsageError ? err.localized : undefined;
+    logEvent('error', { ...errorFields(err, !(err instanceof UsageError)), text: worded && textNameOf(worded) });
+  } catch {
+    // A cut install: what failed is still said.
+  }
+}
+
 /** What a failed command says, and its exit code. */
 async function fail(err: unknown): Promise<never> {
   if (err instanceof InputClosed) await sayInputClosed();
   if (err instanceof MenuCancelled) process.exit(130);
+  await noteError(err);
   const { printErr, showMessage } = await import('./terminal.js');
   if (err instanceof UsageError) {
     // What the catalog does not word stays English, with its hint. So does `rein mcp`, whose usage is English only.

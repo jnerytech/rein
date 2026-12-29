@@ -1,0 +1,309 @@
+/** rein's own log and `rein report` (ADR 0035). */
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { COMMANDS } from '../src/args.js';
+import {
+  ALL_BYTES,
+  checkedLine,
+  COMMAND_WORDS,
+  commandWords,
+  DAY_BYTES,
+  DAY_BYTES_FAILED,
+  EVENTS,
+  errorFields,
+  KEPT_DAYS,
+  logEvent,
+  logOn,
+  logsDir,
+  startFields,
+} from '../src/log.js';
+import { MENU_TEXTS } from '../src/menu-texts.js';
+import { REPORT_DAYS, runLog, runReport } from '../src/report.js';
+import { textNameOf } from '../src/say.js';
+import { tmpDir } from './fakes/tmp.js';
+
+const NOW = new Date('2026-12-28T12:00:00Z');
+
+/** A machine of its own, with the log on. */
+function machine(): NodeJS.ProcessEnv {
+  const base = tmpDir('rein-log-');
+  return { PATH: process.env.PATH, HOME: base, USERPROFILE: base, XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state') };
+}
+
+const dayFile = (env: NodeJS.ProcessEnv, day = '2026-12-28'): string => join(logsDir(env), `${day}.jsonl`);
+const lines = (env: NodeJS.ProcessEnv): Record<string, unknown>[] =>
+  readFileSync(dayFile(env), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+/** A value each field takes. */
+const GOOD: Record<string, Record<string, unknown>> = {
+  start: { cmd: ['team', 'resume'], opts: ['--tier'], node: '26.15.0', os: 'linux', arch: 'arm64', tmux: true, term: 'tmux-256color', cols: 80, rows: 24, tty: true, lang: 'pt-BR' },
+  end: { code: 2, ms: 1200 },
+  error: { text: 'commandErrors.needsValue', kind: 'UsageError', code: 'ENOENT', at: ['team/start.js:12'] },
+  session: { do: 'resume', role: 'member', tier: 'high', mode: 'yolo', own: true, conn: 'gateway', host: 'tmux', ok: false },
+  question: { how: 'screen', q: 'fact', answer: 'left', ms: 90 },
+  hook: { hook: 'lead-guard', why: 'command' },
+};
+
+/** What must never get in, whichever field it is put in. */
+const PRIVATE = ['/home/ana/shop', 'ana@example.com', 'sk-ant-api03-abcdefghijklmnop', 'deploy the shop now', 'C:\\Users\\ana', 'https://gateway.example.com/v1'];
+
+describe('the fields of a line', () => {
+  it('has a case for every event and every field of it', () => {
+    expect(Object.keys(GOOD)).toEqual(Object.keys(EVENTS));
+    for (const [event, fields] of Object.entries(EVENTS)) expect(Object.keys(GOOD[event]!)).toEqual(Object.keys(fields));
+  });
+
+  it.each(Object.keys(EVENTS))('writes the fields of %s as they are', (event) => {
+    const env = machine();
+    logEvent(event, GOOD[event]!, env, NOW);
+    expect(lines(env)).toEqual([{ t: '2026-12-28T12:00:00Z', v: expect.any(String), id: expect.stringMatching(/^[0-9a-f]{6}$/), pr: expect.stringMatching(/^[0-9a-f]{8}$/), e: event, ...GOOD[event] }]);
+  });
+
+  it.each(Object.keys(EVENTS))('keeps nothing private in any field of %s, nor a field it does not know', (event) => {
+    for (const value of PRIVATE) {
+      const fields = Object.fromEntries(Object.keys(EVENTS[event]!).flatMap((name) => [[name, value]]));
+      const listed = Object.fromEntries(Object.keys(EVENTS[event]!).map((name) => [name, [value]]));
+      for (const given of [fields, listed, { note: value, path: value }]) {
+        const line = checkedLine({ t: '2026-12-28T12:00:00Z', e: event, ...given });
+        expect(JSON.stringify(line)).not.toContain(JSON.stringify(value).slice(1, -1));
+      }
+    }
+  });
+
+  it('is no line without its event or its time', () => {
+    for (const value of [null, 'text', [], {}, { e: 'start' }, { t: '2026-12-28T12:00:00Z', e: 'prompt' }]) expect(checkedLine(value)).toBeUndefined();
+  });
+});
+
+describe('the command of a run', () => {
+  it('knows every command of rein and its words', () => {
+    for (const word of [...Object.keys(COMMANDS), ...Object.values(COMMANDS).flat()]) expect(COMMAND_WORDS).toContain(word);
+  });
+
+  it.each([
+    [[], ['launch']],
+    [['--developer'], ['launch']],
+    [['--pt', 'team', 'resume', 'shop-team-01'], ['team', 'resume']],
+    [['--lang', 'pt-BR', 'project', 'store', 'external'], ['project', 'store']],
+    [['team', 'add', 'status'], ['team', 'add']],
+    [['fix', 'the', 'status'], ['other']],
+    [['read', 'the', 'spec'], ['read']],
+    [['developer'], ['other']],
+  ])('%j is told apart as %j', (argv, words) => {
+    expect(commandWords(argv)).toEqual(words);
+  });
+
+  it('keeps the names of the options and none of their values', () => {
+    const fields = startFields(['team', '--tier=high', '--developer', '--model', 'secret-model', '--', '--tier'], { TERM: 'xterm', REIN_LANG: 'pt' });
+    expect(fields).toMatchObject({ cmd: ['team'], term: 'xterm', lang: 'pt-BR' });
+    expect(checkedLine({ t: '2026-12-28T12:00:00Z', e: 'start', ...fields })!.opts).toEqual(['--tier', '--model']);
+  });
+});
+
+describe('the name of the text of a refusal', () => {
+  it('is that of every text of the catalogue, whatever it is called with', () => {
+    for (const [group, entries] of Object.entries(MENU_TEXTS.en)) {
+      for (const [entry, value] of Object.entries(entries as Record<string, unknown>)) {
+        const read = textNameOf((t) => {
+          const got = (t as unknown as Record<string, Record<string, unknown>>)[group]![entry] as (...args: unknown[]) => string;
+          return typeof value === 'function' ? got('one', 'two') : String(got);
+        });
+        expect(read).toBe(`${group}.${entry}`);
+      }
+    }
+  });
+
+  it('is none for a text of no catalogue, and never a failure', () => {
+    expect(textNameOf(() => 'Usage: rein x')).toBeUndefined();
+    expect(textNameOf((t) => (t as unknown as Record<string, Record<string, string>>)['ana']!['shop']!)).toBeUndefined();
+    expect(
+      textNameOf(() => {
+        throw new Error('no');
+      }),
+    ).toBeUndefined();
+    expect(textNameOf((t) => t.commandErrors.needsValue('--x') + t.commandErrors.reviewRunning)).toBe('commandErrors.needsValue');
+  });
+});
+
+describe('the fields of a failure', () => {
+  it('has the class and the code, and no message or path', () => {
+    const err = Object.assign(new TypeError('/home/ana/shop is broken'), { code: 'ENOENT' });
+    const fields = errorFields(err, true);
+    expect(fields).toMatchObject({ kind: 'TypeError', code: 'ENOENT' });
+    expect(JSON.stringify(fields)).not.toContain('ana');
+    expect(errorFields('text', false)).toEqual({ kind: 'other', code: undefined });
+  });
+});
+
+describe('the files of the log', () => {
+  it('are for their owner alone', () => {
+    const env = machine();
+    logEvent('end', GOOD.end!, env, NOW);
+    if (process.platform !== 'win32') expect([statSync(logsDir(env)).mode & 0o777, statSync(dayFile(env)).mode & 0o777]).toEqual([0o700, 0o600]);
+  });
+
+  it('give a project the same code each time, and another project another', () => {
+    const env = machine();
+    for (let i = 0; i < 2; i++) logEvent('end', GOOD.end!, env, NOW);
+    const [a, b] = lines(env);
+    expect(a!.pr).toBe(b!.pr);
+    const other = machine();
+    logEvent('end', GOOD.end!, other, NOW);
+    expect(lines(other)[0]!.pr).not.toBe(a!.pr);
+  });
+
+  it('are not written with the log off', () => {
+    const off = { ...machine(), REIN_LOG: '0' };
+    logEvent('end', GOOD.end!, off, NOW);
+    expect(existsSync(logsDir(off))).toBe(false);
+    for (const config of ['{"log":false}', '{', '[]', '"x"']) {
+      const env = machine();
+      mkdirSync(join(env.XDG_CONFIG_HOME!, 'rein'), { recursive: true });
+      writeFileSync(join(env.XDG_CONFIG_HOME!, 'rein', 'config.json'), config);
+      expect([config, logOn(env)]).toEqual([config, false]);
+      logEvent('end', GOOD.end!, env, NOW);
+      expect(existsSync(logsDir(env))).toBe(false);
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('are never written through a link, and a failure says nothing', () => {
+    const env = machine();
+    const target = join(env.HOME!, 'theirs');
+    writeFileSync(target, 'kept');
+    mkdirSync(logsDir(env), { recursive: true });
+    symlinkSync(target, dayFile(env));
+    expect(() => logEvent('end', GOOD.end!, env, NOW)).not.toThrow();
+    expect(readFileSync(target, 'utf8')).toBe('kept');
+
+    const linked = machine();
+    const elsewhere = tmpDir('rein-log-elsewhere-');
+    mkdirSync(join(linked.XDG_STATE_HOME!, 'rein'), { recursive: true });
+    symlinkSync(elsewhere, logsDir(linked));
+    logEvent('end', GOOD.end!, linked, NOW);
+    expect(readdirSync(elsewhere)).toEqual([]);
+  });
+
+  it('keep the errors and failed ends of a day that is full', () => {
+    const env = machine();
+    mkdirSync(logsDir(env), { recursive: true });
+    writeFileSync(dayFile(env), `${'x'.repeat(DAY_BYTES)}\n`);
+    const size = () => statSync(dayFile(env)).size;
+    const full = size();
+    logEvent('start', GOOD.start!, env, NOW);
+    logEvent('end', { code: 0, ms: 1 }, env, NOW);
+    expect(size()).toBe(full);
+    logEvent('error', GOOD.error!, env, NOW);
+    logEvent('end', { code: 1, ms: 1 }, env, NOW);
+    expect(size()).toBeGreaterThan(full);
+    writeFileSync(dayFile(env), 'x'.repeat(DAY_BYTES_FAILED));
+    logEvent('error', GOOD.error!, env, NOW);
+    expect(size()).toBe(DAY_BYTES_FAILED);
+  });
+
+  it('keep 14 days and at most 5 MB', () => {
+    const env = machine();
+    mkdirSync(logsDir(env), { recursive: true });
+    const day = (back: number) => new Date(NOW.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+    for (let back = 1; back <= 20; back++) writeFileSync(dayFile(env, day(back)), 'x\n');
+    writeFileSync(join(logsDir(env), 'mine.txt'), 'not a day');
+    logEvent('end', GOOD.end!, env, NOW);
+    expect(readdirSync(logsDir(env)).filter((name) => name.endsWith('.jsonl')).sort()).toEqual(
+      Array.from({ length: KEPT_DAYS }, (_, back) => `${day(back)}.jsonl`).sort(),
+    );
+    expect(existsSync(join(logsDir(env), 'mine.txt'))).toBe(true);
+
+    const large = machine();
+    mkdirSync(logsDir(large), { recursive: true });
+    for (let back = 1; back <= 8; back++) writeFileSync(dayFile(large, day(back)), 'x'.repeat(DAY_BYTES));
+    logEvent('end', GOOD.end!, large, NOW);
+    const total = readdirSync(logsDir(large)).filter((name) => name.endsWith('.jsonl')).reduce((sum, name) => sum + statSync(join(logsDir(large), name)).size, 0);
+    expect(total).toBeLessThanOrEqual(ALL_BYTES - DAY_BYTES_FAILED + 1024);
+    expect(existsSync(dayFile(large, day(1)))).toBe(true);
+    expect(existsSync(dayFile(large, day(8)))).toBe(false);
+  });
+});
+
+describe('rein report', () => {
+  function report(env: NodeJS.ProcessEnv, days = REPORT_DAYS): { said: string[]; text: string } {
+    const cwd = tmpDir('rein-report-');
+    const said: string[] = [];
+    runReport(days, { cwd, env: { ...env, REIN_CLAUDE_BIN: join(cwd, 'none') }, texts: MENU_TEXTS.en.log, out: (line) => said.push(line), now: NOW });
+    const [name] = readdirSync(cwd);
+    expect(name).toBe('rein-report-20261228-120000.txt');
+    if (process.platform !== 'win32') expect(statSync(join(cwd, name!)).mode & 0o777).toBe(0o600);
+    return { said, text: readFileSync(join(cwd, name!), 'utf8') };
+  }
+
+  it('has the versions and the lines of the last days, each checked again', () => {
+    const env = machine();
+    logEvent('end', GOOD.end!, env, new Date('2026-12-20T12:00:00Z'));
+    logEvent('start', GOOD.start!, env, NOW);
+    const forged = { t: '2026-12-28T12:00:00Z', e: 'error', text: 'ana.shop', kind: 'UsageError', note: '/home/ana/shop' };
+    writeFileSync(dayFile(env), `${JSON.stringify(forged)}\nana@example.com\n{"e":"prompt"}\n`, { flag: 'a' });
+    const { said, text } = report(env);
+    expect(text).toMatch(/^rein report\nmade: 2026-12-28T12:00:00Z\nrein: \d/);
+    expect(text).toContain('"e":"start"');
+    expect(text).toContain('lines left out: 2');
+    expect(text).not.toContain('"e":"end"');
+    for (const value of ['ana', env.HOME!]) expect(text).not.toContain(value);
+    expect(said.join('\n')).toContain('2 lines of the log: start 1, error 1');
+    expect(said).toContain('Read it before you send it. rein sent nothing.');
+  });
+
+  it('writes a report with no log at all', () => {
+    expect(report(machine()).said.join('\n')).toContain('0 lines of the log');
+  });
+});
+
+describe('rein log', () => {
+  it('says whether the log is on, and turns it off and on, keeping the rest of the file', () => {
+    const env = machine();
+    const file = join(env.XDG_CONFIG_HOME!, 'rein', 'config.json');
+    mkdirSync(join(env.XDG_CONFIG_HOME!, 'rein'), { recursive: true });
+    writeFileSync(file, '{"other":1}');
+    const said: string[] = [];
+    const context = { cwd: env.HOME!, env, texts: MENU_TEXTS.en.log, out: (line: string) => said.push(line) };
+    runLog('off', context);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ other: 1, log: false });
+    expect(said).toEqual([MENU_TEXTS.en.log.off]);
+    runLog('on', context);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ other: 1, log: true });
+    expect(logOn(env)).toBe(true);
+  });
+});
+
+const cli = join(import.meta.dirname, '..', 'dist', 'cli.js');
+
+describe.skipIf(!existsSync(cli))('a run of rein', () => {
+  const run = (args: string[], env: NodeJS.ProcessEnv) => spawnSync(process.execPath, [cli, ...args], { cwd: env.HOME, env, encoding: 'utf8', timeout: 60_000 });
+  const written = (env: NodeJS.ProcessEnv): Record<string, unknown>[] =>
+    readdirSync(logsDir(env))
+      .filter((name) => name.endsWith('.jsonl'))
+      .flatMap((name) => readFileSync(join(logsDir(env), name), 'utf8').trim().split('\n'))
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+  it('writes its start, a refusal by name and its end', () => {
+    const env = machine();
+    const done = run(['report', '--days', '99'], env);
+    expect(done.status).toBe(2);
+    expect(written(env)).toMatchObject([
+      { e: 'start', cmd: ['report'], opts: ['--days'] },
+      { e: 'error', kind: 'UsageError', text: 'commandErrors.unknownOption' },
+      { e: 'end', code: 2 },
+    ]);
+  });
+
+  it('writes nothing for --version, and does the same with the log off', () => {
+    const env = machine();
+    run(['--version'], env);
+    expect(existsSync(logsDir(env))).toBe(false);
+    const on = run(['report', '--days', '99'], env);
+    const off = run(['report', '--days', '99'], { ...machine(), REIN_LOG: '0' });
+    expect([off.status, off.stdout, off.stderr]).toEqual([on.status, on.stdout, on.stderr]);
+  });
+});
