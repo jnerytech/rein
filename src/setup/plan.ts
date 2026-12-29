@@ -16,10 +16,11 @@ import { languageName, normalizeLang } from '../lang.js';
 import { nearCommand } from '../near-command.js';
 import { keyLine } from '../notes.js';
 import { DEFAULT_LANG, EFFORT_LEVELS, isEffort, isPermissionMode, isTier, PERMISSION_MODES, type PermissionMode, TIERS } from '../options.js';
-import { ALL_COMPLEMENT, complementNames, LEAD_PERSONA, parsePersonaFile, type PersonaCatalog, privatePersonaDir, projectPersonaDir } from '../personas.js';
+import { ALL_COMPLEMENT, complementNames, hasHeader, LEAD_PERSONA, parsePersonaFile, type PersonaCatalog, privatePersonaDir, projectPersonaDir } from '../personas.js';
 import { contextFiles, lookupProject, projectKeyDir } from '../project.js';
 import { configPathProblem, reinPathProblem } from '../rein-path.js';
 import { refused } from '../say.js';
+import { clean } from '../shared/clean-text.js';
 import { QUOTA_WINDOWS } from '../shared/quota.js';
 import { inWorkTree, isStorageMode, REIN_DIR, type StorageMode } from '../storage.js';
 import { isValidName, RESERVED_TEAM_NAMES, type TeamDef, validateTeam } from '../team/definition.js';
@@ -101,17 +102,24 @@ export function layerOf({ cwd, env }: PlanWorld, storage: StorageMode | undefine
   return defaultContextLayer(cwd, env) === 'repo' ? 'repo' : 'project';
 }
 
+/** What has a file of instructions. The file of a persona of the project's own is the persona itself (ADR 0017). */
+export const instructionNames = (): Set<string> => new Set([ALL_COMPLEMENT, ...complementNames()]);
+
+/** The first line that holds what looks like a key, also one that a character that does not show splits. */
+export const heldKey = (text: string): number | undefined => keyLine(text) ?? keyLine(clean(text));
+
 /**
  * The text at `path`, a file of instructions or the maintainer, never through a link, of the file or of a folder on its
- * way; undefined when there is none, or nothing that a plan may start from.
+ * way; undefined when there is none, and null for one that is there and that rein does not read.
  */
-export function presentText(path: string): string | undefined {
+export function presentText(path: string): string | null | undefined {
   const base = contextBase(path);
-  if (base === undefined || configPathProblem(base, ...CONTEXT_SEGMENTS, basename(path))) return undefined;
+  if (base === undefined || configPathProblem(base, ...CONTEXT_SEGMENTS, basename(path))) return null;
   // The `.rein` of a repository may be a link itself: git commits those.
-  if (basename(base) === REIN_DIR && reinPathProblem(dirname(base))) return undefined;
+  if (basename(base) === REIN_DIR && reinPathProblem(dirname(base))) return null;
   const read = safeRead(path, MAX_TEXT_BYTES);
-  return 'text' in read ? read.text : undefined;
+  if ('text' in read) return read.text;
+  return read.unreadable === 'missing' ? undefined : null;
 }
 
 // ---- The check ----
@@ -137,7 +145,7 @@ const unknownPersona = (name: unknown, known: ReadonlySet<string>): string => {
 };
 
 /** What no text that enters a prompt may have: nothing in it, too much, a key, or a character that does not show. */
-function checkInstructions(at: string, value: Fields, before: string | undefined, say: Say): value is { text: string; base: string | null } & Fields {
+function checkInstructions(at: string, value: Fields, before: string | null | undefined, say: Say): value is { text: string; base: string | null } & Fields {
   const { text, base } = value;
   if (typeof text !== 'string' || !text.trim()) {
     say(at, 'It has no text.');
@@ -145,15 +153,23 @@ function checkInstructions(at: string, value: Fields, before: string | undefined
   }
   if (base !== null && !(typeof base === 'string' && /^[0-9a-f]{64}$/.test(base))) say(at, 'Its base is not the hash of a file.');
   if (Buffer.byteLength(text) > MAX_TEXT_BYTES) say(at, `It is over ${MAX_TEXT_BYTES / 1024} KB.`);
-  const key = keyLine(text);
+  if (before === null) say(at, `There is a file already, and rein does not read it: a link, or over ${MAX_TEXT_BYTES / 1024} KB.`);
+  const key = heldKey(text);
   if (key !== undefined) say(at, 'It holds what looks like a key. Instructions hold none.', key);
-  for (const { n, chars } of checkText(before, text).findings.refused) say(at, `It has a character that does not show: ${chars.join(' ')}.`, n);
+  for (const { n, chars } of checkText(before ?? undefined, text).findings.refused) say(at, `It has a character that does not show: ${chars.join(' ')}.`, n);
   return true;
 }
 
-function checkContext(value: unknown, layer: PlannedContext['layer'], world: PlanWorld, personas: ReadonlySet<string>, say: Say): void {
+/** Why `name` has no file of instructions. */
+function notInstructions(name: unknown, names: ReadonlySet<string>, catalog: PersonaCatalog): string {
+  if (name === MAINTAINER) return `The maintainer is a persona: its section is === persona ${MAINTAINER} ===.`;
+  if (typeof name === 'string' && catalog.has(name)) return `${quoted(name)} is a persona of this project, and a plan does not write it: the person edits its file.`;
+  return unknownPersona(name, names);
+}
+
+function checkContext(value: unknown, layer: PlannedContext['layer'], world: PlanWorld, say: Say): void {
   if (!Array.isArray(value)) return say('context', 'It is not a list.');
-  const names = new Set([ALL_COMPLEMENT, ...complementNames(), ...personas]);
+  const names = instructionNames();
   const seen = new Set<unknown>();
   for (const file of value as unknown[]) {
     if (!isObject(file)) {
@@ -162,7 +178,7 @@ function checkContext(value: unknown, layer: PlannedContext['layer'], world: Pla
     }
     const { name } = file;
     if (typeof name !== 'string' || !names.has(name)) {
-      say('context', unknownPersona(name, names));
+      say('context', notInstructions(name, names, world.catalog));
       continue;
     }
     if (seen.has(name)) say(name, 'It is there twice.');
@@ -170,7 +186,9 @@ function checkContext(value: unknown, layer: PlannedContext['layer'], world: Pla
     unknownFields(file, ['name', 'layer', 'text', 'base'], name, say);
     // `global` among them: those instructions have a command of their own.
     if (file.layer !== layer) say(name, 'It does not go where this project keeps its files.');
-    else checkInstructions(name, file, presentText(contextPath(world, { name, layer })), say);
+    else if (checkInstructions(name, file, presentText(contextPath(world, { name, layer })), say) && hasHeader(file.text)) {
+      say(name, 'It starts with --- lines, as a persona does, and rein would not load it.');
+    }
   }
 }
 
@@ -181,7 +199,7 @@ function checkMaintainer(value: unknown, path: string, say: Say): void {
   if (!checkInstructions(at, value, presentText(path), say)) return;
   const persona = parsePersonaFile(value.text);
   if (!persona.description) say(at, 'It has no description between its first two --- lines.');
-  if (persona.name !== undefined && persona.name !== MAINTAINER) say(at, `Its name is ${quoted(persona.name)}, not ${MAINTAINER}.`);
+  if (persona.name !== MAINTAINER) say(at, `Between its first two --- lines it has: name: ${MAINTAINER}`);
   if (!persona.body) say(at, 'It has nothing after its front lines.');
   for (const problem of persona.invalid) say(at, plain(problem));
 }
@@ -304,7 +322,7 @@ export function checkPlan(value: unknown, world: PlanWorld): PlanProblem[] {
   if (team !== undefined && single !== undefined) say('kind', 'A plan starts a team or a single session, not both.');
   if (team !== undefined) checkTeam(team, lang, world, personas, say);
   if (single !== undefined) checkSingle(single, personas, say);
-  if (context !== undefined) checkContext(context, layer, world, personas, say);
+  if (context !== undefined) checkContext(context, layer, world, say);
   if (maintainer !== undefined) checkMaintainer(maintainer, maintainerPath(world, layer), say);
   return problems;
 }
@@ -322,10 +340,14 @@ function planFile({ cwd, env }: Pick<PlanWorld, 'cwd' | 'env'>): string {
   return join(base, FOLDER, FILE);
 }
 
-export function savePlan(plan: SetupPlan, world: Pick<PlanWorld, 'cwd' | 'env'>): void {
+/** Keeps the draft; false, with nothing written, for one that `readPlan` would find too long. */
+export function savePlan(plan: SetupPlan, world: Pick<PlanWorld, 'cwd' | 'env'>): boolean {
   const file = planFile(world);
+  const text = `${JSON.stringify(plan, null, 2)}\n`;
+  if (Buffer.byteLength(text) > MAX_PLAN_BYTES) return false;
   mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 });
-  writeFileAtomic(file, `${JSON.stringify(plan, null, 2)}\n`, 0o600);
+  writeFileAtomic(file, text, 0o600);
+  return true;
 }
 
 /** Whether a draft waits, valid or not. */

@@ -108,10 +108,10 @@ function teamOf(get: Get, lang: string | undefined, say: Say): unknown {
   return written({ name: get('name'), def });
 }
 
-/** The present text of a file the plan replaces, as its base. */
+/** The present text of a file the plan replaces, as its base. One that rein does not read is the check's to refuse. */
 function baseOf(path: string): string | null {
   const text = presentText(path);
-  return text === undefined ? null : hashOf(text);
+  return text === undefined || text === null ? null : hashOf(text);
 }
 
 type Get = (key: string) => string | undefined;

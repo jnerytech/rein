@@ -18,7 +18,7 @@ import { QUOTA_WINDOWS } from '../shared/quota.js';
 import { inWorkTree, storageFile } from '../storage.js';
 import { listTeams } from '../team/definition.js';
 import { LEAD_DENIED_COMMANDS } from '../team/lead-settings.js';
-import { CONTRACT, hasPlan, type PlanWorld } from './plan.js';
+import { CONTRACT, hasPlan, instructionNames, type PlanWorld } from './plan.js';
 
 /** The languages the menus, the personas and the team's texts are written in. */
 const LANGUAGES = ['en', 'pt-BR'];
@@ -81,7 +81,7 @@ export function setupFacts(world: PlanWorld, ports: FactsPorts): object {
     },
     machine: { system: systemName(ports.platform ?? process.platform, ports.release ?? release()), tmux: ports.hasTmux() },
     language: { current: ports.lang, choices: LANGUAGES },
-    context: names.flatMap((name) => {
+    context: [...instructionNames()].flatMap((name) => {
       const lines = instructionLines(world, name);
       return lines === undefined ? [] : [{ name, lines }];
     }),

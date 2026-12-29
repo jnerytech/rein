@@ -105,12 +105,30 @@ describe('the text of a plan', () => {
     ['a section with another name', 'plan: 1\n=== developr ===\ntext\n', 'context: No persona is called "developr". Did you mean "developer"?'],
     ['a section that is a path', 'plan: 1\n=== ../../all ===\ntext\n', 'context: No persona is called "../../all".'],
     ['a section with no text', 'plan: 1\n=== all ===\n\n', 'line 2, all: It has no text.'],
+    ['the maintainer as instructions', `plan: 1\n=== maintainer ===\ntext\n=== persona maintainer ===\n${MAINTAINER}`, 'context: The maintainer is a persona: its section is === persona maintainer ===.'],
+    ['front lines in instructions', 'plan: 1\n=== developer ===\n---\nname: developer\n---\ntext\n', 'line 2, developer: It starts with --- lines'],
+    ['a maintainer with no name', 'plan: 1\n=== persona maintainer ===\n---\ndescription: Keeps the shop\n---\ntext\n', 'line 2, persona maintainer: Between its first two --- lines it has: name: maintainer'],
+    ['a key that a character splits', `plan: 1\n=== all ===\nuse gh\u200bp_${'a1'.repeat(12)}\n`, 'line 3, all: It holds what looks like a key.'],
     ['another persona', 'plan: 1\n=== persona cook ===\ntext\n', 'line 2, persona cook: The only persona a plan writes is maintainer.'],
     ['a maintainer with no description', 'plan: 1\n=== persona maintainer ===\n# Maintainer\n', 'line 2, persona maintainer: It has no description'],
     ['a character that does not show', 'plan: 1\n=== all ===\n\ngood\nbad\u200b\n', String.raw`line 5, all: It has a character that does not show: \u{200b}.`],
     ['a key in the text', `plan: 1\n=== all ===\nuse ghp_${'a1'.repeat(12)}\n`, 'line 3, all: It holds what looks like a key.'],
   ])('is refused with %s, with its line', (_, text, said) => {
     expect(problemsOf(text)).toEqual(expect.arrayContaining([expect.stringContaining(said)]));
+  });
+
+  it("is refused with a persona of the project's own as instructions: that file is the persona", () => {
+    const at = world();
+    write(join(at.cwd, '.rein', 'personas', 'en', 'cook.md'), '---\nname: cook\ndescription: Cooks\n---\nCook.\n');
+    const here = { ...at, catalog: loadPersonas(builtinPersonaDir(), '/nonexistent', join(at.cwd, '.rein', 'personas')) };
+    expect(here.catalog.has('cook')).toBe(true);
+    expect(problemsOf('plan: 1\n=== cook ===\ntext\n', here)).toEqual([expect.stringContaining('"cook" is a persona of this project')]);
+  });
+
+  it('is refused over a file that is there and that rein does not read', () => {
+    const at = world();
+    write(contextPath(at, { name: 'all', layer: 'project' }), 'x'.repeat(64 * 1024 + 1));
+    expect(problemsOf('plan: 1\nfiles: private\n=== all ===\nafter\n', at)).toEqual([expect.stringContaining('line 3, all: There is a file already')]);
   });
 
   it('asks for a git repository for folders of their own and for git', () => {
@@ -216,6 +234,10 @@ describe('rein setup', () => {
       err: 'rein: the plan was not kept. One thing to correct:\n  line 3, permission: It is one of: yolo, default, acceptEdits, auto, plan.',
     });
     expect((await run(['save'], at, `plan: 1\n${'x'.repeat(256 * 1024)}`)).err).toContain('It is over 256 KB.');
+    // Shorter than that as text, and longer as the file that keeps it.
+    const quotes = `${'"'.repeat(60 * 1024)}\n`;
+    const long = await run(['save'], at, `plan: 1\n${['all', 'developer', 'reviewer'].map((name) => `=== ${name} ===\n${quotes}`).join('')}`);
+    expect(long).toMatchObject({ ok: false, err: expect.stringContaining('It is over 256 KB.') });
     expect(readPlan(at)).toEqual({ plan: { schemaVersion: 1, lang: 'en' } });
   });
 
@@ -226,6 +248,11 @@ describe('rein setup', () => {
     expect(await run(['show', 'all'], at)).toEqual({ ok: true, out: 'now\n', err: '' });
     write(contextPath(at, { name: 'all', layer: 'repo' }), `ghp_${'a1'.repeat(12)}\n`);
     expect(await run(['show', 'all'], at)).toMatchObject({ ok: false, out: '', err: 'rein: all: it holds what looks like a key, so it is not shown.' });
+    write(contextPath(at, { name: 'all', layer: 'repo' }), `ghp_\u200b${'a1'.repeat(12)}\n`);
+    expect(await run(['show', 'all'], at)).toMatchObject({ ok: false, out: '', err: 'rein: all: it holds what looks like a key, so it is not shown.' });
+    write(contextPath(at, { name: 'all', layer: 'repo' }), 'x'.repeat(64 * 1024 + 1));
+    expect(await run(['show', 'all'], at)).toMatchObject({ ok: false, out: '', err: 'rein: all: it is a link, or too long, so it is not read.' });
+    await expect(run(['show', 'maintainer'], at)).rejects.toThrow('Usage: rein setup');
     await expect(run(['show', '../../secret'], at)).rejects.toThrow('Usage: rein setup');
     await expect(run(['apply'], at)).rejects.toThrow('Usage: rein setup');
   });
