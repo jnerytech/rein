@@ -26,7 +26,7 @@ rein team <name> --repo-only                           # uma equipe salva
   membro que você retoma sozinha, fora da equipe, mantém a opção como uma sessão sozinha (abaixo).
 - **No menu da equipe:** numa equipe nova, escolha **Opções avançadas**, **Abrir** e **Só este repositório**. A tela de
   uma equipe salva tem o mesmo item. Ligar ali vale como digitar a opção.
-- **Com o `/rein:setup`:** o Claude sugere a opção para uma equipe nova cujos arquivos ficam no repositório. O plano do
+- **Com o `/rein:setup`:** o Claude sugere a opção para uma equipe nova. O plano do
   rein tem uma linha, **Isolada**, e diz acima das respostas o que fica de fora. Aplicar o plano inicia a equipe sem outra
   pergunta; os próximos inícios perguntam, como [abaixo](#a-partir-de-uma-equipe-salva).
 - **Uma sessão sozinha** não tem item no menu: digite `--repo-only`. A retomada o mantém: o rein registra, fora do
@@ -110,6 +110,25 @@ ligadas, e o início diz quais são.
   `settings.local.json` que o rein não sabe se é seu. Esses ficam de fora, e o início diz quantos são. Onde as suas
   configurações não dizem de onde vem um marketplace, o rein usa a origem que o Claude Code tem para ele; `claude
   plugin marketplace add <endereço>` põe a sua.
+
+## Usar uma coisa sua num projeto
+
+O rein ainda não tem uma lista do que entra da sua configuração pessoal. Até lá, ponha no projeto o que ele precisa:
+
+| Do que você precisa | O que fazer |
+|---|---|
+| Uma skill, um agente ou um comando | Copie para `.claude/skills/`, `.claude/agents/` ou `.claude/commands/` do repositório |
+| Um servidor MCP | Ponha a definição no `.mcp.json` da raiz do repositório, com cada segredo como `${NAME}`, e defina essa variável no seu terminal. O rein [pergunta uma vez](#aprovar-os-servidores-mcp-do-repositório) |
+| As suas instruções, do seu `CLAUDE.md` ou dos arquivos do rein para todos os projetos | Copie a parte necessária para os [arquivos de contexto](project-context.md) do projeto, que podem ficar só na sua máquina |
+| Um plugin | Numa sessão sozinha, digite `--plugin-dir <pasta>`. Para uma equipe ainda não há jeito |
+
+- **Faça commit do que você pôs no repositório** quando uma equipe trabalha nele: membros nas próprias
+  [worktrees](worktrees.md) recebem só o que está em commit. Todos que usam o repositório passam a ter aquilo, então
+  procure antes chaves e dados pessoais.
+- **Um conector da sua conta do claude.ai** não dá para copiar. Acrescente o mesmo serviço como servidor MCP do projeto,
+  quando ele tiver um.
+
+Se o projeto precisa de muito da sua configuração pessoal, inicie sem o `--repo-only`.
 
 ## O que ainda entra
 

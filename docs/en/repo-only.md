@@ -26,7 +26,7 @@ rein team <name> --repo-only                           # a saved team
   member that you resume on its own, outside the team, keeps it as a single session does (below).
 - **In the team menu:** for a new team, choose **Advanced options**, **Open**, then **Only this repository**. A saved
   team's screen has the same item. Turning it on there counts as typing the option.
-- **With `/rein:setup`:** Claude suggests it for a new team whose files are in the repository. rein's plan has a line,
+- **With `/rein:setup`:** Claude suggests it for a new team. rein's plan has a line,
   **Isolated**, and says above the answers what stays out. Applying the plan starts the team with no other question; the
   next starts ask, as [below](#from-a-saved-team).
 - **A single session** has no menu item: type `--repo-only`. A resume keeps it: rein records, outside the repository, which
@@ -108,6 +108,24 @@ start names them.
   `settings.local.json` that rein cannot tell is yours. Those stay out, and the start counts them. Where your settings
   do not say where a marketplace comes from, rein takes the source Claude Code has for it; `claude plugin marketplace
   add <address>` sets it to yours.
+
+## Use one of your own things in a project
+
+rein has no list yet of what comes in from your own setup. Until then, put what the project needs in the project:
+
+| What you need | What to do |
+|---|---|
+| A skill, an agent or a command | Copy it into `.claude/skills/`, `.claude/agents/` or `.claude/commands/` of the repository |
+| An MCP server | Add its definition to the `.mcp.json` at the repository's root, with each secret as `${NAME}`, and set that variable in your terminal. rein [asks you once](#approve-the-repositorys-mcp-servers) |
+| Your own instructions, from your `CLAUDE.md` or from rein's files for every project | Copy the part you need into the project's [context files](project-context.md), which can stay on your machine only |
+| A plugin | For a single session, type `--plugin-dir <folder>`. For a team there is no way yet |
+
+- **Commit what you put in the repository** when a team works there: members in their own [worktrees](worktrees.md) get
+  only what is committed. Everyone who uses the repository then has it, so look for keys and personal data first.
+- **A connector of your claude.ai account** cannot be copied. Add the same service as an MCP server of the project, where
+  it has one.
+
+If the project needs much of your own setup, start without `--repo-only`.
 
 ## What still gets in
 
