@@ -1,14 +1,10 @@
 /**
- * The one call a review makes (ADR 0026, section 3): `claude` with no tools, none of the project's settings, hooks,
- * skills or servers, given the candidates and the facts as data, and answering in a fixed format. It writes nothing:
- * src/memory/apply.ts does.
+ * The one call a review makes (ADR 0026, section 3), as src/claude-call.ts makes it: given the candidates and the facts as
+ * data, and answering in a fixed format. It writes nothing: src/memory/apply.ts does.
  */
-import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { callArgs, callClaude, type Caller } from '../claude-call.js';
 import { safeRead } from '../fs-util.js';
 import { keyLine, summary } from '../notes.js';
 import type { FactFile } from './facts.js';
@@ -20,14 +16,6 @@ export const REVIEW_TIMEOUT_MS = 5 * 60 * 1000;
 /** The most facts given whole; the others are one line each. */
 const MAX_WHOLE_FACTS = 20;
 const MAX_ANSWER_BYTES = 1 << 20;
-
-/** Where and as whom `claude` runs: the account and profile of the session or terminal that asks. */
-export interface Reviewer {
-  program: string;
-  env: NodeJS.ProcessEnv;
-  /** `--settings` that keep the connection of that session, as the user's own settings are not read. */
-  settings?: object;
-}
 
 const string = { type: 'string' };
 export const ANSWER_SCHEMA = {
@@ -104,14 +92,7 @@ export function builtinGuide(): string {
   return read.text;
 }
 
-export function reviewArgs(reviewer: Reviewer): string[] {
-  return [
-    '-p', '--model', MODEL, '--no-session-persistence',
-    '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands',
-    '--output-format', 'json', '--json-schema', JSON.stringify(ANSWER_SCHEMA),
-    ...(reviewer.settings ? ['--settings', JSON.stringify(reviewer.settings)] : []),
-  ];
-}
+export const reviewArgs = (reviewer: Caller): string[] => callArgs(reviewer, MODEL, ['--output-format', 'json', '--json-schema', JSON.stringify(ANSWER_SCHEMA)]);
 
 const isDecision = (value: unknown): value is Decision => {
   const entry = value as Record<string, unknown> | null;
@@ -129,31 +110,12 @@ export function readAnswer(output: string): Decision[] {
   return decisions.filter(isDecision);
 }
 
-/**
- * Asks `reviewer` and returns its decisions. It runs in an empty folder of its own, so that no `CLAUDE.md` of a project
- * reaches the question.
- */
-export function askReviewer(reviewer: Reviewer, prompt: string, timeoutMs: number = REVIEW_TIMEOUT_MS): Promise<Decision[]> {
-  const cwd = mkdtempSync(join(tmpdir(), 'rein-review-'));
-  const done = new Promise<Decision[]>((resolve, reject) => {
-    const child = spawn(reviewer.program, reviewArgs(reviewer), { cwd, env: reviewer.env, stdio: ['pipe', 'pipe', 'ignore'], timeout: timeoutMs, killSignal: 'SIGKILL' });
-    let output = '';
-    child.stdout.on('data', (chunk: Buffer) => {
-      output += chunk.toString();
-      if (output.length > MAX_ANSWER_BYTES) child.kill('SIGKILL');
-    });
-    // A `claude` that ends before it has read the question: its exit says why.
-    child.stdin.on('error', () => {});
-    child.on('error', reject);
-    child.on('close', (code, signal) => {
-      if (code !== 0) return reject(new Error(signal ? `claude did not answer in time, or said too much (${signal})` : `claude ended with ${code}`));
-      try {
-        resolve(readAnswer(output));
-      } catch {
-        reject(new Error('claude gave no answer in the format asked for'));
-      }
-    });
-    child.stdin.end(prompt);
-  });
-  return done.finally(() => rmSync(cwd, { recursive: true, force: true }));
+/** Asks `reviewer` and returns its decisions. */
+export async function askReviewer(reviewer: Caller, prompt: string, timeoutMs: number = REVIEW_TIMEOUT_MS): Promise<Decision[]> {
+  const output = await callClaude(reviewer, { args: reviewArgs(reviewer), input: prompt, timeoutMs, maxBytes: MAX_ANSWER_BYTES });
+  try {
+    return readAnswer(output);
+  } catch {
+    throw new Error('claude gave no answer in the format asked for');
+  }
 }

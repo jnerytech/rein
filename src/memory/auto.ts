@@ -5,6 +5,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Caller } from '../claude-call.js';
 import { takeLock } from '../file-lock.js';
 import { safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
 import { reinConfigDir } from '../locations.js';
@@ -19,7 +20,7 @@ import { FACTS, filesOfFacts, type FactFile } from './facts.js';
 import { planReview, writePlan, type Decision, type Plan, type PlanInput, type Why } from './apply.js';
 import { personalLine, thisMachine, toCheck } from './checks.js';
 import { INBOX, listCandidates, moveSubjects, purgeDone } from './inbox.js';
-import { askReviewer, checksOf, reviewPrompt, type Reviewer } from './review.js';
+import { askReviewer, checksOf, reviewPrompt } from './review.js';
 import { keepCopies } from './undo.js';
 
 export const TRIGGER_COUNT = 10;
@@ -154,7 +155,7 @@ export interface ReviewOptions {
   /** It runs by itself: the triggers, the day and the switch hold, and it only adds, discards or marks as known. */
   auto: boolean;
   /** Asked only when there is something to send. */
-  reviewer: () => Reviewer | Promise<Reviewer>;
+  reviewer: () => Caller | Promise<Caller>;
   /** Takes the lock file, for as long as the returned function is not called; it throws when another holds it. */
   lock: (file: string) => () => void;
   /** A team whose quota limit says stop. */

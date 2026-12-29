@@ -49,6 +49,7 @@ describe('looking programs up on PATH only', () => {
       .map((file) => file.split(sep).join('/'))
       .sort();
     expect(files).toEqual([
+      'claude-call.ts',
       'claude-cli.ts',
       'claude-settings.ts',
       'context-command.ts',
@@ -59,7 +60,6 @@ describe('looking programs up on PATH only', () => {
       'locations.ts',
       'mcp/team-tools.ts',
       'memory/background.ts',
-      'memory/review.ts',
       'report.ts',
       'setup/plugin.ts',
       'team/names.ts',
