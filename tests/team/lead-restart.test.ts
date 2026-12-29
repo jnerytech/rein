@@ -11,7 +11,7 @@ import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { lookupProject, projectKeyDir } from '../../src/project.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { leadSessionId } from '../../src/team/lead-place.js';
-import { leadOpensAgain, markWaiting, takeRestartRequest } from '../../src/team/lead-wait.js';
+import { leadOpensAgain, markReopened, markWaiting, takeRestartRequest } from '../../src/team/lead-wait.js';
 import { stateDir } from '../../src/team/registry.js';
 import { restartLead, restartWaits } from '../../src/team/restart.js';
 import { startTeam } from '../../src/team/start.js';
@@ -135,6 +135,31 @@ describe('a lead in tmux', () => {
     expect(existsSync(w.request)).toBe(false);
     expect(w.ports.restarts).toEqual([]);
     expect(w.ports.host.attached).toEqual([LEAD]);
+  });
+
+  it('a second terminal says the lead was opened again, when another one closed it for that', () => {
+    const w = world();
+    // The other terminal's rein closes the lead while this one is attached to it.
+    w.ports.host.attach = () => {
+      markReopened(RUN, w.ports);
+      w.ports.host.stop(LEAD);
+      return 0;
+    };
+    expect(attachMember(w.ports.runs.read(RUN), 'lead', w.ports)).toBe(0);
+    expect(w.said()).toContain('The lead was opened again from another terminal.');
+    expect(w.said()).toContain('rein team attach');
+    expect(w.said()).not.toContain('how is not known');
+  });
+
+  it('a mark of an earlier reopening says nothing of a lead that ends now', () => {
+    const w = world();
+    markReopened(RUN, { env: w.ports.env, now: () => new Date(NOW.getTime() - 60_000) });
+    w.ports.host.attach = () => {
+      w.ports.host.stop(LEAD);
+      return 0;
+    };
+    expect(attachMember(w.ports.runs.read(RUN), 'lead', w.ports)).toBe(1);
+    expect(w.said()).toContain('how is not known');
   });
 
   it('with a context file changed outside a review, an attach asks before it takes the terminal', () => {

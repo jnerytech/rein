@@ -119,7 +119,8 @@ novo com o que mudou, quando o turno da líder termina. O seu terminal sai da l�
 
 Depois o rein fecha a líder, reinicia os membros ociosos cujo contexto mudou (e nomeia um ocupado, com o comando para
 depois) e abre a líder na mesma conversa. Quando nada espera, ele pergunta se abre a líder de novo ou segue como está. O
-`rein team attach` pergunta o mesmo antes de tomar o terminal, quando algo espera.
+`rein team attach` pergunta o mesmo antes de tomar o terminal, quando algo espera. Outro terminal ligado à mesma líder diz
+que ela foi aberta de novo, e como voltar.
 
 Onde a líder roda num terminal comum, o `/restart` encerra a sessão e o `rein` que roda ali a abre de novo. Lá, um `/exit`
 sozinho também mostra uma configuração que espera, antes de encerrar.
