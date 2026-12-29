@@ -294,7 +294,8 @@ background with `/bg`. On native Windows that is every isolated session: start i
 - **The repository.** Its instructions, hooks and settings apply in full. Use this option to keep your setup out of a
   project, not to open a repository that you do not trust.
 - **A link to another file of yours.** A `CLAUDE.md` of the repository that is a link to a file outside it is read. rein
-  [refuses](#when-rein-refuses) only a link into your own Claude Code or rein folder.
+  [refuses](#when-rein-refuses) only a link into your own Claude Code or rein folder, and it does not see one inside a
+  git submodule, or one added after the start.
 
 This page was tried on Linux, with Claude Code 2.1.358. macOS, native Windows, company policies and a cloud provider were
 not tried.

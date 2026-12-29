@@ -304,7 +304,8 @@ Uma sessão que recebeu um arquivo desses, e não começou com `--bg`, não usa 
 - **O repositório.** As instruções, os hooks e as configurações dele valem por inteiro. Use a opção para deixar a sua
   configuração fora de um projeto, não para abrir um repositório em que você não confia.
 - **Um link para outro arquivo seu.** Um `CLAUDE.md` do repositório que é um link para um arquivo de fora dele é lido. O
-  rein só [recusa](#quando-o-rein-recusa) um link para a sua própria pasta do Claude Code ou do rein.
+  rein só [recusa](#quando-o-rein-recusa) um link para a sua própria pasta do Claude Code ou do rein, e não vê um link dentro de um
+  submódulo do git, nem um acrescentado depois do início.
 
 Esta página foi testada no Linux, com o Claude Code 2.1.358. macOS, Windows nativo, políticas de empresa e provedor de
 nuvem não foram testados.
