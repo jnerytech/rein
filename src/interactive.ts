@@ -7,6 +7,7 @@ import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand, terminalShell } from './command.js';
 import { withPersonaTuning } from './launch.js';
 import { saidIn } from './say.js';
+import { messageLines } from './message.js';
 import { withSetupSkill, withSoloHub } from './solo-hub.js';
 import { notedNames } from './solo-notes.js';
 import { writeFileAtomic } from './fs-util.js';
@@ -166,7 +167,8 @@ async function changeWorktrees(cwd: string, t: MenuTexts): Promise<void> {
 /** What the memory curator does here, said with what it reads before it is asked. Esc changes nothing. */
 async function changeMemory(choice: MemoryChoice, cwd: string, t: MenuTexts): Promise<void> {
   const line = t.memory.readsToo();
-  note([line.title, ...(line.text ?? [])].join('\n'), t.settings.memoryMenu);
+  // The commands it suggests are left out: the choice is asked right below.
+  note(messageLines({ title: line.title, text: line.text }, { width: undefined, colour: false, unicode: false }).join('\n'), t.settings.memoryMenu);
   const picked = await askStep(
     select<MemoryChoice>({
       message: t.settings.memoryAsk,

@@ -6,7 +6,7 @@ import type { Caller } from '../claude-call.js';
 import { oneLine } from '../notes.js';
 import { withProjectLock } from '../project-storage.js';
 import { factHash, factsOf } from './accepted.js';
-import { committedCheck, type Personal } from './checks.js';
+import type { Personal } from './checks.js';
 import { askCurator, type CuratorRun } from './curator.js';
 import { itemId, mark, type Item, type Memory } from './curator-items.js';
 import { SAID, type Proposal } from './curator-tools.js';
