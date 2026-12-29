@@ -213,7 +213,7 @@ describe('the warning about skipped permission checks (ADR 0012, section 5)', ()
     expect(() => requireNoQuestions(theRun(f), theRun(f).members, f.ports)).not.toThrow();
   });
 
-  it('is read by the real ports from the folders of the team and of the member', () => {
+  it('is read by the real ports: a project file cannot accept the warning, the user’s own settings can', () => {
     const f = fixture();
     const claude = join(f.repo, '..', '.claude');
     const worktree = join(f.repo, '..', 'worktree');
@@ -221,9 +221,12 @@ describe('the warning about skipped permission checks (ADR 0012, section 5)', ()
     // This machine may have a policy of its own, or be one whose policy rein does not read.
     const before = [...real.bypassWarnings(claude, f.repo, [worktree])];
     expect(before).toHaveLength(1);
+    // A settings.local.json in the team's or the member's folder, a project file, does not accept for the person.
     write(join(worktree, '.claude', 'settings.local.json'), '{"skipDangerousModePermissionPrompt":true}');
-    expect([...real.bypassWarnings(claude, f.repo, [worktree, f.repo])]).toEqual([...new Set(['settled', before[0]])]);
     write(join(f.repo, '.claude', 'settings.local.json'), '{"skipDangerousModePermissionPrompt":true}');
-    expect([...real.bypassWarnings(claude, f.repo, [f.repo])]).toEqual(['settled']);
+    expect([...real.bypassWarnings(claude, f.repo, [worktree, f.repo])]).toEqual(before);
+    // The person's own settings, read from the team's folder, do.
+    write(join(claude, 'settings.json'), '{"skipDangerousModePermissionPrompt":true}');
+    expect([...real.bypassWarnings(claude, f.repo, [worktree, f.repo])]).toEqual(['settled']);
   });
 });
