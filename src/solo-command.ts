@@ -233,7 +233,7 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name }, repoOnly: parsed.options.repoOnly });
   if (parsed.options.repoOnly && !parsed.printCmd) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: parsed.options.lang, drop: dropTypedInput });
   if (!parsed.printCmd) noteRepoOnly(parsed.options, resumed, texts);
-  const notes = soloSession(parsed.options.persona, parsed.options.lang);
+  const notes = soloSession(parsed.options.persona, parsed.options.lang, undefined, undefined, parsed.options.passthrough);
   const extras = {
     ...notes,
     solo: mergeSettings(notes?.solo, logSettings(process.cwd())),

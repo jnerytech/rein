@@ -67,7 +67,7 @@ async function openChosen(result: InteractiveResult, parsed: ActionOf<'interacti
   if (repoOnly) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: options.lang, drop: dropTypedInput });
   noteRepoOnly(options, resumed, texts);
   const guard = creatorGuard(target, personas, bin, texts, options.permission);
-  const unguarded = guard ? undefined : soloSession(options.persona, options.lang);
+  const unguarded = guard ? undefined : soloSession(options.persona, options.lang, undefined, undefined, options.passthrough);
   await openGuided({ bin, catalog: personas, options, guard, unguarded, refreshPrompt: false, userFlags: options.passthrough }, (args, hooks) =>
     runOpened(bin, args, hooks, target, personas, texts, options.permission),
   );

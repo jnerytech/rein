@@ -22,6 +22,7 @@ import { readAgentState } from './opencode/member-state.js';
 import { readCounter } from '../hooks/model-calls-guard.js';
 import { turnsDir } from '../run-paths.js';
 import { isAgentStateCurrent } from '../shared/agent-state.js';
+import { noteOwnPrompt } from '../memory/history-record.js';
 import { activeMembers, type RunMember, type TeamRun } from './registry.js';
 import { memberHost } from './ports.js';
 import { tmuxProgram } from './tmux.js';
@@ -697,7 +698,11 @@ function wakeMember(run: TeamRun, who: string, state: QuotaState | undefined, me
   // A member on another program is woken by the process that keeps it, through its server: nothing is typed for it.
   if (!member || member.program !== undefined) return;
   const now = ports.now().getTime();
-  const sent = live(member) === 'idle' ? memberHost(member, ports).send?.(member.host.id, textsFor(run.options.lang).quota.wakeText) : undefined;
+  const { wakeText } = textsFor(run.options.lang).quota;
+  const idle = live(member) === 'idle';
+  // Typed for the member, and so marked as the person's in its conversation.
+  if (idle) noteOwnPrompt(wakeText, run.cwd, ports.env);
+  const sent = idle ? memberHost(member, ports).send?.(member.host.id, wakeText) : undefined;
   const result = sent === 'text' ? 'failed' : sent;
   if (result === 'sent' || now - at > WAKE_GIVE_UP_MS) memory.woken = at;
   // A refusal is written to the record, so the lead's pane, `status` and `quota` say that this member sleeps; a success clears it.

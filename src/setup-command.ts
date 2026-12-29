@@ -10,6 +10,7 @@ import { creatorModeFlags } from './context-new.js';
 import { MenuCancelled } from './errors.js';
 import { languageName } from './lang.js';
 import { endLike, prepare, runSession } from './launch.js';
+import { noteOwnPrompt } from './memory/history-record.js';
 import { menuLanguage, type MenuLanguage } from './menu-language.js';
 import { DEFAULT_LANG, type LaunchOptions } from './options.js';
 import type { PersonaCatalog } from './personas.js';
@@ -86,6 +87,7 @@ export async function openSetupSession(language: MenuLanguage, catalog: PersonaC
     // Each time: the session before may have changed the project's settings.
     checkSoloProject([], texts);
     const prompt = isAgain ? 'The person read the plan in rein and wants to change it. Ask what to change, then draft and save it again.' : first;
+    noteOwnPrompt(prompt, process.cwd());
     const options: LaunchOptions = { lang, permission, session: isAgain ? 'resume' : 'new', ...(isAgain ? { resumeId: id } : { sessionId: id }), profile, passthrough: [...setupSkillArgs(), ...creatorModeFlags(permission), SAVES_DRAFT, prompt] };
     const args = prepare(catalog, withSoloHub(options), { solo: logSettings(process.cwd()), debugLog: { who: 'setup', session: id } });
     exportForHub(args, lang);
