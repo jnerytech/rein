@@ -31,6 +31,8 @@ import { printList } from './status-view.js';
 import { isLeadInTmux } from './run-state.js';
 import { endLeftoverServers } from './leftovers.js';
 import { randomTeamName, takenTeamNames } from './random-name.js';
+import type { RunProfile } from '../shared/run-record.js';
+import { folderEnv } from './account.js';
 import { AmbiguousRunError, findMember, refuseOlder, type TeamRun } from './registry.js';
 import { defaultTeamSource, findTeam, RESERVED_TEAM_NAMES, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
 import { teamCommandHelp, teamHelpText } from './help.js';
@@ -89,12 +91,14 @@ async function askAboutServers(repoOnly: boolean | undefined, cwd: string, lang:
 /**
  * The first-start screen of an isolated team (ADR 0036, section 5), in its folder. True when the person chose their own setup for this
  * start, which a resume does not offer. `onOpencode`: whether this team has a member on it, asked only when the screen shows.
+ * `recorded`: the Claude Code folder of a team that comes back, which its members read whatever this terminal's is.
  */
-async function choseOwnSetup(repoOnly: boolean | undefined, cwd: string, lang: string | undefined, onOpencode: () => boolean, resume: boolean): Promise<boolean> {
+async function choseOwnSetup(repoOnly: boolean | undefined, cwd: string, lang: string | undefined, onOpencode: () => boolean, resume: boolean, recorded?: RunProfile): Promise<boolean> {
   if (!repoOnly) return false;
   const { firstStart } = await import('../bring-screen.js');
   const opencode = async (): Promise<boolean> => onOpencode() || (await import('./opencode-here.js')).hasOpencodeMember(cwd);
-  return (await firstStart({ cwd, texts: textsFor(lang ?? DEFAULT_LANG), resume, opencode })) === 'own';
+  const env = recorded ? folderEnv(process.env, recorded) : process.env;
+  return (await firstStart({ cwd, env, texts: textsFor(lang ?? DEFAULT_LANG), resume, opencode })) === 'own';
 }
 
 /** What starts after the screen: the team as asked, or, with the person's own setup, not isolated and with all their personas. */
@@ -293,7 +297,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   if (result.kind === 'goBack') {
     goBack(result.run);
   } else if (result.kind === 'resume') {
-    await choseOwnSetup(result.run.options.repoOnly, result.run.cwd, result.run.options.lang, () => result.run.members.some((member) => member.program !== undefined), true);
+    await choseOwnSetup(result.run.options.repoOnly, result.run.cwd, result.run.options.lang, () => result.run.members.some((member) => member.program !== undefined), true, result.run.options.profile);
     await openSessionProject(result.run.cwd, catalog, result.run.options.lang, { repoOnly: result.run.options.repoOnly });
     await askAboutServers(result.run.options.repoOnly, result.run.cwd, result.run.options.lang);
     if (result.context) {
@@ -357,7 +361,7 @@ async function resumeCommand(args: ArgsOf<'resume'>): Promise<void> {
     if (waiting.kind === 'stopped') return endLike({ code: 1 });
     // The plan may have written a persona.
     if (waiting.kind === 'applied') catalog = projectCatalog(run.cwd);
-    await choseOwnSetup(run.options.repoOnly, run.cwd, run.options.lang, () => run.members.some((member) => member.program !== undefined), true);
+    await choseOwnSetup(run.options.repoOnly, run.cwd, run.options.lang, () => run.members.some((member) => member.program !== undefined), true, run.options.profile);
     await openSessionProject(run.cwd, catalog, run.options.lang, { repoOnly: run.options.repoOnly });
     await askAboutServers(run.options.repoOnly, run.cwd, run.options.lang);
   }

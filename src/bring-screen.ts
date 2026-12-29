@@ -153,19 +153,29 @@ function group(title: string, things: readonly Found[], note: (thing: Found) => 
   return { part: { lines: [...headings, ...messageLines({ title, rows }, view).slice(headings.length).filter(Boolean)], above: t.above(title, things.length) }, headings };
 }
 
-function groupsOf({ guards, kept, cited, rest }: Sorted, variables: number, { things, connectors, opencode }: Around, texts: MenuTexts): { parts: Part[]; headings: string[] } {
+/** Whether the person's variables pass with `thing`. */
+const isHooked = ({ kind }: Found): boolean => kind === 'hook' || kind === 'plugin';
+
+/**
+ * Says that the person's variables pass, where an answer lets them: any command of the session can read them, so no answer takes one
+ * that the screen did not tell of. `comes`: what comes in on Enter has them. Else a plugin that the project names, in the second answer.
+ */
+function passingLines({ guards, kept, cited }: Sorted, variables: number, t: Words): { comes: boolean; lines: string[] } {
+  const hooked = [...guards, ...kept].filter(isHooked).length;
+  const named = cited.some(isHooked) ? t.passingNamed(variables) : '';
+  const line = hooked ? t.passing(hooked, variables) : named;
+  return { comes: hooked > 0, lines: variables && line ? wrapWords(line, columns() - 5, '  ', '  ', true) : [] };
+}
+
+function groupsOf(what: Sorted, variables: number, { things, connectors, opencode }: Around, texts: MenuTexts): { parts: Part[]; headings: string[] } {
+  const { guards, kept, cited, rest } = what;
   const t = texts.bring.screen;
   const note = (thing: Found): string => noteOf(thing, things, texts);
   const broken = [...guards, ...cited].filter((thing) => thing.why);
   const working = group(t.guards, guards.filter((thing) => !thing.why), note, texts);
-  // Any command of the session can read them, so Enter takes none that the screen did not tell of.
-  const passing = variables && guards.length ? wrapWords(t.passing(guards.length, variables), columns() - 5, '  ', '  ', true) : [];
-  const groups = [
-    group(t.broken, broken, note, texts),
-    working,
-    group(t.kept, kept, note, texts),
-    group(t.cited, cited.filter((thing) => !thing.why), note, texts),
-  ].filter((one) => one !== undefined);
+  const brought = group(t.kept, kept, note, texts);
+  const inTexts = group(t.cited, cited.filter((thing) => !thing.why), note, texts);
+  const groups = [group(t.broken, broken, note, texts), working, brought, inTexts].filter((one) => one !== undefined);
   const counted = counts(rest, t);
   const left = [
     ...(counted && opencode && rest.some((thing) => thing.kind === 'instructions') ? [`${counted} (${texts.bring.state.opencode})`] : [counted]),
@@ -176,18 +186,19 @@ function groupsOf({ guards, kept, cited, rest }: Sorted, variables: number, { th
     const lines = [t.rest, ...left.flatMap((line) => wrapWords(line, columns() - 5, '    ', '    ', true))];
     groups.push({ part: { lines, above: t.above(t.rest, rest.length) }, headings: [t.rest] });
   }
-  // Under the guards, apart from their lines: it is not printed above with them, and is read beside the question.
-  const under = working ?? groups[0];
-  const parts = groups.flatMap((one): Part[] => (one === under && passing.length ? [one.part, ...passing, ''] : [one.part, '']));
+  // Under the group it is about, apart from its lines: it is not printed above with them, and is read beside the question.
+  const passing = passingLines(what, variables, t);
+  const under = (passing.comes ? (working ?? brought) : inTexts) ?? groups[0];
+  const parts = groups.flatMap((one): Part[] => (one === under && passing.lines.length ? [one.part, ...passing.lines, ''] : [one.part, '']));
   return { parts, headings: groups.flatMap(({ headings }) => headings) };
 }
 
 type Answer = 'guards' | 'cited' | 'choose' | 'own';
 
-function answers({ guards, cited }: Sorted, named: boolean, resume: boolean, t: Words): { value: Answer; label: string }[] {
+function answers({ guards, kept, cited }: Sorted, named: boolean, resume: boolean, t: Words): { value: Answer; label: string }[] {
   const names = cited.map((thing) => plain(thing.name));
   return [
-    { value: 'guards', label: t.onlyGuards(guards.length) },
+    { value: 'guards', label: t.onlyGuards(guards.length, kept.length) },
     ...(cited.length ? [{ value: 'cited' as const, label: t.withCited(guards.length, names) }] : []),
     ...(named ? [{ value: 'choose' as const, label: t.choose }] : []),
     ...(resume ? [] : [{ value: 'own' as const, label: t.own }]),

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readBringList } from '../src/bring.js';
+import { foundFor } from '../src/bring-found.js';
 import { firstStart, type FirstStart } from '../src/bring-screen.js';
 import { contextFolder } from '../src/context.js';
 import { MenuCancelled } from '../src/errors.js';
@@ -27,6 +28,8 @@ interface Has {
   skill?: boolean;
   instructions?: boolean;
   connectors?: boolean;
+  /** A plugin of theirs, `scanner`, with a hook at the start of a session. */
+  plugin?: boolean;
   /** The hook's program is not there. */
   missing?: boolean;
   /** What the project's CLAUDE.md says. */
@@ -56,6 +59,10 @@ function world(has: Has = { hook: true, server: true, skill: true, instructions:
     ...(has.connectors ? { claudeAiMcpEverConnected: ['claude.ai One'] } : {}),
   });
   if (has.hook && !has.missing) put('bin/no-force-push.sh', 'exit 0\n');
+  if (has.plugin) {
+    put('.claude/skills/scanner/.claude-plugin/plugin.json', { name: 'scanner' });
+    put('.claude/skills/scanner/hooks/hooks.json', { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'exit 0' }] }] } });
+  }
   if (has.skill) put('.claude/skills/notes/SKILL.md', '---\nname: notes\ndescription: Writes the notes\n---\nDo it.\n');
   stubHome(home);
   vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'));
@@ -122,6 +129,22 @@ describe('the first start of an isolated project', () => {
     expect(list().answered).toBe(true);
     // Answered: nothing is asked again.
     expect(await start()).toBeUndefined();
+  });
+
+  it('says that the variables pass where the answer that brings a plugin the project names would let them', async () => {
+    const { answer } = world({ plugin: true, variables: true, project: 'Uses scanner.' });
+    const { screen } = await answer([ENTER]);
+    expect(screen).toContain('Bring scanner@skills-dir');
+    expect(screen.replaceAll(/\n\S\s+/g, ' ')).toContain('With a plugin of yours, 1 variable of yours passes');
+  });
+
+  it('says that the variables pass with a hook that they had brought, which is no guard', async () => {
+    const { answer, repo, env } = world({ plugin: true, variables: true });
+    const found = foundFor(repo, env);
+    expect(found.add(found.things.find((thing) => thing.kind === 'plugin')!)).toBe(true);
+    const { screen } = await answer([ENTER]);
+    expect(screen).toContain('Only what I brought');
+    expect(screen.replaceAll(/\n\S\s+/g, ' ')).toContain('With it, 1 variable of yours passes');
   });
 
   it('brings what the project names too, when that is chosen', async () => {

@@ -72,8 +72,8 @@ export const bringEn = {
       above: (title: string, count: number): string => `${title}: ${count}, listed above`,
       question: 'What do you bring into this project? It is for you alone.',
       later: 'To change it later: rein bring',
-      onlyGuards: (guards: number): string => {
-        if (guards === 0) return "Only the project's setup";
+      onlyGuards: (guards: number, kept: number): string => {
+        if (guards === 0) return kept ? 'Only what I brought' : "Only the project's setup";
         return guards === 1 ? 'Only my guard' : 'Only my guards';
       },
       withCited: (guards: number, names: readonly string[]): string => {
@@ -88,6 +88,7 @@ export const bringEn = {
       passes: (names: string): string => `With a hook or a plugin of yours, these variables of yours pass: ${names}.`,
       instructionsFor: (persona: string | undefined): string => (persona === undefined ? 'your instructions to rein for every persona' : `your instructions to rein for the ${persona}`),
       passing: (guards: number, variables: number): string => `${guards === 1 ? 'With it' : 'With them'}, ${counted(variables, 'variable', 'variables')} of yours ${variables === 1 ? 'passes' : 'pass'}; see which in "Choose one by one".`,
+      passingNamed: (variables: number): string => `With a plugin of yours, ${counted(variables, 'variable', 'variables')} of yours ${variables === 1 ? 'passes' : 'pass'}; see which in "Choose one by one".`,
       unmarking: 'An unmarked guard stops protecting you in this project.',
       unprotected: (names: string): string => `No longer protects you in this project: ${names}.`,
       noConnectors: 'Sessions here do not have the connectors of your claude.ai account.',
@@ -165,8 +166,8 @@ export const bringPt: typeof bringEn = {
       above: (title, count) => `${title}: ${count}, na lista acima`,
       question: 'O que trazer para este projeto? Vale só para você.',
       later: 'Para mudar depois: rein bring',
-      onlyGuards: (guards) => {
-        if (guards === 0) return 'Só a configuração do projeto';
+      onlyGuards: (guards, kept) => {
+        if (guards === 0) return kept ? 'Só o que eu já trouxe' : 'Só a configuração do projeto';
         return guards === 1 ? 'Só a minha proteção' : 'Só as minhas proteções';
       },
       withCited: (guards, names) => {
@@ -181,6 +182,7 @@ export const bringPt: typeof bringEn = {
       passes: (names) => `Com um hook ou plugin seu, passam estas variáveis suas: ${names}.`,
       instructionsFor: (persona) => (persona === undefined ? 'suas instruções ao rein para todas as personas' : `suas instruções ao rein para a persona ${persona}`),
       passing: (guards, variables) => `Com ${guards === 1 ? 'ela' : 'elas'} ${variables === 1 ? 'passa' : 'passam'} ${counted(variables, 'variável sua', 'variáveis suas')}; veja quais em "Escolher um por um".`,
+      passingNamed: (variables) => `Com um plugin seu ${variables === 1 ? 'passa' : 'passam'} ${counted(variables, 'variável sua', 'variáveis suas')}; veja quais em "Escolher um por um".`,
       unmarking: 'Uma proteção desmarcada deixa de proteger você neste projeto.',
       unprotected: (names) => `Deixa de proteger você neste projeto: ${names}.`,
       noConnectors: 'As sessões daqui não têm os conectores da sua conta do claude.ai.',
