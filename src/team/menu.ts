@@ -591,7 +591,7 @@ function workplaceLines(t: MenuTexts, def: TeamDef, cwd: string): string[] {
     place = homePath(worktreesFolder(cwd, process.env).place);
   } catch (err) {
     if (!(err instanceof RefusedError)) throw err;
-    return [err.message];
+    return [saidIn(err, t)];
   }
   const needing = otherPrograms(def);
   return [t.workplace.apart(place, base.base, true), ...(needing.length ? [t.summary.worktreesNeeded(needing.join(', '))] : [])];

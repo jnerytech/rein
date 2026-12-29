@@ -965,6 +965,16 @@ describe('team menu: where members work', () => {
   const review = () => unfold(notes.findLast((n) => /^name +persona/m.test(n)));
   const question = 'Where should the members that write code work?';
 
+  it('says in the menu language why the folder of the worktrees cannot be named', async () => {
+    inRepo();
+    mkdirSync(join(process.env.XDG_CONFIG_HOME!, 'rein'), { recursive: true });
+    writeFileSync(join(process.env.XDG_CONFIG_HOME!, 'rein', 'config.json'), JSON.stringify({ worktrees: 'somewhere' }));
+    saveTeamFile(userTeams(), 'mine', developerTeam);
+    answers = ['saved', 'mine', 'cancel'];
+    await runTeamMenu(catalog, cwd, { language: menuLanguage('pt-BR') });
+    expect(unfold(notes.join('\n'))).toContain('"worktrees" não é uma pasta que o rein gravou');
+  });
+
   it('is asked in a git repository before the cost tier, and the summary says the choice beside the tier', async () => {
     inRepo();
     answers = [...upTo, true, 'medium', 'skip', 'idea', 'none', 'cancel'];
