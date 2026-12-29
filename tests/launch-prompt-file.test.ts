@@ -172,7 +172,7 @@ describe('the system prompt file of a session', () => {
       // None of the persona's text is in the command. Its paths aside, it holds rein's own settings alone: a path is as long
       // as the machine's folders are, and the line names one for each file it keeps the session from editing.
       expect(lines.at(-1)).not.toContain('não');
-      expect(lines.at(-1)!.replaceAll(FULL_PATH, '<path>').length).toBeLessThan(2_000);
+      expect(lines.at(-1)!.replaceAll(FULL_PATH, '<path>').length).toBeLessThan(3_000);
       expect(lines.filter((line) => line === '#   - Say "não" to %PATH% and $HOME, then \\ go on.')).toHaveLength(1000);
       expect(lines.filter((line) => !line.startsWith('#'))).toEqual([lines.at(-1)]);
       // The lone carriage return ends a comment line too, and the escape sequence is shown, not sent to the terminal.

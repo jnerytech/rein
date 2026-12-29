@@ -1,6 +1,6 @@
 /** The person's yes to a setup, and what it writes (ADR 0033, section 4). */
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userSettingsFile } from '../../src/connection.js';
 import type { Message } from '../../src/message.js';
@@ -113,7 +113,9 @@ describe('the review of a setup', () => {
     expect(tail).toContain('! The team acts without asking you first.');
     expect(tail).toContain('! Nothing limits how much of your plan the team uses.');
     expect(tail).toContain('! The lead adds members by itself, up to 6 in all.');
-    expect(tail.replaceAll(/\n +/g, ' ')).toContain('! Git will see 4 files: .rein/config.json, .rein/personas/en/all.md, .rein/personas/en/maintainer.md, .rein/teams/app-build.json');
+    // As the system writes them: with `\` on Windows.
+    const paths = ['.rein/config.json', '.rein/personas/en/all.md', '.rein/personas/en/maintainer.md', '.rein/teams/app-build.json'].map((path) => normalize(path));
+    expect(tail.replaceAll(/\n +/g, ' ')).toContain(`! Git will see 4 files: ${paths.join(', ')}`);
     expect(hasPlan(at)).toBe(true);
     expect(existsSync(join(at.cwd, '.rein'))).toBe(false);
   });

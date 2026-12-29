@@ -39,7 +39,8 @@ describe('the marketplace', () => {
     sh(repo, 'config', 'user.email', 'rein@example.invalid');
     sh(repo, 'add', '-A');
     sh(repo, 'commit', '--quiet', '-m', 'before');
-    execFileSync(npm, ['version', '9.0.0', '-m', 'Release %s'], { cwd: repo, stdio: 'pipe', shell: process.platform === 'win32' });
+    // No message: on Windows a shell runs npm, and would part one at its space.
+    execFileSync(npm, ['version', '9.0.0'], { cwd: repo, stdio: 'pipe', shell: process.platform === 'win32' });
     expect(sh(repo, 'status', '--porcelain')).toBe('');
     expect(sh(repo, 'show', '--name-only', '--format=', 'v9.0.0^{commit}').split('\n').sort()).toEqual([MARKET, PLUGIN, 'package.json'].sort());
   }, 60_000);
