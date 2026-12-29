@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { CREDENTIAL_ENV } from '../../src/connection.js';
 import { reviewArgs } from '../../src/memory/review.js';
 import { reviewerFor } from '../../src/memory/reviewer.js';
+import { profileSettings } from '../../src/profile-session.js';
+import type { Profile } from '../../src/env-profile.js';
 import { fakeProgram } from '../fakes/program.js';
 import { write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -69,7 +71,7 @@ describe('the reviewer', () => {
 
   it('gives a profile none of the account of the user’s own settings', () => {
     const { env } = machine({ env: { ANTHROPIC_API_KEY: 'mine', CLAUDE_CODE_USE_BEDROCK: '1', AWS_REGION: 'us-east-1' } });
-    const profile = { name: 'work', mode: 'helper' as const, origin: { text: 'https://work.example.com' } as never, file: 'x', via: 'flag' as never, forced: { env: { ANTHROPIC_BASE_URL: 'https://work.example.com', ANTHROPIC_DEFAULT_SONNET_MODEL: 'sonnet-work' }, apiKeyHelper: '/bin/work-key' } };
+    const profile = { name: 'work', mode: 'helper' as const, origin: { text: 'https://work.example.com' } as never, file: 'x', via: 'flag' as never, forced: { env: { ANTHROPIC_BASE_URL: 'https://work.example.com', ANTHROPIC_DEFAULT_SONNET_MODEL: 'sonnet-work' }, availableModels: ['sonnet'], apiKeyHelper: '/bin/work-key' } };
     const reviewer = reviewerFor(profile, env);
     expect(reviewer.env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(reviewer.env.CLAUDE_CODE_USE_BEDROCK).toBeUndefined();
@@ -79,6 +81,10 @@ describe('the reviewer', () => {
 
   it('sends nothing with a profile that names no model for Sonnet', () => {
     const { env } = machine({});
+    // What rein gives a session of a profile with Opus alone: every family has its name.
+    const forced = profileSettings({ name: 'work', url: 'https://work.example.com', models: { opus: 'dear' } } as Profile, 'helper', []);
+    expect(forced.env).toMatchObject({ ANTHROPIC_DEFAULT_SONNET_MODEL: 'dear' });
+    expect(() => reviewerFor({ name: 'work', mode: 'helper', origin: { text: 'x' } as never, file: 'x', via: 'flag' as never, forced }, env)).toThrow('names no model');
     expect(() => reviewerFor({ name: 'work', mode: 'helper', origin: { text: 'x' } as never, file: 'x', via: 'flag' as never, forced: { env: {} } }, env)).toThrow('names no model');
   });
 });

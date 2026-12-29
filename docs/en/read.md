@@ -41,8 +41,8 @@ agents read. No other language has this yet.
 
 `Esc` or `Ctrl+C` stops it. What was translated is kept.
 
-rein asks first, with the answer on **Not now**, when the text would go somewhere new for this project (a gateway, an API
-key, a login that may be billed by use, such as a Claude Console one, or another claude.ai account), and when there are
+rein asks first, with the answer on **Not now**, when the text would go somewhere new for this project (a gateway, a cloud
+provider, an API key, a login that may be billed by use, such as one of the Claude Console or Claude Enterprise, or another claude.ai account), and when there are
 more than 20,000 words. **Never in this project** turns the translation off here. The translation uses your plan or your
 key: 5,500 words took us under a minute with Claude Sonnet, which at the list price is about 20 cents of a dollar.
 
