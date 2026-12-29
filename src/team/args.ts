@@ -73,8 +73,8 @@ export type TeamArgs =
   | { kind: 'remove'; member: string; run?: string; discard: boolean }
   /** `members` empty: every member with a worktree. */
   | { kind: 'sweep'; members: string[]; run?: string }
-  /** `tier` and `worktrees`: the change `rein team set` makes, applied as the team comes back. */
-  | { kind: 'resume'; run?: string; printCmd: boolean; context: boolean; tier?: Tier; worktrees?: boolean }
+  /** `tier` and `worktrees`: the change `rein team set` makes, applied as the team comes back. `withMySetup`: see `decideAtResume`. */
+  | { kind: 'resume'; run?: string; printCmd: boolean; context: boolean; withMySetup?: boolean; tier?: Tier; worktrees?: boolean }
   /** Change the tier, the worktrees or the member limit of a saved team (ADR 0010). */
   | { kind: 'edit'; team: string; tier?: Tier; worktrees?: boolean; max?: number; project: boolean }
   /** Change the tier, the worktrees or the member limit of a running team (ADR 0010). */
@@ -217,10 +217,10 @@ function parseStatus(rest: string[]): Extract<TeamArgs, { kind: 'status' }> {
 }
 
 function parseResume(rest: string[]): Extract<TeamArgs, { kind: 'resume' }> {
-  const usage = 'rein team resume [<run>] [--print-cmd] [--context] [--tier <t>] [--worktrees | --no-worktrees]';
-  const { positionals, run, on, values } = readSimple(rest, 1, usage, ['--print-cmd', '--context', '--worktrees', '--no-worktrees'], ['--tier']);
+  const usage = 'rein team resume [<run>] [--print-cmd] [--context] [--with-my-setup] [--tier <t>] [--worktrees | --no-worktrees]';
+  const { positionals, run, on, values } = readSimple(rest, 1, usage, ['--print-cmd', '--context', '--with-my-setup', '--worktrees', '--no-worktrees'], ['--tier']);
   if (on.has('--context') && on.has('--print-cmd')) throw new LocalizedError(MENU_TEXTS.en.contextOffer.withPrint, (texts) => texts.contextOffer.withPrint);
-  return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd'), context: on.has('--context'), ...readChange(on, values, usage, true) };
+  return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd'), context: on.has('--context'), ...(on.has('--with-my-setup') ? { withMySetup: true } : {}), ...readChange(on, values, usage, true) };
 }
 
 function parseRefresh(rest: string[]): Extract<TeamArgs, { kind: 'refresh' }> {

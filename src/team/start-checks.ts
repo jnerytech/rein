@@ -36,7 +36,7 @@ function requireBypassAccepted(run: TeamRun, members: readonly RunMember[], port
 }
 
 /** Where the Claude Code members work: a worktree that is not made yet will be a checkout of the team's folder. */
-function claudeFolders(run: TeamRun, members: readonly RunMember[], ports: TeamPorts): string[] {
+export function claudeFolders(run: TeamRun, members: readonly RunMember[], ports: TeamPorts): string[] {
   return members.filter((member) => member.program === undefined).map((member) => {
     const folder = memberCwd(run, member);
     return ports.folderExists(folder) ? folder : run.cwd;

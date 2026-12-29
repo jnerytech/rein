@@ -288,13 +288,17 @@ function unreadableSandbox(sandbox: unknown): { what: unknown } | undefined {
   return undefined;
 }
 
+/** The way on that a refused isolated start names: a new one, or, for a team that would be converted, its own resume. */
+export type WayOn = (texts: MenuTexts) => string;
+const newStart: WayOn = (t) => t.repoOnly.newStart;
+
 /** Stops the start when a rule or a path of `source` cannot be read as what it is: it could pass and match nothing. */
-function refuseUnreadable(source: OwnFile): void {
+function refuseUnreadable(source: OwnFile, way: WayOn): void {
   const found = unreadablePermissions(source.settings.permissions) ?? unreadableSandbox(source.settings.sandbox);
   if (!found) return;
   const shown = shownName(JSON.stringify(found.what));
   const file = shownName(source.file);
-  throw refused((t) => t.repoOnly.unreadableRule(file, shown));
+  throw refused((t) => t.repoOnly.unreadableRule(file, shown, way(t)));
 }
 
 /** `more` added to `all`: lists are joined, objects are merged, and of anything else the value of `more` stands. */
@@ -412,7 +416,7 @@ function passedOf(source: OwnFile, around: Around, result: Passed): Json {
  * `files` are in Claude Code's order, the later one over the earlier: the user's, then the local ones. `repository` holds the
  * repository's `settings.json` files, which Claude Code reads itself. Stops the start on a rule it cannot rewrite with certainty.
  */
-export function passedSettings(files: readonly OwnFile[], repository: readonly Json[] = []): Passed {
+export function passedSettings(files: readonly OwnFile[], repository: readonly Json[] = [], way: WayOn = newStart): Passed {
   const otherAccount = [...new Set(files.filter((file) => file.from !== 'user').flatMap(accountOf))];
   const result: Passed = { settings: {}, leftOut: [], unsureLeftOut: new Set(), otherAccount, dropped: [], droppedFrom: [], otherHooks: 0, doubted: [] };
   const around: Around = {
@@ -421,7 +425,7 @@ export function passedSettings(files: readonly OwnFile[], repository: readonly J
     localAccount: otherAccount.length > 0,
   };
   for (const source of files) {
-    refuseUnreadable(source);
+    refuseUnreadable(source, way);
     result.otherHooks += otherHooks(source.settings.hooks);
     const drop = (rule: string): void => {
       result.dropped.push(rule);
@@ -439,15 +443,15 @@ export function ownClaudeFolder(cwd: string, env: NodeJS.ProcessEnv): string | u
 }
 
 /** What an isolated session in `cwd` reads of the user's files, and the repository's `settings.json` files. */
-function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; files: OwnFile[]; repository: Json[]; memoryHook: boolean } {
+function sessionFiles(cwd: string, env: NodeJS.ProcessEnv, way: WayOn = newStart): { checkout: string; files: OwnFile[]; repository: Json[]; memoryHook: boolean } {
   const checkout = checkoutRoot(cwd);
   const claudeDir = claudeConfigDir(env);
   const own = ownClaudeFolder(cwd, env);
   if (own !== undefined) {
-    throw refused((t) => t.repoOnly.ownFolder(shownName(own)));
+    throw refused((t) => t.repoOnly.ownFolder(shownName(own), way(t)));
   }
   const link = linkToOwnSetup(cwd, checkout, env);
-  if (link !== undefined) throw refused((t) => (link.why === 'link' ? t.repoOnly.ownLink(shownName(link.path)) : t.repoOnly.tooMany(shownName(link.path))));
+  if (link !== undefined) throw refused((t) => (link.why === 'link' ? t.repoOnly.ownLink(shownName(link.path), way(t)) : t.repoOnly.tooMany(shownName(link.path), way(t))));
   const project = projectFiles(cwd);
   const files: OwnFile[] = [];
   let memoryHook = false;
@@ -710,10 +714,10 @@ function broughtBy(list: BringList, things: readonly OwnThing[], servers: Sessio
 }
 
 /** What an isolated session in `cwd` gets (ADR 0028, sections 2 and 3). Stops the start when it cannot be used there. */
-export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp: string = managedMcpFile()): RepoOnlySession {
-  const read = sessionFiles(cwd, env);
+export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp: string = managedMcpFile(), way: WayOn = newStart): RepoOnlySession {
+  const read = sessionFiles(cwd, env, way);
   const { checkout, files, repository, memoryHook } = read;
-  const passed = passedSettings(files, repository);
+  const passed = passedSettings(files, repository, way);
   const list = readBringList(cwd, env);
   const company = existsSync(companyMcp);
   const sorted = serversFor(cwd, env, read, list, company);

@@ -21,8 +21,9 @@ in. This page calls such a session **isolated**.
 
 `rein --plain` is Claude Code as you have it, with nothing of rein's, so it is not isolated.
 
-A team or a conversation that began with your own setup goes on with it. If you used `--repo-only`, leave it out: it is how
-every start is now.
+A conversation that began with your own setup goes on with it. A team from before isolation
+[becomes isolated when you resume it](#teams-from-before-isolation). If you used `--repo-only`, leave it out: it is how every
+start is now.
 
 ## What a session gets
 
@@ -176,14 +177,45 @@ rein team <name> --with-my-setup               # a team
 - `--with-my-setup` counts for that start. For a team it lasts while the team runs: `resume`, `refresh` and `add` follow it.
 - **Isolated from your own setup: no**, in the menu's **Project settings**, is for every start of the project on your
   machine. Select the row to change it, only from your own terminal. A team file cannot turn isolation off.
-- **A resume goes on as the conversation began,** with `--last`, `--continue`, `--resume <id>` or the menu. A conversation
-  that began isolated cannot be resumed with `--with-my-setup`: start a new one.
+- **The resume of a single conversation goes on as it began,** with `--last`, `--continue`, `--resume <id>` or the menu. A
+  conversation that began isolated cannot be resumed with `--with-my-setup`: start a new one.
 - **A conversation you pick in Claude Code's own list** (`rein --resume` with no id) is resumed **with** your setup, since
   rein cannot tell which one you pick. It says so. To resume it as it began, name it: `rein --resume <id>`.
 - A `"repoOnly"` field in a [team file](teams.md#the-team-file) does nothing now. With `false`, rein says that it no longer
   brings your setup in.
 - **Where isolation cannot be:** in a folder whose `.claude/` is your own Claude Code folder, such as your home folder, the
   session starts with your own setup and says so.
+
+### Teams from before isolation
+
+A team that rein 0.66.0 or older started with your own setup has no answer about it in its record. The first
+`rein team resume` of such a team decides for the lead and all members together, and they keep their conversations:
+
+| At the resume | What happens |
+|---|---|
+| Nobody of the team is up | The whole team becomes isolated, and rein says so |
+| Somebody of it is up | Nothing changes. rein names the two commands that make it isolated |
+| With `--with-my-setup` | The team keeps your setup, and rein records it |
+| The project is **Isolated from your own setup: no** | The team keeps your setup, and rein records it |
+| The folder's `.claude/` is your own Claude Code folder | The team keeps your setup, and rein says why |
+
+**A team that you started with `--with-my-setup` in rein 0.66.0 is converted this way too, once.** To give a converted team
+your setup back:
+
+```sh
+rein team stop <run>
+rein team resume <run> --with-my-setup
+```
+
+rein records that answer and does not convert the team again. `--with-my-setup` at a resume works only in a terminal of
+yours, not from a session. A team that was isolated from its start cannot take your setup: start a new one.
+
+- **What the sessions read from your setup before stays in their conversations,** and goes to the model with each request
+  until Claude Code compacts them. For none of it, start a new team.
+- Your own personas that members have stay with the team. A persona of yours that the team may only recruit does not come in
+  by itself: run `rein team add <persona>` in your terminal.
+- Only `rein team resume`, and **Resume a team** in the menu, decide this. `add`, `refresh`, `set`, `/restart` and the
+  automatic resume leave the team as it is.
 
 ## What passes from your settings
 

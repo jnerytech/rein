@@ -48,10 +48,13 @@ Usage:
                                          cannot loosen it (a higher number, off)
   rein team stop [<run>]                 Stop the background members, then a lead in tmux (not from inside the
                                          team), and remove the merged worktrees
-  rein team resume [<run>] [--run <run>] [--print-cmd] [--context] [--tier <t>] [--worktrees | --no-worktrees]
+  rein team resume [<run>] [--run <run>] [--print-cmd] [--context] [--with-my-setup] [--tier <t>]
+                  [--worktrees | --no-worktrees]
                                          Bring back a team: restart missing members, reopen the lead here
                                          (--tier, --worktrees: change them first, as rein team set does;
-                                         --context: a guided session updates the project's context first)
+                                         --context: a guided session updates the project's context first;
+                                         --with-my-setup: a team from before isolation keeps your own setup,
+                                         or goes back to it)
   rein team list                         Saved, running and resumable teams, each run with its team's name
   rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]
                                          Delete old runs: pick this folder's (--all: every folder's), or
@@ -216,10 +219,13 @@ Uso:
                                          não o afrouxa (número maior, off)
   rein team stop [<run>]                 Para os membros em segundo plano e depois a líder no tmux (não de
                                          dentro da equipe), e remove as worktrees integradas
-  rein team resume [<run>] [--run <run>] [--print-cmd] [--context] [--tier <t>] [--worktrees | --no-worktrees]
+  rein team resume [<run>] [--run <run>] [--print-cmd] [--context] [--with-my-setup] [--tier <t>]
+                  [--worktrees | --no-worktrees]
                                          Traz uma equipe de volta: reinicia os membros que faltam, reabre a
                                          líder aqui (--tier, --worktrees: muda antes, como rein team set;
-                                         --context: antes, uma sessão guiada atualiza o contexto do projeto)
+                                         --context: antes, uma sessão guiada atualiza o contexto do projeto;
+                                         --with-my-setup: uma equipe de antes do isolamento fica com a sua
+                                         configuração, ou volta a ela)
   rein team list                         Equipes salvas, rodando e retomáveis, cada execução com o nome da equipe
   rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]
                                          Apaga execuções antigas: escolha as desta pasta (--all: de todas), ou

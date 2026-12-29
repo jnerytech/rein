@@ -1,0 +1,81 @@
+/** What `rein team resume` decides of a team's isolation (ADR 0036, section 2, "Teams from before"). */
+import { insideSession } from '../connection.js';
+import { whyNotIsolated } from '../isolation.js';
+import { textsFor } from '../menu-texts.js';
+import type { PersonaCatalog } from '../personas.js';
+import { refused } from '../say.js';
+import { folderEnv, teamFolder } from './account.js';
+import type { TeamPorts } from './ports.js';
+import { activeMembers, type TeamRun } from './registry.js';
+import { onlyTheUsers, sessionsIn } from './repo-only.js';
+import { isAnyoneUp } from './run-state.js';
+import { claudeFolders } from './start-checks.js';
+
+/** What a resume decides of a team's isolation (ADR 0036, "Teams from before"): made in memory, written with the resume. */
+export interface IsolationAtResume {
+  /** The run as this resume goes on with it. */
+  run: TeamRun;
+  /** What the record gets, under its lock. A decision that another resume wrote meanwhile stands. */
+  write?: (latest: TeamRun) => void;
+  /** What is said before any session starts. */
+  say?: string;
+  /** What `--print-cmd` says it would decide. */
+  would?: string;
+  /** The team becomes isolated: said only once the record has it. */
+  converts?: true;
+}
+
+/**
+ * A team whose record holds no decision is isolated as a whole when nobody of it is up, unless the person or the project
+ * said otherwise. One that became isolated at a resume may go back with `--with-my-setup`.
+ */
+export function decideAtResume(run: TeamRun, withMySetup: boolean, catalog: PersonaCatalog, ports: TeamPorts): IsolationAtResume {
+  if (withMySetup && insideSession(ports.env)) throw refused((all) => all.isolation.resumeIsYours);
+  return run.options.repoOnly === undefined ? firstDecision(run, withMySetup, catalog, ports) : onRecord(run, withMySetup, ports);
+}
+
+/** A decision on record stands. Only a team that became isolated at a resume may take it back, with nobody of it up. */
+function onRecord(run: TeamRun, withMySetup: boolean, ports: TeamPorts): IsolationAtResume {
+  if (!withMySetup || !run.options.repoOnly) return { run };
+  if (!run.options.isolatedLater) throw refused((all) => all.isolation.teamBeganIsolated(run.run));
+  if (isAnyoneUp(run, ports)) throw refused((all) => all.isolation.teamCannotGoBack(run.run));
+  return { ...decided(run, keepOwnSetup), would: textsFor(run.options.lang).isolation.wouldGoBack };
+}
+
+/** For a record from before isolation, where nobody decided. */
+function firstDecision(run: TeamRun, withMySetup: boolean, catalog: PersonaCatalog, ports: TeamPorts): IsolationAtResume {
+  const t = textsFor(run.options.lang).isolation;
+  const keep = { ...decided(run, keepOwnSetup), would: t.wouldKeepOwn };
+  if (withMySetup) return keep;
+  const profile = run.options.profile ?? teamFolder(ports.env);
+  const why = whyNotIsolated({ cwd: run.cwd, env: folderEnv(ports.env, profile) });
+  // With somebody up nothing changes: never half a team.
+  if (isAnyoneUp(run, ports)) return why === undefined ? { run, say: t.teamStillUp(run.run) } : { run };
+  if (why !== undefined) return why === 'own-folder' ? { ...keep, say: t.ownFolder } : keep;
+  // The personas in a conversation go on: a member's and a removed member's, and none that the team may only recruit.
+  const theirs = onlyTheUsers([run.lead.persona, ...run.members.map((m) => m.persona)], catalog);
+  const isolation = decided(run, (record) => {
+    Object.assign(record.options, { repoOnly: true, isolatedLater: true, ...(theirs.length > 0 ? { ownPersonas: theirs } : {}) });
+  });
+  // Before anything is asked or written: what a session could not be given stops here, naming this run's way on.
+  sessionsIn(ports, profile, [run.cwd, ...claudeFolders(run, activeMembers(run), ports)], (all) => all.repoOnly.resumeWithSetup(run.run));
+  return { ...isolation, say: t.teamConverted(run.run), would: t.wouldConvert, converts: true };
+}
+
+function keepOwnSetup({ options }: TeamRun): void {
+  options.repoOnly = false;
+  delete options.isolatedLater;
+  delete options.ownPersonas;
+}
+
+/** `change` made on a copy of `run`, and on the record while it still says what was read here. */
+function decided(run: TeamRun, change: (record: TeamRun) => void): IsolationAtResume {
+  const next = structuredClone(run);
+  change(next);
+  return {
+    run: next,
+    write: (latest) => {
+      if (latest.options.repoOnly === run.options.repoOnly) change(latest);
+    },
+  };
+}

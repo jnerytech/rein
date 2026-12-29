@@ -38,6 +38,7 @@ import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
 import { refused, usage } from '../say.js';
 import { comment } from '../terminal.js';
 import { catalogFor, sayRepoOnlyTeam } from './repo-only.js';
+import type { IsolationAtResume } from './resume-isolation.js';
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
 export type MemberAction = 'keep' | 'start' | 'restart';
@@ -99,6 +100,8 @@ export interface ResumeOptions {
    * with undefined when it may start. One that is not here stays down (`checkOpencodeResume`).
    */
   programs?: ReadonlyMap<string, string | undefined>;
+  /** What the command decided of the team's isolation (`decideAtResume`): `run` is as it left it, and the record gets it here. */
+  isolation?: IsolationAtResume;
 }
 
 export interface PaneProbe {
@@ -429,9 +432,11 @@ function writeResume(resume: Resume, catalog: PersonaCatalog, opts: ResumeOption
   requireCanStart(run, revive.map((p) => p.member), ports, ['program']);
   if (!revive.length) warnNoHost(run, ports);
   askProject(resume, isInteractive(opts), ports);
-  const writes = Object.keys(moved).length > 0 || network !== undefined || accepted !== undefined || retuned !== undefined || change?.worktrees !== undefined;
+  const decide = opts.isolation?.write;
+  const writes = decide !== undefined || Object.keys(moved).length > 0 || network !== undefined || accepted !== undefined || retuned !== undefined || change?.worktrees !== undefined;
   if (!writes) return run;
   const written = ports.runs.update(run.run, (latest) => {
+    decide?.(latest);
     if (Object.keys(moved).length) latest.options.gateways = { ...latest.options.gateways, ...moved };
     if (network) latest.options.network = network;
     if (accepted) Object.assign(latest.options, { profile: { ...latest.options.profile!, ...accepted.mark }, account: accepted.label });
@@ -589,7 +594,13 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   catalog = catalogFor(run, catalog);
   checkPersonas(run, catalog);
   const resume = prepareResume(askResume(run, opts.printCmd === true, ports), catalog, opts, ports);
-  sayRepoOnlyTeam(run, catalog, ports);
+  const { isolation, printCmd } = opts;
+  // That a team becomes isolated is said once the record has it, and before any session starts.
+  const converts = isolation?.converts === true && !printCmd;
+  const would = isolation?.would ?? isolation?.say;
+  if (printCmd && would) ports.out.info(comment(would));
+  if (!printCmd && !converts && isolation?.say) ports.out.show(attention(isolation.say));
+  if (!converts) sayRepoOnlyTeam(run, catalog, ports);
   sayHooksOff(resume.run, activeMembers(resume.run), ports);
   sayModeNotFollowed(resume.run, activeMembers(resume.run), opts.printCmd === true, ports);
   if (opts.printCmd) {
@@ -597,5 +608,10 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     return;
   }
   const written = writeResume(resume, catalog, opts, ports);
+  // Not when another resume decided otherwise meanwhile.
+  if (converts && written.options.repoOnly) {
+    ports.out.show(attention(isolation!.say!));
+    sayRepoOnlyTeam(written, catalog, ports);
+  }
   reopenLead(bringBack(written, resume, catalog, opts, ports), resume, catalog, opts, ports);
 }

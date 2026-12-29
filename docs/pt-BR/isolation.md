@@ -21,8 +21,9 @@ fazer. Leia [o que ele não protege](#o-que-ele-não-protege) antes de confiar n
 
 `rein --plain` é o Claude Code como você o tem, sem nada do rein, então não é isolado.
 
-Uma equipe ou conversa que começou com a sua configuração pessoal continua com ela. Se você usava `--repo-only`, tire a
-opção: todo início é assim agora.
+Uma conversa que começou com a sua configuração pessoal continua com ela. Uma equipe de antes do isolamento
+[passa a ser isolada quando você a retoma](#equipes-de-antes-do-isolamento). Se você usava `--repo-only`, tire a opção: todo
+início é assim agora.
 
 ## O que uma sessão recebe
 
@@ -180,8 +181,8 @@ rein team <name> --with-my-setup               # uma equipe
 - **Isolado da sua configuração pessoal: não**, nas **Configurações do projeto** do menu, vale para todo início do projeto
   na sua máquina. Selecione a linha para mudar, só a partir do seu próprio terminal. Um arquivo de equipe não consegue
   desligar o isolamento.
-- **Uma retomada continua como a conversa começou,** com `--last`, `--continue`, `--resume <id>` ou o menu. Uma conversa que
-  começou isolada não pode ser retomada com `--with-my-setup`: comece uma nova.
+- **A retomada de uma conversa avulsa continua como ela começou,** com `--last`, `--continue`, `--resume <id>` ou o menu. Uma
+  conversa que começou isolada não pode ser retomada com `--with-my-setup`: comece uma nova.
 - **Uma conversa que você escolhe na lista do próprio Claude Code** (`rein --resume` sem id) é retomada **com** a sua
   configuração, porque o rein não sabe qual você vai escolher. Ele avisa. Para retomá-la como começou, diga qual é:
   `rein --resume <id>`.
@@ -189,6 +190,38 @@ rein team <name> --with-my-setup               # uma equipe
   que ele não traz mais a sua configuração.
 - **Onde o isolamento não cabe:** numa pasta cujo `.claude/` é a sua própria pasta do Claude Code, como a sua pasta pessoal,
   a sessão começa com a sua configuração e avisa.
+
+### Equipes de antes do isolamento
+
+Uma equipe que o rein 0.66.0 ou mais antigo iniciou com a sua configuração pessoal não tem resposta sobre isso no
+registro. O primeiro `rein team resume` de uma equipe assim decide pela líder e por todos os membros juntos, e eles
+continuam as suas conversas:
+
+| Na retomada | O que acontece |
+|---|---|
+| Ninguém da equipe está de pé | A equipe inteira passa a ser isolada, e o rein avisa |
+| Alguém dela está de pé | Nada muda. O rein nomeia os dois comandos que a isolam |
+| Com `--with-my-setup` | A equipe fica com a sua configuração, e o rein registra |
+| O projeto está em **Isolado da sua configuração pessoal: não** | A equipe fica com a sua configuração, e o rein registra |
+| O `.claude/` da pasta é a sua própria pasta do Claude Code | A equipe fica com a sua configuração, e o rein diz por quê |
+
+**Uma equipe que você iniciou com `--with-my-setup` no rein 0.66.0 também é convertida assim, uma vez.** Para devolver a sua
+configuração a uma equipe convertida:
+
+```sh
+rein team stop <run>
+rein team resume <run> --with-my-setup
+```
+
+O rein registra essa resposta e não converte a equipe de novo. `--with-my-setup` numa retomada funciona só num terminal seu,
+não a partir de uma sessão. Uma equipe que já começou isolada não pode receber a sua configuração: comece uma nova.
+
+- **O que as sessões leram da sua configuração antes continua nas conversas delas,** e vai ao modelo a cada pedido até o
+  Claude Code compactá-las. Para não ter nada disso, comece uma equipe nova.
+- As personas suas que os membros têm ficam com a equipe. Uma persona sua que a equipe só pode recrutar não entra sozinha:
+  rode `rein team add <persona>` no seu terminal.
+- Só `rein team resume`, e **Retomar uma equipe** no menu, decidem isso. `add`, `refresh`, `set`, `/restart` e a retomada
+  automática deixam a equipe como está.
 
 ## O que passa das suas configurações
 

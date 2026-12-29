@@ -70,6 +70,7 @@ import { refused, usage } from '../say.js';
 import { offerPlan, projectCatalog, toldLang } from '../setup/offer.js';
 import { sayHooksOff } from './hooks-check.js';
 import { isolatedDef, sayLeftOutServers, teamCatalog } from './repo-only.js';
+import { decideAtResume } from './resume-isolation.js';
 import { askRepositoryServers } from '../repo-only.js';
 import { restartLead, restartWaits } from './restart.js';
 
@@ -297,15 +298,17 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   if (result.kind === 'goBack') {
     goBack(result.run);
   } else if (result.kind === 'resume') {
-    await choseOwnSetup(result.run.options.repoOnly, result.run.cwd, result.run.options.lang, () => result.run.members.some((member) => member.program !== undefined), true, result.run.options.profile);
-    await openSessionProject(result.run.cwd, catalog, result.run.options.lang, { repoOnly: result.run.options.repoOnly });
-    await askAboutServers(result.run.options.repoOnly, result.run.cwd, result.run.options.lang);
+    const isolation = decideAtResume(result.run, false, catalog, realPorts());
+    const { run } = isolation;
+    await choseOwnSetup(run.options.repoOnly, run.cwd, run.options.lang, () => run.members.some((member) => member.program !== undefined), true, run.options.profile);
+    await openSessionProject(run.cwd, catalog, run.options.lang, { repoOnly: run.options.repoOnly });
+    await askAboutServers(run.options.repoOnly, run.cwd, run.options.lang);
     if (result.context) {
-      const ended = await offerUpdate(result.run, offerDeps(catalog, result.run.options.lang, resumingProfile(result.run), result.run.options.langChosen === true));
+      const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang, resumingProfile(run), run.options.langChosen === true));
       if (ended) return endLike(ended);
     }
-    const programs = await checkOpencodeResume(result.run, catalog, realPorts());
-    resumeTeam(result.run, catalog, { programs, ...(result.tier ? { change: { tier: result.tier } } : {}) });
+    const programs = await checkOpencodeResume(run, catalog, realPorts());
+    resumeTeam(run, catalog, { programs, isolation, ...(result.tier ? { change: { tier: result.tier } } : {}) });
   } else if (result.kind === 'start' && result.confirmed) {
     const all = catalog;
     const asked = isolatedDef(result.def, undefined, process.cwd(), realPorts());
@@ -353,14 +356,18 @@ async function showMenu(args: ArgsOf<'menu'>, catalog: PersonaCatalog): Promise<
 }
 
 async function resumeCommand(args: ArgsOf<'resume'>): Promise<void> {
-  const run = await pickResumable(args.run);
-  let catalog = projectCatalog(run.cwd);
+  const recorded = await pickResumable(args.run);
+  let catalog = projectCatalog(recorded.cwd);
   if (!args.printCmd) {
-    const waiting = await offerPlan({ cwd: run.cwd, catalog, texts: textsFor(run.options.lang), keepTexts: toldLang(run.options), starts: false });
+    const waiting = await offerPlan({ cwd: recorded.cwd, catalog, texts: textsFor(recorded.options.lang), keepTexts: toldLang(recorded.options), starts: false });
     if (waiting.kind === 'cancel') throw new MenuCancelled();
     if (waiting.kind === 'stopped') return endLike({ code: 1 });
     // The plan may have written a persona.
-    if (waiting.kind === 'applied') catalog = projectCatalog(run.cwd);
+    if (waiting.kind === 'applied') catalog = projectCatalog(recorded.cwd);
+  }
+  const isolation = decideAtResume(recorded, args.withMySetup === true, catalog, realPorts());
+  const { run } = isolation;
+  if (!args.printCmd) {
     await choseOwnSetup(run.options.repoOnly, run.cwd, run.options.lang, () => run.members.some((member) => member.program !== undefined), true, run.options.profile);
     await openSessionProject(run.cwd, catalog, run.options.lang, { repoOnly: run.options.repoOnly });
     await askAboutServers(run.options.repoOnly, run.cwd, run.options.lang);
@@ -370,7 +377,7 @@ async function resumeCommand(args: ArgsOf<'resume'>): Promise<void> {
     if (ended) return endLike(ended);
   }
   const programs = await checkOpencodeResume(run, catalog, realPorts(), { printCmd: args.printCmd });
-  resumeTeam(run, catalog, { printCmd: args.printCmd, programs, change: { tier: args.tier, worktrees: args.worktrees } });
+  resumeTeam(run, catalog, { isolation, printCmd: args.printCmd, programs, change: { tier: args.tier, worktrees: args.worktrees } });
 }
 
 /** `rein team attach`: with no name, the lead. */

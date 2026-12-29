@@ -100,7 +100,7 @@ describe("a team's", () => {
   });
 
   it('resume', async () => {
-    const run = { run: 'repo-team-01', cwd: root, options: { lang: 'en' } } as unknown as TeamRun;
+    const run = { run: 'repo-team-01', cwd: root, options: { lang: 'en', repoOnly: false } } as unknown as TeamRun;
     await carryOutChoice({ kind: 'resume', run } as never, catalog, 'en');
     expect(seen).toEqual([true]);
   });

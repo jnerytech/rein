@@ -88,6 +88,15 @@ export function isResumable(run: TeamRun, ports: TeamPorts = realPorts(), states
   );
 }
 
+/**
+ * Whether anyone of the run is up, asked before a change that must reach the whole team at once (ADR 0036, "Teams from before").
+ * Unlike `isRunActive`, the record's stop is not believed, and a session whose program ended is down. One in a host this rein
+ * cannot ask counts as up.
+ */
+export function isAnyoneUp(run: TeamRun, ports: TeamPorts = realPorts()): boolean {
+  return isLeadUp(run, ports) || activeMembers(run).some((m) => isOpenInClaude(run, m.session, ports) || !isDown(memberState(m, ports)));
+}
+
 /** A run counts as active until stopped, while its lead or any member is still up. */
 export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts(), states?: LiveStates): boolean {
   if (run.stoppedAt || isOlder(run)) return false;

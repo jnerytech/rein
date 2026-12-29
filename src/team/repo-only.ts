@@ -7,7 +7,7 @@ import { insideSession } from '../connection.js';
 import { textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
 import { projectFiles } from '../project-connection.js';
-import { recordRepoOnly, repoOnlySession, type RepoOnlySession } from '../repo-only.js';
+import { recordRepoOnly, repoOnlySession, type RepoOnlySession, type WayOn } from '../repo-only.js';
 import type { RunMember, RunProfile } from '../shared/run-record.js';
 import { plain } from '../fs-util.js';
 import { refused } from '../say.js';
@@ -20,7 +20,7 @@ import { resolveVariant, withoutUserPersonas, type PersonaCatalog } from '../per
 import { memberCwd, type TeamRun } from './registry.js';
 
 /** The personas of `names` that are only the user's: those an isolated session has when they chose them. */
-const onlyTheUsers = (names: readonly string[], catalog: PersonaCatalog): string[] => {
+export const onlyTheUsers = (names: readonly string[], catalog: PersonaCatalog): string[] => {
   const kept = withoutUserPersonas(catalog);
   return [...new Set(names)].filter((name) => catalog.has(name) && !kept.has(name));
 };
@@ -78,9 +78,9 @@ export function ownPersonasOf(def: TeamDef, catalog: PersonaCatalog): string[] |
  * What an isolated session in each of `folders` gets, read with the team's Claude Code folder. Stops where one
  * cannot be given it: the home folder, a rule of the user's that rein cannot rewrite.
  */
-export function sessionsIn(ports: Pick<TeamPorts, 'env' | 'managedMcp'>, profile: RunProfile, folders: readonly string[]): RepoOnlySession[] {
+export function sessionsIn(ports: Pick<TeamPorts, 'env' | 'managedMcp'>, profile: RunProfile, folders: readonly string[], way?: WayOn): RepoOnlySession[] {
   const env = folderEnv(ports.env, profile);
-  return [...new Set(folders)].map((folder) => repoOnlySession(folder, env, ports.managedMcp));
+  return [...new Set(folders)].map((folder) => repoOnlySession(folder, env, ports.managedMcp, way));
 }
 
 /**

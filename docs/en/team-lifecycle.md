@@ -278,11 +278,13 @@ rein team resume imgx-review-01   # a specific run (also: --run imgx-review-01)
 rein team resume --print-cmd      # show what it would do, without doing it
 rein team resume --context        # a guided session updates the project's context first
 rein team resume --tier low       # come back in another cost tier (also --worktrees, --no-worktrees)
+rein team resume --with-my-setup  # keep your own setup for a team from before isolation
 ```
 
 **Updating rein.** Stop the team first (`rein team stop <run>`), update, then `rein team resume <run>`. A session left
 open keeps what it was started with and runs the new files: its edits can be refused, and a team tool can ask for an
-argument it does not offer. If you updated with the team open, stop it and resume it right after.
+argument it does not offer. If you updated with the team open, stop it and resume it right after. A team from before
+isolation then comes back [isolated](isolation.md#teams-from-before-isolation), with its conversations.
 For a team of rein 0.53 or older, see [Move an old team](migrate-team.md) before you update.
 
 Typing only `rein team`, the menu's "Resume a team" shows the team's cost tier, with "Resume", "Resume and update the context first" and "Change cost tier"; Esc goes back to the list.

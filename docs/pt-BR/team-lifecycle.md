@@ -279,12 +279,14 @@ rein team resume imgx-review-01   # uma run específica (também: --run imgx-rev
 rein team resume --print-cmd      # mostra o que faria, sem fazer
 rein team resume --context        # uma sessão guiada atualiza o contexto do projeto antes
 rein team resume --tier low       # volta em outro tier de custo (também --worktrees, --no-worktrees)
+rein team resume --with-my-setup  # numa equipe de antes do isolamento, fica com a sua configuração
 ```
 
 **Atualizar o rein.** Pare a equipe antes (`rein team stop <run>`), atualize e então `rein team resume <run>`. Uma
 sessão deixada aberta continua com o que recebeu ao iniciar e passa a rodar os arquivos novos: as edições dela podem ser
 recusadas, e uma ferramenta da equipe pode pedir um argumento que ela não oferece. Se você atualizou com a equipe
-aberta, pare e retome logo em seguida.
+aberta, pare e retome logo em seguida. Uma equipe de antes do isolamento volta então
+[isolada](isolation.md#equipes-de-antes-do-isolamento), com as suas conversas.
 Para uma equipe do rein 0.53 ou mais antigo, veja [Migrar uma equipe antiga](migrate-team.md) antes de atualizar.
 
 Digitando só `rein team`, o "Retomar uma equipe" do menu mostra o tier de custo da equipe, com "Retomar", "Retomar e atualizar o contexto antes" e "Mudar o tier de custo"; Esc volta à lista.

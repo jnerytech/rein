@@ -326,6 +326,18 @@ describe('bringing members back', () => {
     expect(t.shown.some((s) => new RegExp(`started the members that were closed: ${member.name}`).test(s))).toBe(true);
   });
 
+  it('decides nothing about isolation for a team whose record has no decision', () => {
+    const t = stoppedBy('5h', 1);
+    t.ports.runs.update(RUN, (r) => void delete r.options.repoOnly);
+    const member = t.run().members[0]!;
+    t.fake.host.sessions.delete(member.host.id);
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(true);
+    expect(t.run().options).not.toHaveProperty('repoOnly');
+  });
+
   it('is done by the lead\'s process at its next look when a member\'s process resumed the team, once', () => {
     const t = stoppedBy('5h', 1, undefined, ['developer', 'devops']);
     const [closed, other] = t.run().members;

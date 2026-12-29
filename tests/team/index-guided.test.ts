@@ -39,7 +39,7 @@ process.env.CLAUDE_CONFIG_DIR = tmpDir('rein-guided-claude-');
 write(join(claudeConfigDir(), '.claude.json'), JSON.stringify({ projects: { [claudeKey(process.cwd())]: { hasTrustDialogAccepted: true } } }));
 write(join(claudeConfigDir(), 'settings.json'), '{"skipDangerousModePermissionPrompt":true}');
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
-const run = { run: 'repo-team-01', cwd: '/work/repo', options: { lang: 'en' } } as unknown as TeamRun;
+const run = { run: 'repo-team-01', cwd: '/work/repo', options: { lang: 'en', repoOnly: false } } as unknown as TeamRun;
 
 /** Runs the session the offer was given, as the offer does, and returns what the profile was asked for. */
 async function asked(): Promise<unknown> {
