@@ -42,13 +42,16 @@ agents read. No other language has this yet.
 `Esc` or `Ctrl+C` stops it. What was translated is kept.
 
 rein asks first, with the answer on **Not now**, when the text would go somewhere new for this project (a gateway, an API
-key, another claude.ai account), and when there are more than 20,000 words. It uses your plan or your key: 5,500 words
+key, another claude.ai account), and when there are more than 20,000 words. **Never in this project** turns the
+translation off here. It uses your plan or your key: 5,500 words
 took us under a minute with Claude Sonnet, which at the list price is about 20 cents of a dollar.
 
 ```sh
 rein read --no-translate   # not in this project any more
 rein read --translate      # again
 ```
+
+The menu of `rein` has the same switch, under **Project settings**.
 
 - **A model translates, and it can be wrong.** rein checks the headings, the code, the links and the numbers, and leaves a
   part that fails in English, with a note there. No check finds a wrong meaning. **See the original** is above each

@@ -28,11 +28,12 @@ import {
   type SessionMode,
 } from './options.js';
 import { complementNames, interfaceDescription, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
-import { normalizeLang } from './lang.js';
+import { matchLang, normalizeLang } from './lang.js';
 import { answerLanguage, askAnswerLanguage } from './answer-language.js';
 import { RefusedError } from './errors.js';
 import { readBoardMode } from './storage.js';
 import { insideSession } from './connection.js';
+import { saveTranslation, translationChoice } from './project-answers.js';
 import { isProject, specsTracked, storageState } from './project.js';
 import { planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage } from './project-storage.js';
 import { contextTarget, passSetup, pendingSetup, personaContextLines, setupPassed } from './context-command.js';
@@ -121,12 +122,12 @@ function hasProfilesFile(cwd: string): boolean {
   return read.choice.project !== undefined || [read.profiles, read.refused, read.errors].some((found) => found.length > 0);
 }
 
-type SettingsItem = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'log' | 'claudeLog' | 'profiles';
+type SettingsItem = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'log' | 'claudeLog' | 'translation' | 'profiles';
 
 /** What the settings screen shows, and what choosing an item switches from. */
 function settingsState(cwd: string, t: MenuTexts) {
   const state = storageState(cwd, process.env, t.storage);
-  return { ...state, specs: specsTracked(state.root), board: readBoardMode(state.root).mode, logs: logState(cwd) };
+  return { ...state, specs: specsTracked(state.root), board: readBoardMode(state.root).mode, logs: logState(cwd), translation: !translationChoice(cwd).off };
 }
 
 type SettingsState = ReturnType<typeof settingsState>;
@@ -213,6 +214,9 @@ async function changeSetting(item: SettingsItem, state: SettingsState, cwd: stri
     case 'board':
       note(setBoardMode(state.root, state.board === 'run' ? 'project' : 'run', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
       break;
+    case 'translation':
+      saveTranslation(cwd, { off: state.translation });
+      break;
     case 'log':
       setLogSwitch(process.env, !state.logs.rein.on, 'rein');
       break;
@@ -228,8 +232,15 @@ async function changeSetting(item: SettingsItem, state: SettingsState, cwd: stri
   }
 }
 
+/** The items that are on the screen in some projects or languages alone. */
+interface SettingsShown {
+  profilesHere: boolean;
+  /** `rein read` has a translation to turn on or off: for the language of the menu, and for a person (ADR 0034, section 3). */
+  translates: boolean;
+}
+
 /** The question of the settings screen, each item with its state. */
-function askSettings(cwd: string, state: SettingsState, profilesHere: boolean, at: SettingsItem, t: MenuTexts): Promise<SettingsItem | typeof BACK> {
+function askSettings(cwd: string, state: SettingsState, { profilesHere, translates }: SettingsShown, at: SettingsItem, t: MenuTexts): Promise<SettingsItem | typeof BACK> {
   wordKeyHints(t, true);
   const ignoreLabels = state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther;
   return askStep(
@@ -243,6 +254,7 @@ function askSettings(cwd: string, state: SettingsState, profilesHere: boolean, a
         ...(process.platform === 'win32'
           ? []
           : [{ value: 'worktrees' as const, label: worktreesLine(cwd, process.env, t.storage, t.settings.worktreesState) }]),
+        ...(translates ? [{ value: 'translation' as const, label: t.settings.translationState(state.translation) }] : []),
         // With `REIN_LOG=0` both are off whatever is chosen here, so there is nothing to switch.
         ...(process.env.REIN_LOG === '0'
           ? []
@@ -265,14 +277,14 @@ function askSettings(cwd: string, state: SettingsState, profilesHere: boolean, a
  * `rein project store`, so the results are the same lines. While there is no profile, "Profiles" is
  * its last item (ADR 0025, section 5). Esc returns to Start.
  */
-async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
+async function settingsMenu(cwd: string, t: MenuTexts, lang: string): Promise<void> {
   let at: SettingsItem = 'files';
   // Asked once: the item stays on this screen after it made the first profile.
-  const profilesHere = !hasProfilesFile(cwd);
+  const shown = { profilesHere: !hasProfilesFile(cwd), translates: matchLang(lang, ['en', 'pt-BR']) === 'pt-BR' && !insideSession(process.env) };
   for (;;) {
     const state = settingsState(cwd, t);
     if (state.notes.length > 0) note(state.notes.join('\n'), t.settings.message);
-    const picked = await askSettings(cwd, state, profilesHere, at, t);
+    const picked = await askSettings(cwd, state, shown, at, t);
     if (picked === BACK) return;
     at = picked;
     try {
@@ -804,7 +816,7 @@ export async function runInteractive(
     if (picked === 'settings') {
       // Not remembered as the next default: Start comes back as it was.
       at = picked;
-      await settingsMenu(cwd, t);
+      await settingsMenu(cwd, t, language.lang);
       continue;
     }
     if (picked === 'read') {

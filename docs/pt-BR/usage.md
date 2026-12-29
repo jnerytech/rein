@@ -353,7 +353,8 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
 - **Ler os documentos**: grava a página do [`rein read`](read.md) e não inicia sessão. Não aparece fora de um
   projeto.
 - **Configurações do projeto**: onde o rein guarda os arquivos deste projeto, se o git ignora o `.rein/` e versiona as
-  specs, se as equipes dividem um board, e se o rein guarda os seus dois [logs](logs.md) (veja
+  specs, se as equipes dividem um board, se o rein guarda os seus dois [logs](logs.md) e, em português, se os documentos
+  são [traduzidos para você ler](read.md#ler-em-português) (veja
   [Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)). Quando a única regra que ignora o `.rein/`
   vale só nesta máquina (`.git/info/exclude`, ou um `core.excludesFile` global), o item mostra `Git ignora
   .rein/: sim (só nesta máquina)`: outros clones rastreariam o `.rein/`. O Enter explica isso e oferece

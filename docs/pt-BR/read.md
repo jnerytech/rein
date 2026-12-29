@@ -41,13 +41,16 @@ leem. Nenhuma outra língua tem isso ainda.
 `Esc` ou `Ctrl+C` interrompe. O que foi traduzido fica guardado.
 
 O rein pergunta antes, com a resposta em **Agora não**, quando o texto iria para um lugar novo neste projeto (um gateway,
-uma chave de API, outra conta do claude.ai) e quando são mais de 20.000 palavras. Ele usa o seu plano ou a sua chave: 5.500
+uma chave de API, outra conta do claude.ai) e quando são mais de 20.000 palavras. **Nunca neste
+projeto** desliga a tradução aqui. Ele usa o seu plano ou a sua chave: 5.500
 palavras levaram menos de um minuto com o Claude Sonnet, o que no preço de tabela dá uns 20 centavos de dólar.
 
 ```sh
 rein read --no-translate   # neste projeto, não mais
 rein read --translate      # de novo
 ```
+
+O menu do `rein` tem a mesma opção, em **Configurações do projeto**.
 
 - **Quem traduz é um modelo, e ele pode errar.** O rein confere os títulos, o código, os links e os números, e deixa em
   inglês o trecho que não passa, com um aviso ali. Nenhuma conferência acha um sentido errado. **Ver o original** fica
