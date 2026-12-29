@@ -24,6 +24,9 @@ import { noticeText, type Notice } from './closing-notice.js';
 import type { Machine } from '../place-rules.js';
 import { bypassUnderRepoOnly } from './repo-only.js';
 
+/** Read before anything changes folder. */
+const TYPED_IN = process.cwd();
+
 /** The team registry: one record per run (`registry.ts` on disk, a map in tests). */
 export interface RunStore {
   /** Writes a new record only if no record has its id; says whether it did. */
@@ -86,6 +89,8 @@ export interface TeamPorts {
   waits(run: string, what: 'draft' | 'all'): boolean;
   /** Moves this process to the folder the lead runs in. */
   chdir(dir: string): void;
+  /** The folder the command was typed in: `chdir` moves rein, not the person's shell. */
+  typedIn: string;
   /** Creates a folder and its parents, when missing. */
   mkdir(dir: string): void;
   /** Writes a file that is not there yet, and its folder; one that exists, a link included, is left as it is. */
@@ -171,6 +176,7 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
     },
     waits: (run, what) => restarting?.waits(run, what, ports) ?? false,
     chdir: (to) => process.chdir(to),
+    typedIn: TYPED_IN,
     mkdir: (dir) => mkdirSync(dir, { recursive: true }),
     writeNew: (file, text) => {
       mkdirSync(dirname(file), { recursive: true });

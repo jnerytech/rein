@@ -78,6 +78,11 @@ export function refuseProgram(member: RunMember): void {
   if (member.program !== undefined) throw refused(programRefusal(member.name));
 }
 
+/** Whether a name given to a command means the lead: its session name, or `lead` when no member has that name. */
+export function namesLead(run: TeamRun, name: string): boolean {
+  return (name === run.lead.session || /^lead(-\d+)?$/.test(name)) && !run.members.some((m) => m.name === name);
+}
+
 /**
  * The member a command names: its exact name (removed ones included, so commands can say so), else
  * the only active member with that persona or base name (`rein team attach architect`).

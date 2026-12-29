@@ -66,6 +66,9 @@ const { MenuCancelled } = await import('../../src/prompts.js');
 const { MENU_TEXTS } = await import('../../src/menu-texts.js');
 const { runTeamMenu } = await import('../../src/team/menu.js');
 const { carryOutChoice } = await import('../../src/team/index.js');
+const { runInteractive } = await import('../../src/interactive.js');
+const { leadSessionId } = await import('../../src/team/lead-place.js');
+const { TmuxHost } = await import('../../src/team/tmux-host.js');
 const { builtinPersonaDir, loadPersonas } = await import('../../src/personas.js');
 const { teamFromPersonas, userTeamDir } = await import('../../src/team/definition.js');
 const { tildePath } = await import('../../src/file-place.js');
@@ -237,6 +240,96 @@ describe('team menu: the first screen', () => {
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(labels(asked[0]!)).toEqual(['Start a saved team', 'Build a new team']);
     expect(asked[0]!.initialValue).toBe('saved');
+  });
+});
+
+describe('team menu: going back to a team that runs', () => {
+  /** The tmux sessions that run, and those this terminal was given. */
+  const up = new Set<string>();
+  const attached: string[] = [];
+
+  beforeEach(() => {
+    up.clear();
+    attached.length = 0;
+    vi.spyOn(TmuxHost.prototype, 'probe').mockImplementation((id) => (up.has(id) ? 'running' : 'absent'));
+    vi.spyOn(TmuxHost.prototype, 'startCommands').mockImplementation((id) => [`node cli.js team lead-session ${id.replace(/^rein-/, '').replace(/-lead-01$/, '')}`]);
+    vi.spyOn(TmuxHost.prototype, 'attach').mockImplementation((id) => (attached.push(id), 0));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** A team whose member runs, so the team does; `lead` says whether its lead's tmux session runs too. */
+  function running(lead = true) {
+    const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    if (lead) up.add(leadSessionId(run.run));
+    up.add(run.members[0]!.host.id);
+    return run;
+  }
+
+  it('offers it first and selected, and goes to a lead in tmux', async () => {
+    const run = running();
+    answers = ['goBack'];
+    const result = await runTeamMenu(catalog, cwd);
+    expect(asked[0]!.options![0]).toMatchObject({ value: 'goBack', label: 'Go back to team team-01', hint: 'running, 1 member' });
+    expect(asked[0]!.initialValue).toBe('goBack');
+    expect(result).toMatchObject({ kind: 'goBack', run: { run: run.run } });
+    await carryOutChoice(result, catalog, 'en');
+    expect(attached).toEqual([leadSessionId(run.run)]);
+    process.exitCode = undefined;
+  });
+
+  it('says to go to the terminal that has the lead open', async () => {
+    const run = running(false);
+    mkdirSync(join(process.env.CLAUDE_CONFIG_DIR!, 'sessions'), { recursive: true });
+    writeFileSync(join(process.env.CLAUDE_CONFIG_DIR!, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 'open', cwd, name: run.lead.session }));
+    answers = ['goBack'];
+    const result = await runTeamMenu(catalog, cwd);
+    let said = '';
+    vi.spyOn(console, 'error').mockImplementation((...words) => void (said += words.join(' ')));
+    await carryOutChoice(result, catalog, 'en');
+    expect(said).toContain('open in a terminal');
+    expect(attached).toEqual([]);
+  });
+
+  it('resumes a team whose lead is closed, as the menu resumes one', async () => {
+    const run = running(false);
+    answers = ['goBack', 'resume'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ kind: 'resume', run: { run: run.run } });
+    expect(asked[1]!.message).toBe(`Team ${run.run}, cost tier medium`);
+  });
+
+  it('asks which of several, and Esc goes back to the first screen', async () => {
+    const [one, two] = [running(), running()];
+    answers = ['goBack', ESC, 'goBack', one.run];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ kind: 'goBack', run: { run: one.run } });
+    expect(asked[0]!.options![0]!.label).toBe('Go back to a running team (2)');
+    expect(messages()).toEqual(['Team', 'Which team?', 'Team', 'Which team?']);
+    expect(asked[1]!.options!.map((o) => o.value).sort()).toEqual([one.run, two.run].sort());
+  });
+
+  it('says it in Portuguese', async () => {
+    running();
+    answers = [CANCEL];
+    await expect(runTeamMenu(catalog, cwd, { language: menuLanguage('pt-BR') })).rejects.toBeInstanceOf(MenuCancelled);
+    expect(asked[0]!.options![0]).toMatchObject({ label: 'Voltar para a equipe team-01', hint: 'rodando, 1 membro' });
+  });
+
+  it('is the first row of `rein` too, and is not remembered as where Start begins', async () => {
+    const run = running();
+    answers = ['goBack'];
+    const result = await runInteractive(catalog, 'claude', cwd);
+    expect(asked[0]!.options![0]).toMatchObject({ value: 'goBack', label: 'Go back to team team-01' });
+    expect(asked[0]!.initialValue).toBe('goBack');
+    expect(result.goBack).toMatchObject({ kind: 'goBack', run: { run: run.run } });
+
+    asked.length = 0;
+    up.clear();
+    answers = [CANCEL];
+    await expect(runInteractive(catalog, 'claude', cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(asked[0]!.options!.map((o) => o.value)).not.toContain('goBack');
+    expect(asked[0]!.initialValue).toBe('persona');
   });
 });
 

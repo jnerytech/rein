@@ -14,9 +14,9 @@ Usage:
   rein team add <persona|member> [--new] [--name <n>] [--autocompact <w>] [--run <run>] [--print-cmd]
                                          Start one more member, or bring back a removed one
                                          (--autocompact: that member's own window)
-  rein team attach <member>|lead [--run <run>]
+  rein team attach [<member>|lead] [--run <run>]
                                          Open a member, or a lead that runs in tmux, in this terminal (detach with
-                                         Ctrl+B then D)
+                                         Ctrl+B then D); with no name, the lead
   rein team status [<run>]               Members, session names, state and attach commands
   rein team status [<run>] --json        The same team as data, for scripts: no path, session name or account
   rein team remove <member> [--discard] [--run <run>]
@@ -100,7 +100,7 @@ Options for a dynamic team (only with --dynamic):
                          Auto-compact window for recruits (default: the team's --autocompact)
 
 Members run in detached tmux sessions named rein-<run>-<member>. The lead runs in the session rein-<run>-lead-01,
-shown in this terminal: Ctrl+B then D, or closing the terminal, leaves it running, and rein team attach lead comes back
+shown in this terminal: Ctrl+B then D, or closing the terminal, leaves it running, and rein team attach comes back
 to it. This terminal itself is the lead when rein is started inside tmux, on Windows, with a cloud provider's account or
 with REIN_LEAD_TMUX=off.
 A run is <folder>-<team>-NN and a member <persona>-NN, so sessions are named
@@ -184,9 +184,9 @@ Uso:
   rein team add <persona|member> [--new] [--name <n>] [--autocompact <w>] [--run <run>] [--print-cmd]
                                          Abre mais um membro, ou traz de volta um removido
                                          (--autocompact: a janela desse membro)
-  rein team attach <member>|lead [--run <run>]
+  rein team attach [<member>|lead] [--run <run>]
                                          Abre neste terminal um membro, ou a líder que roda no tmux (saia com
-                                         Ctrl+B e depois D)
+                                         Ctrl+B e depois D); sem nome, a líder
   rein team status [<run>]               Membros, nomes de sessão, estado e comandos de attach
   rein team status [<run>] --json        A mesma equipe como dados, para scripts: sem caminho, sessão nem conta
   rein team remove <member> [--discard] [--run <run>]
@@ -270,7 +270,7 @@ Opções de uma equipe dinâmica (só com --dynamic):
                          Janela de compactação dos recrutas (padrão: o --autocompact da equipe)
 
 Os membros rodam em sessões tmux separadas chamadas rein-<run>-<member>. A líder roda na sessão rein-<run>-lead-01,
-mostrada neste terminal: Ctrl+B e depois D, ou fechar o terminal, a deixam rodando, e rein team attach lead volta a
+mostrada neste terminal: Ctrl+B e depois D, ou fechar o terminal, a deixam rodando, e rein team attach volta a
 ela. O próprio terminal é a líder quando o rein é aberto dentro do tmux, no Windows, com a conta de um provedor de
 nuvem ou com REIN_LEAD_TMUX=off.
 Uma execução é <pasta>-<equipe>-NN e um membro <persona>-NN, então as sessões se chamam

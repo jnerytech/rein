@@ -326,6 +326,8 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
 
 `rein` on its own opens a menu. The first step, **Start**, picks what to launch:
 
+- **Go back to team X**: when a [team](teams.md#the-team-menu) of this folder is running, this row comes first and the
+  menu starts on it.
 - **Set up this project with Claude**: opens Claude Code here with rein's skill `/rein:setup` running. Claude looks at
   the project, asks a few questions and drafts a team or a session, with the project's instructions. It asks before it
   runs a command. For a team it also suggests [`--repo-only`](repo-only.md), which leaves your own setup out. When you

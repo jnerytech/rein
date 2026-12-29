@@ -84,6 +84,9 @@ describe('rein team arguments', () => {
     expect(parseTeamArgs(['add', 'tester', '--new', '--name', 'x'], {})).toMatchObject({ target: 'tester', fresh: true, name: 'x' });
     expect(() => parseTeamArgs(['status', '--new'], {})).toThrow(/Unknown option --new/);
     expect(parseTeamArgs(['attach', 'tester'], {})).toEqual({ kind: 'attach', member: 'tester', run: undefined });
+    // With no name, the lead.
+    expect(parseTeamArgs(['attach', '--run', 'x-01'], {})).toEqual({ kind: 'attach', member: undefined, run: 'x-01' });
+    expect(() => parseTeamArgs(['attach', 'a', 'b'], {})).toThrow('rein team attach [<member>|lead]');
     expect(parseTeamArgs(['member', 'r1', 'tester'], {})).toEqual({ kind: 'member', run: 'r1', member: 'tester', revived: false });
     expect(parseTeamArgs(['member', 'r1', 'tester', '--revived', '2026-12-10T12:00:00.000Z'], {})).toEqual({
       kind: 'member',

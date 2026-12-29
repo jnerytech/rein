@@ -44,6 +44,9 @@ import { personaNameProblem, personaNewPrompt, personaTarget, type PersonaPlace,
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, creatorModeFlags, CREATOR, maintainerOffer } from './context-new.js';
 import { resumableSessions, resumeMode, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
+import { runningHere } from './team/commands.js';
+import { goBackFromMenu, goBackRow, type MenuResult } from './team/menu.js';
+import type { TeamRun } from './team/registry.js';
 import { clackScreen, NO_PROFILE, profilesMenu, sessionProfiles, profileLabel } from './profile-menu.js';
 import { userProfileFile, type ProfileFlags } from './profile-session.js';
 
@@ -302,6 +305,8 @@ export interface InteractiveResult {
   confirmed: boolean;
   /** The user picked "Team" at the Start step: the caller opens the team menu instead. */
   startTeam?: boolean;
+  /** The user picked a team that runs: the caller goes back to it. */
+  goBack?: MenuResult;
   /** The user picked the setup with Claude: the caller opens its session (ADR 0033). */
   setup?: boolean;
   /** The user picked "Read the documents" at the Start step: the caller writes the page (ADR 0031). */
@@ -325,16 +330,18 @@ async function answered<T>(question: Promise<T | typeof BACK>, take: (answer: T)
 }
 
 /** A row the start screen's cursor can be on. */
-type MenuRow = StartChoice | 'setup' | 'plugin' | 'read' | 'settings' | 'profiles';
+type MenuRow = StartChoice | 'goBack' | 'setup' | 'plugin' | 'read' | 'settings' | 'profiles';
 
 /** The first screen: what to start, and the settings and profiles when there are some to open. */
-function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, isNew: boolean, t: MenuTexts): Promise<MenuRow> {
+function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, isNew: boolean, running: readonly TeamRun[], t: MenuTexts): Promise<MenuRow> {
+  const goBack = goBackRow(t, running);
   const project = isProject(cwd) ? storageState(cwd) : undefined;
   const setupRow = [{ value: 'setup' as const, label: t.start.setup, hint: t.start.setupHint }];
   return ask(
     select<MenuRow>({
       message: t.start.message,
       options: [
+        ...(goBack ? [{ value: 'goBack' as const, ...goBack }] : []),
         ...(isNew ? setupRow : []),
         { value: 'persona', label: t.start.persona, hint: t.start.personaHint },
         ...(catalog.has(CREATOR)
@@ -800,10 +807,20 @@ export async function runInteractive(
   // Once: whoever chose another row there starts on their last choice from then on.
   const beginsOnSetup = isNew && !setupPassed(cwd);
   if (beginsOnSetup) at = 'setup';
+  // A team that runs here comes before that, and is not remembered: with none running, Start begins where it did.
+  const running = runningHere(cwd);
+  if (running.length) at = 'goBack';
   for (;;) {
     // Nothing to go back to here: Esc leaves the menu.
     wordKeyHints(t);
-    const picked = await askStart(cwd, catalog, at, isNew, t);
+    const picked = await askStart(cwd, catalog, at, isNew, running, t);
+    if (picked === 'goBack') {
+      at = picked;
+      wordKeyHints(t, true);
+      const goBack = await goBackFromMenu(t, catalog, running);
+      if (goBack === BACK) continue;
+      return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, goBack };
+    }
     if (picked === 'plugin') {
       addPlugin(process.env, t);
       continue;

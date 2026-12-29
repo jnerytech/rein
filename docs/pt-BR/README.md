@@ -71,8 +71,8 @@ rein team --members developer,reviewer   # uma líder aqui, dois membros em segu
 
 - Num repositório git, a primeira sessão também instala no projeto a memória do rein, escondida do git: um hook, duas
   skills e o `.rein/`. O `rein memory uninstall` tira ([Notas de equipe](team-notes.md#os-arquivos-da-memória-no-seu-repositório)).
-- Uma equipe precisa do [tmux](https://github.com/tmux/tmux/wiki). O `/leave` na líder a deixa rodando, o `/exit`
-  encerra só a líder, o `rein team stop` a equipe, e o `rein team resume <name>` a traz de volta ([Equipes](teams.md#onde-a-líder-roda)).
+- Uma equipe precisa do [tmux](https://github.com/tmux/tmux/wiki). O `/leave` na líder a deixa rodando e o `rein team attach` volta.
+  O `/exit` encerra só a líder, o `rein team stop` a equipe, o `rein team resume <name>` a traz de volta ([Equipes](teams.md#onde-a-líder-roda)).
 - Qualquer outra coisa que você digitar vai para o `claude`: `rein --debugger --model opus "why does the build fail?"`.
 - Para deixar a sua configuração fora de um projeto, acrescente `--repo-only` ([o que faz e não faz](repo-only.md)).
 

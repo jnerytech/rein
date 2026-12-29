@@ -343,7 +343,7 @@ In an interactive terminal, `resume` opens a lead that runs in tmux, or starts a
 whether it continues its conversation, starts a new one or was already running, and leaves the lead alone:
 
 - If the lead is open in another terminal, `resume` says so.
-- A lead that runs in tmux is never started twice. Outside a terminal, `resume` prints `rein team attach lead --run <run>`.
+- A lead that runs in tmux is never started twice. Outside a terminal, `resume` prints `rein team attach` (with `lead --run <run>` where the short command would not mean this team).
 - Outside a terminal (for example, from a member's Bash), it says that the lead is not open and prints
   `rein team resume <run>`.
 
@@ -352,7 +352,7 @@ Both cases exit with code 0. Running `resume` again when everything is up change
 rein shows where resuming is possible: `rein team status` gives `rein team resume <run>` when something is down,
 `rein team list` marks running teams whose lead is closed and lists teams with nothing
 up (after a reboot, for example) under **Teams of this folder that are down and can be resumed**, and the [team menu](teams.md#teams) (`rein team`, or
-**Team** in `rein`) offers **Resume a team** first. tmux and a trusted folder are needed only when a member
+**Team** in `rein`) offers **Resume a team**, after **Go back to team X** when a team is running. tmux and a trusted folder are needed only when a member
 has to start.
 
 ## Naming a run by its team

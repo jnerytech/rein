@@ -25,16 +25,19 @@ import {
   findMember,
   fsRunStore,
   listRuns,
+  namesLead,
   refuseOlder,
   resolveResumableRun,
   resolveRun,
   runsHere,
+  sameProject,
   RunBusyError,
   type LockOptions,
   type RunMember,
   type TeamRun,
 } from './registry.js';
-import { saidIn, usage } from '../say.js';
+import { drawnError, saidIn, usage } from '../say.js';
+import { attachCommands } from './open-command.js';
 
 const RESUMING: RunNaming = { command: 'rein team resume' };
 const SHOWING: RunNaming = { command: 'rein team status' };
@@ -47,6 +50,18 @@ export function resumableHere(cwd: string = process.cwd()): TeamRun[] {
 /** This folder's teams that were stopped and can come back, newest first. A stop is meant, so only a person's choice reopens one: its name, or the menu. */
 export function stoppedHere(cwd: string = process.cwd()): TeamRun[] {
   return runsHere(cwd).filter((r) => r.stoppedAt && isResumable(r));
+}
+
+/** This folder's teams that are running, newest first: what the menus offer to go back to. With a listing that fails, none. */
+export function runningHere(cwd: string = process.cwd(), ports: TeamPorts = realPorts()): TeamRun[] {
+  try {
+    const here = ports.runs.list().filter((run) => sameProject(run.cwd, cwd));
+    if (here.length === 0) return [];
+    const states = ports.claude.liveStates();
+    return here.filter((r) => isRunActive(r, ports, states));
+  } catch {
+    return [];
+  }
 }
 
 /** A run id without its folder: `review-01` for `online-store-backend-review-01`. The id itself stays what commands take. */
@@ -236,23 +251,31 @@ export function alreadyStopped(run: TeamRun): Message {
   return { mark: 'done', title: textsFor(run.options.lang).stopTeam.already(run.run), next: resumeNext(run) };
 }
 
-/** Whether a name given to a command means the lead: its session name, or `lead` when no member has that name. */
-export function namesLead(run: TeamRun, name: string): boolean {
-  return (name === run.lead.session || /^lead(-\d+)?$/.test(name)) && !run.members.some((m) => m.name === name);
-}
+/** A lead that is closed: the command that starts it again, which rein leaves to the person (a resume may ask about the account and starts sessions). */
+const leadClosed = (run: TeamRun): UsageError =>
+  drawnError(
+    () => textsFor(run.options.lang).leadTmux.closed(run.run),
+    () => textsFor(run.options.lang).leadTmux.closedShown(run.run),
+  );
 
-/** `rein team attach lead`: only a lead in tmux can be opened from here (ADR 0027, sections 4 and 5). */
-function attachLead(run: TeamRun, ports: TeamPorts): number {
+/** `rein team attach [lead]`: only a lead in tmux can be opened from here (ADR 0027, sections 4 and 5). */
+function attachLead(run: TeamRun, ports: TeamPorts, isTerminal: boolean): number {
   const id = leadSessionId(run.run);
   const texts = textsFor(run.options.lang).leadTmux;
   const probe = ports.host.probe(id);
   if (probe === 'absent') {
-    const isOpen = ports.claude.liveState(run.lead.session) !== undefined;
-    throw new UsageError(isOpen ? texts.inTerminal(run.run) : texts.noSession(run.run));
+    if (ports.claude.liveState(run.lead.session) !== undefined) throw new UsageError(texts.inTerminal(run.run));
+    throw leadClosed(run);
   }
   // A member can make a session of this name before rein does: attached to only when it runs the lead of this run.
   if (!isLeadThere(run.run, ports.host)) throw new UsageError(texts.notOurs(id));
-  if (probe === 'exited') throw new UsageError(texts.ended(run.run));
+  if (probe === 'exited') throw leadClosed(run);
+  // A pipe or an agent's shell has no terminal to give the lead, and from a session inside tmux a switch would move the person's screen.
+  if (!isTerminal) {
+    const t = textsFor(run.options.lang).teamStart;
+    ports.out.show({ mark: 'attention', title: t.leadInTmux, next: [{ say: t.openLead, commands: [attachCommands(run, ports)('lead')] }] });
+    return 1;
+  }
   // What waits for a yes is asked before the terminal is the lead's (ADR 0033, section 5). A `/restart` typed while no
   // terminal waited is not acted on.
   takeRestartRequest(run.run, ports.env);
@@ -264,9 +287,10 @@ function attachLead(run: TeamRun, ports: TeamPorts): number {
   return openLead({ run: run.run, hostId: id, lang: run.options.lang }, ports);
 }
 
-export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts = realPorts()): number {
+/** `rein team attach`; `isTerminal` says whether there is a terminal for the lead. */
+export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts = realPorts(), isTerminal = true): number {
   refuseOlder(run);
-  if (namesLead(run, memberName)) return attachLead(run, ports);
+  if (namesLead(run, memberName)) return attachLead(run, ports, isTerminal);
   const member = findMember(run, memberName);
   if (member.removedAt) throw usage((t) => t.teamErrors.memberRemoved(member.name, run.run));
   const host = memberHost(member, ports);

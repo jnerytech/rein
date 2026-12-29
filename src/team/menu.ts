@@ -46,7 +46,8 @@ import {
 import { keepsWorktrees, memberQuestions, otherPrograms, type SessionChoice } from './menu-program.js';
 import { usesOtherProgram } from './opencode/consent.js';
 import { needsClaudeCode } from './program.js';
-import { resumableHere, resumeHint, runLabels, stoppedHere } from './commands.js';
+import { resumableHere, resumeHint, runLabels, runningHere, stoppedHere } from './commands.js';
+import { isLeadUp } from './run-state.js';
 import { changedTeam } from './edit.js';
 import { describeTeamAccount } from './account.js';
 import { startNotice } from './auto-check.js';
@@ -81,6 +82,8 @@ export type MenuResult =
   /** Bring back a team of this folder: nothing new is created, so there is no confirmation. */
   /** `tier`: the one picked on the way, when it is not the run's. */
   | { kind: 'resume'; run: TeamRun; tier?: Tier; context?: true }
+  /** Go to the lead of a team that runs, which is up somewhere. */
+  | { kind: 'goBack'; run: TeamRun }
   /** Esc on the first screen: the caller shows its own previous step (only when asked for). */
   | { kind: 'back' };
 
@@ -119,19 +122,29 @@ function fold(text: string, width: number = (process.stdout.columns || 80) - 8):
     .join('\n');
 }
 
-type Group = 'resume' | 'saved' | 'build';
+type Group = 'goBack' | 'resume' | 'saved' | 'build';
 
-/** The teams the menu can offer: those saved, and the runs of this folder that can be resumed, the ones stopped on purpose last. */
+/** The teams the menu can offer: those saved, those of this folder that run, and the runs that can be resumed, the ones stopped on purpose last. */
 interface Offered {
   saved: SavedTeam[];
   firstUsable: SavedTeam | undefined;
+  running: TeamRun[];
   resumable: TeamRun[];
 }
 
+/** The row that goes back to what runs in this folder, which both menus offer first; none with nothing running. */
+export function goBackRow(t: MenuTexts, running: readonly TeamRun[]): { label: string; hint?: string } | undefined {
+  if (running.length === 0) return undefined;
+  if (running.length > 1) return { label: t.team.goBackMany(running.length) };
+  return { label: t.team.goBack(runLabels(running, t)[0]!), hint: t.team.goBackHint(activeMembers(running[0]!).length) };
+}
+
 /** The first question: resume a run, start a saved team or build one. `back` offers to leave the menu. */
-async function askGroup(t: MenuTexts, { saved, firstUsable, resumable }: Offered, back: boolean | undefined): Promise<Group | typeof BACK> {
+async function askGroup(t: MenuTexts, { saved, firstUsable, running, resumable }: Offered, back: boolean | undefined): Promise<Group | typeof BACK> {
   const words = t.team;
   const groups: Choice<Group>[] = [];
+  const goBack = goBackRow(t, running);
+  if (goBack) groups.push({ value: 'goBack', ...goBack });
   if (resumable.length) {
     groups.push({ value: 'resume', label: words.resume, hint: words.resumeHint(resumable.length) });
   }
@@ -142,11 +155,12 @@ async function askGroup(t: MenuTexts, { saved, firstUsable, resumable }: Offered
   groups.push({ value: 'build', label: words.build, hint: words.buildHint });
   const withoutRuns: Group = firstUsable ? 'saved' : 'build';
   wordKeyHints(t, back);
+  // A team stopped on purpose is offered, but Enter alone does not reopen it.
+  const withoutRunning: Group = resumable.some((run) => !run.stoppedAt) ? 'resume' : withoutRuns;
   const first = select<Group>({
     message: words.message,
     options: groups as Option<Group>[],
-    // A team stopped on purpose is offered, but Enter alone does not reopen it.
-    initialValue: resumable.some((run) => !run.stoppedAt) ? 'resume' : withoutRuns,
+    initialValue: goBack ? 'goBack' : withoutRunning,
   });
   return back ? askStep(first, t) : ask(first, t);
 }
@@ -219,6 +233,36 @@ async function resumeFromMenu(t: MenuTexts, catalog: PersonaCatalog, resumable: 
     if (id === BACK) return BACK;
     const result = await askResume(t, catalog, resumable.find((r) => r.run === id)!);
     if (result !== BACK) return result;
+  }
+}
+
+/**
+ * Goes back to one of the teams that run, asking which where there are several. A lead that is closed is resumed as
+ * the menu resumes a team; one that is up is left to `carryOutChoice`.
+ */
+export async function goBackFromMenu(t: MenuTexts, catalog: PersonaCatalog, running: readonly TeamRun[]): Promise<MenuResult | typeof BACK> {
+  const ports = realPorts();
+  for (;;) {
+    let run = running[0]!;
+    if (running.length > 1) {
+      const names = runLabels(running, t);
+      const id = await choose(
+        t,
+        t.launch.whichTeam,
+        running.map((r, i) => ({ value: r.run, label: names[i]!, hint: t.team.goBackHint(activeMembers(r).length) })),
+        run.run,
+        10,
+      );
+      if (id === BACK) return BACK;
+      run = running.find((r) => r.run === id)!;
+    }
+    if (isLeadUp(run, ports)) {
+      outro(t.team.goBack(runLabels([run], t)[0]!));
+      return { kind: 'goBack', run };
+    }
+    const result = await askResume(t, catalog, run);
+    // Back from the resume: the list again, or with one team the question before it.
+    if (result !== BACK || running.length === 1) return result;
   }
 }
 
@@ -404,14 +448,15 @@ export async function runTeamMenu(
   const t = language.texts;
   // Teams that cannot start stay listed, disabled, with the reason.
   const saved = listTeams(cwd, undefined, new Set(catalog.keys()), t.problems);
-  const offered: Offered = { saved, firstUsable: saved.find((t) => !t.error), resumable: [...resumableHere(cwd), ...stoppedHere(cwd)] };
+  const offered: Offered = { saved, firstUsable: saved.find((t) => !t.error), running: runningHere(cwd), resumable: [...resumableHere(cwd), ...stoppedHere(cwd)] };
 
   for (;;) {
     const group = await askGroup(t, offered, opts.back);
     if (group === BACK) return { kind: 'back' };
     wordKeyHints(t, true);
     let result: MenuResult | typeof BACK;
-    if (group === 'resume') result = await resumeFromMenu(t, catalog, offered.resumable);
+    if (group === 'goBack') result = await goBackFromMenu(t, catalog, offered.running);
+    else if (group === 'resume') result = await resumeFromMenu(t, catalog, offered.resumable);
     else if (group === 'saved') result = await savedFromMenu(t, catalog, cwd, offered, language);
     else result = await buildTeam(catalog, cwd, saved, language);
     if (result !== BACK) return result;

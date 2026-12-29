@@ -348,7 +348,7 @@ Do contrário, ele traz de volta os membros parados, diz de cada um se
 continua a conversa, começa uma nova ou já estava rodando, e deixa a líder em paz:
 
 - Se a líder está aberta em outro terminal, o `resume` avisa.
-- Uma líder que roda no tmux nunca é iniciada duas vezes. Fora de um terminal, o `resume` imprime `rein team attach lead --run <run>`.
+- Uma líder que roda no tmux nunca é iniciada duas vezes. Fora de um terminal, o `resume` imprime `rein team attach` (com `lead --run <run>` onde o comando curto não significaria esta equipe).
 - Fora de um terminal (por exemplo, no Bash de um membro), ele diz que a líder não está aberta e imprime
   `rein team resume <run>`.
 
@@ -357,7 +357,7 @@ Os dois casos terminam com o código 0. Rodar o `resume` de novo quando tudo est
 O rein mostra onde dá para retomar: o `rein team status` dá o `rein team resume <run>` quando algo está parado,
 o `rein team list` marca as equipes em execução cuja líder está fechada e lista as equipes sem nada
 ativo (depois de uma reinicialização, por exemplo) em **Equipes desta pasta que caíram e podem ser retomadas**, e o [menu de equipe](teams.md#equipes) (`rein team`, ou
-**Equipe** no `rein`) oferece **Retomar uma equipe** primeiro. O tmux e uma pasta confiável são necessários só quando um membro
+**Equipe** no `rein`) oferece **Retomar uma equipe**, depois de **Voltar para a equipe X** quando há uma rodando. O tmux e uma pasta confiável são necessários só quando um membro
 precisa iniciar.
 
 ## Nomear uma run pela equipe
