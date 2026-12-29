@@ -9,11 +9,19 @@ import type { MemberState } from '../types'
 const EN = {
   team: 'team',
   lead: 'lead',
-  /** Under the lead's hub: how to leave it and how to come back, by where it runs (REIN_LEAD_PLACE). */
+  /** Under the lead's hub: how to leave it and how to come back, by where it runs (REIN_LEAD_PLACE). `way`: `/leave`, or the tmux keys. */
   leadPlace: {
-    own: '/leave: go out, the team keeps working · back: rein team attach',
-    pane: '/leave: go out, the team keeps working · back: tmux attach',
-    terminal: 'Closing this terminal ends the lead · back: rein team resume',
+    own: (way: string) => `${way}: go out, the team keeps working · back: rein team attach`,
+    pane: (way: string) => `${way}: go out, the team keeps working · back: tmux attach`,
+    terminal: () => 'Closing this terminal ends the lead · back: rein team resume',
+  },
+  /** What `/leave` answers the person. */
+  leave: {
+    own: (keys: string) => `rein: the lead goes on without this terminal. To come back: rein team attach. The keys for the same: ${keys}.`,
+    pane: (keys: string) => `rein: the lead goes on without this terminal. To come back: tmux attach. The keys for the same: ${keys}.`,
+    terminal: (resume: string) => `rein: this lead runs in this terminal, so it cannot go on without it. Type /exit, then: ${resume}. The members keep working.`,
+    nothing: 'rein: tmux did not answer, so nothing changed. Leave with the keys: your tmux prefix (C-b unless you changed it), then d.',
+    notTyped: 'rein: /leave works only when you type it in the terminal.',
   },
   active: (_n: number): string => 'active',
   up: 'up',
@@ -30,6 +38,7 @@ const EN = {
   commands: {
     team: 'rein: show the team table above the prompt, or its one line',
     pause: 'rein: stop the work where it can go on later',
+    leave: 'rein: leave the lead running and go back to your terminal',
     hub: "rein: show this session's details above the prompt, or its one line",
   },
   /** What `/pause` answers the person; what it hands the session is in pause.ts. */
@@ -118,9 +127,16 @@ const PT: Words = {
   team: 'equipe',
   lead: 'líder',
   leadPlace: {
-    own: '/leave: sair, a equipe continua trabalhando · voltar: rein team attach',
-    pane: '/leave: sair, a equipe continua trabalhando · voltar: tmux attach',
-    terminal: 'Fechar este terminal encerra a líder · voltar: rein team resume',
+    own: (way: string) => `${way}: sair, a equipe continua trabalhando · voltar: rein team attach`,
+    pane: (way: string) => `${way}: sair, a equipe continua trabalhando · voltar: tmux attach`,
+    terminal: () => 'Fechar este terminal encerra a líder · voltar: rein team resume',
+  },
+  leave: {
+    own: (keys: string) => `rein: a líder continua sem este terminal. Para voltar: rein team attach. As teclas para o mesmo: ${keys}.`,
+    pane: (keys: string) => `rein: a líder continua sem este terminal. Para voltar: tmux attach. As teclas para o mesmo: ${keys}.`,
+    terminal: (resume: string) => `rein: esta líder roda neste terminal, então não continua sem ele. Digite /exit e depois: ${resume}. Os membros continuam trabalhando.`,
+    nothing: 'rein: o tmux não respondeu, então nada mudou. Saia pelas teclas: o prefixo do seu tmux (C-b, se você não mudou) e depois d.',
+    notTyped: 'rein: /leave só funciona quando você o digita no terminal.',
   },
   active: n => (n === 1 ? 'ativo' : 'ativos'),
   up: 'no ar',
@@ -136,6 +152,7 @@ const PT: Words = {
   commands: {
     team: 'rein: mostra a tabela da equipe acima do prompt, ou a linha dela',
     pause: 'rein: pausa o trabalho num ponto de onde dá para continuar depois',
+    leave: 'rein: deixar a líder rodando e voltar ao seu terminal',
     hub: 'rein: mostra os detalhes desta sessão acima do prompt, ou a linha dela',
   },
   pause: {

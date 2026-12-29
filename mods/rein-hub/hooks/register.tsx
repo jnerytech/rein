@@ -13,6 +13,8 @@ import { quotaLine } from './quota'
 import { deliverMail, newMailroom } from './mail'
 import type { Mailroom } from './mail'
 import { writeStatus } from './status'
+import { leadPlace, leaveLead, offerLeave } from './leave'
+import type { Leave } from './leave'
 import { registerPause, teamOf } from './pause'
 import { readWaits, tellWaits, waitLines } from './waits'
 import { wordsFor } from './words'
@@ -47,10 +49,10 @@ function hasRoom(viewport: RenderViewport | undefined): boolean {
 }
 
 /** What the lead's session says under its hub of how to leave and come back; nothing anywhere else, nor when rein did not say where it runs. */
-async function leadPlaceLine($: EngineInterface, s: HubSnapshot): Promise<string | undefined> {
-  if (!s.rows.some(r => r.isSelf && r.isLead)) return undefined
-  const place = await $.env.get('REIN_LEAD_PLACE')
-  return place === 'own' || place === 'pane' || place === 'terminal' ? wordsFor(s.lang).leadPlace[place] : undefined
+async function leadPlaceLine($: EngineInterface, s: HubSnapshot, leave: Leave | undefined): Promise<string | undefined> {
+  if (!leave || !s.rows.some(r => r.isSelf && r.isLead)) return undefined
+  const place = await leadPlace($)
+  return place && wordsFor(s.lang).leadPlace[place](leave.way)
 }
 
 /** The rows the table may take: half the terminal, so the conversation and the prompt keep the other half. */
@@ -73,6 +75,7 @@ type Ctx = {
   self?: { state: 'busy' | 'idle'; since: number }
   selfLimit?: number
   selfCompact?: 'on' | 'off'
+  leave?: Leave
   /** Whether the last drawing above the prompt was the table, for each surface: each draws at its own size. */
   tableUp: Map<string, boolean>
 }
@@ -212,6 +215,8 @@ export const register: Register = on => {
     await $.command.register({ name: 'team', description: commands.team })
     // Refused when the user has a command of that name: theirs stays, and the hub goes on without it.
     await $.command.register({ name: 'pause', argumentHint: '[--share]', description: commands.pause }).catch(err => $.ui.log(`rein-hub: ${String(err)}`))
+    // Only in a team's lead: a session started from it inherits the variable and is no lead.
+    ctx.leave = run ? await offerLeave($, commands.leave) : undefined
     ctx.tick?.cancel()
     ctx.second?.cancel()
     ctx.post?.cancel()
@@ -256,6 +261,14 @@ export const register: Register = on => {
     return result
   })
 
+  on('command.run', { command: 'leave' }, async ($, e, next) => {
+    // Where the command of that name is the person's, it runs as if the hub were not there.
+    const run = await teamRun($)
+    if (!ctx.leave?.isMine || !run) return next(e)
+    const w = wordsFor((await teamOf($, run)).lang)
+    return { text: e.origin.kind === 'composer' ? await leaveLead($, run, w) : w.leave.notTyped }
+  })
+
   on('command.run', { command: 'team' }, async $ => {
     const w = wordsFor((await read($, snapshot))?.lang ?? (await $.env.get('REIN_HUB_LANG')))
     if (!(await teamRun($))) return { text: w.noTeam }
@@ -275,7 +288,7 @@ export const register: Register = on => {
     ctx.tableUp.set(e.surface, isOpen)
     if (!isOpen && s.error) return next(e)
     const { Box, Text } = $.ui.resolve(e)
-    const place = await leadPlaceLine($, s)
+    const place = await leadPlaceLine($, s, ctx.leave)
 
     if (!isOpen) {
       const now = await $.clock.now()

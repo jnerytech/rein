@@ -67,7 +67,7 @@ rein --version
 2. Ou pule o menu: `rein --developer` inicia uma sessão de developer, e `rein --list` lista todas as personas.
 3. Para trabalhar com várias personas ao mesmo tempo, instale o [tmux](https://github.com/tmux/tmux/wiki) e rode
    `rein team --members developer,reviewer`. O terminal vira a líder, e os membros rodam em segundo
-   plano. `Ctrl+B` e depois `D`, ou fechar o terminal, deixa a líder rodando: `rein team attach lead` volta para
+   plano. `/leave` na líder, `Ctrl+B` e depois `D`, ou fechar o terminal, deixa a líder rodando: `rein team attach lead` volta para
    ela. O `/exit` encerra só a líder; o `rein team stop` encerra a equipe. Depois de parar ou de reiniciar a máquina,
    `rein team resume <name>` a traz de volta (`rein team list` mostra os nomes). Mais em [Equipes](teams.md#onde-a-líder-roda).
 4. Qualquer outra coisa que você digitar vai para o `claude`: `rein --debugger --model opus "why does the build fail?"`.

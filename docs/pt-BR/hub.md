@@ -97,6 +97,14 @@ Na sessão da líder, uma linha esmaecida abaixo do hub diz como, com a tabela a
 
 A tabela cede as linhas dela para manter esta. O hub de uma líder aberta por um rein mais antigo não tem essa linha.
 
+O `/leave` manda o terminal que o digitou de volta para onde ele veio, também enquanto a líder responde. Ele não encerra
+nada: a líder e os membros continuam trabalhando, e outro terminal na mesma líder fica. Numa sessão de tmux do rein, um
+terminal que veio de outra sessão do tmux volta para ela, e qualquer outro é desconectado; num painel do seu próprio
+tmux, você sai daquela sessão do tmux inteira, e as suas outras janelas continuam abertas. Ele responde com as teclas do
+tmux que fazem o mesmo. Num terminal comum ele não muda nada e diz como encerrar a líder e retomá-la.
+
+Se você tem um comando seu chamado `/leave`, o seu fica, e a linha nomeia as teclas do tmux no lugar.
+
 ## Quando um membro espera uma resposta
 
 Um membro pode parar em algo que só você responde: um pedido de permissão (em `auto`

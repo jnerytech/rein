@@ -147,8 +147,9 @@ Started from a terminal outside tmux, the lead runs in a tmux session of its own
 terminal is attached to it. It looks as one command: the lead on the screen, and `/exit` back to your shell. A closed
 terminal or a dropped SSH connection does not end it.
 
-- **Leave it running:** press `Ctrl+B` then `D` (your tmux prefix, if you changed it), or close the terminal. rein says
-  that the lead goes on, and how to come back and how to stop.
+- **Leave it running:** type [`/leave`](hub.md#leaving-the-lead-and-coming-back) in the lead, press `Ctrl+B` then `D`
+  (your tmux prefix, if you changed it), or close the terminal. rein says that the lead goes on, and how to come back
+  and how to stop.
 - **Come back:** `rein team attach lead` opens it from any terminal, with or without `CLAUDE_CONFIG_DIR`.
   `rein team resume` also restarts the members that are down, and needs the terminal to use the team's Claude Code
   folder (see [A team's account](accounts.md#a-teams-account)): in another one it stops and says both ways.

@@ -98,7 +98,18 @@ const toBase64 = (bytes: Uint8Array): string => (bytes as unknown as { toBase64(
 const UNREADABLE = new Set<string>()
 
 /** Answers `$.fs` from FILES, and the session's own nouns, beneath the plugin. */
-type World = { threshold?: number | null; rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; opens?: object[]; told?: (string | undefined)[] }
+type World = {
+  threshold?: number | null
+  rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]
+  opens?: object[]
+  told?: (string | undefined)[]
+  /** Commands the engine refuses to register, as one the person has. */
+  taken?: string[]
+  registered?: { name: string }[]
+  /** What tmux answers each call; `undefined` is a failure. Each call is recorded in `ran`. */
+  tmux?: (args: readonly string[]) => string | undefined
+  ran?: string[][]
+}
 
 /** The paths the fake disk reports as symbolic links, with the kind of what each leads to. */
 const LINKS = new Map<string, 'file' | 'other'>()
@@ -161,8 +172,15 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
     },
   }))
   on('command.register', (_, e) => {
+    if (opts.taken?.includes(e.name)) throw new Error(`/${e.name} is taken`)
     opts.told?.push(e.description)
+    opts.registered?.push(e)
     return { value: { command: 'team' } }
+  })
+  on('process.run', (_, e) => {
+    opts.ran?.push([...e.argv, `cwd=${e.init?.cwd}`])
+    const stdout = opts.tmux?.(e.argv.slice(1))
+    return { value: { exitCode: stdout === undefined ? 1 : 0, stdout: stdout ?? '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   // The hub draws above the prompt and opens no pane, which the engine would frame: a test reads `opens`.
   on('ui.open', (_, e) => {
@@ -924,10 +942,93 @@ test('in a low terminal the first /team opens the table', async ($, on) => {
   expect(await hubDrawn($, low)).toBe('table')
 })
 
+const typed = ($: Parameters<TestBody>[0], kind: 'composer' | 'bridge' = 'composer') =>
+  $.command.run({ command: 'leave', origin: { kind }, presentation: { isFullscreen: false, columns: 120 }, args: '' })
+
+/** tmux with one client on the lead's session, whose prefix is C-a; `back` when it came from another session. */
+const oneClient =
+  ({ back }: { back: boolean }) =>
+  (args: readonly string[]) =>
+    args[0] === 'display-message' ? 'C-a /dev/pts/7\n' : args[0] === 'switch-client' && !back ? undefined : ''
+
+/** The tmux calls of `/leave`, without the one that asks who typed. */
+const acted = (ran: string[][]) => ran.filter(call => call[1] !== 'display-message').map(call => call.slice(1, -1).join(' '))
+
+for (const [place, back, calls] of [
+  ['own', true, ['switch-client -c /dev/pts/7 -l']],
+  ['own', false, ['switch-client -c /dev/pts/7 -l', 'detach-client -t /dev/pts/7']],
+  // In the person's tmux, their line says `tmux attach`: going to another of their sessions would not be it.
+  ['pane', true, ['detach-client -t /dev/pts/7']],
+] as const) {
+  test(`/leave in ${place} lets go of the client that typed it, ${back ? 'which came from another session' : 'which attached to this one'}`, async ($, on) => {
+    const ran: string[][] = []
+    const registered: { name: string }[] = []
+    world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: place }, { ran, registered, tmux: oneClient({ back }) })
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const answer = await typed($)
+    expect(registered.find(c => c.name === 'leave')).toMatchObject({ immediate: true, isTerminalOnly: true })
+    expect(acted(ran)).toEqual(calls)
+    // Run from the root folder: a project can have a file named tmux.
+    expect(ran.every(call => call[0] === 'tmux' && call.at(-1) === 'cwd=/')).toBe(true)
+    expect(answer).toEqual({
+      text: `rein: the lead goes on without this terminal. To come back: ${place === 'own' ? 'rein team attach' : 'tmux attach'}. The keys for the same: C-a d.`,
+    })
+  })
+}
+
+test('/leave in a plain terminal touches nothing, and says how to end the lead and come back', async ($, on) => {
+  const ran: string[][] = []
+  world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'terminal' }, { ran })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(await typed($)).toEqual({
+    text: 'rein: this lead runs in this terminal, so it cannot go on without it. Type /exit, then: rein team resume rein-forge-01. The members keep working.',
+  })
+  expect(ran).toEqual([])
+})
+
+for (const [what, tmux] of [
+  ['does not answer', () => undefined],
+  ['names no client', () => 'C-a '],
+  ['cannot detach it', (args: readonly string[]) => (args[0] === 'display-message' ? 'C-a /dev/pts/7' : undefined)],
+] as const) {
+  test(`when tmux ${what}, /leave says that nothing changed`, async ($, on) => {
+    world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'own' }, { tmux })
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    expect(await typed($)).toMatchObject({ text: expect.stringMatching(/^rein: tmux did not answer, so nothing changed/) })
+  })
+}
+
+test('/leave from a phone leaves nothing', async ($, on) => {
+  const ran: string[][] = []
+  world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'own' }, { ran, tmux: oneClient({ back: true }) })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(await typed($, 'bridge')).toEqual({ text: 'rein: /leave works only when you type it in the terminal.' })
+  expect(ran).toEqual([])
+})
+
+test("where the person has a /leave, theirs runs, and the hub's line names their tmux keys", async ($, on) => {
+  const ran: string[][] = []
+  world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'own' }, { ran, taken: ['leave'], tmux: () => 'C-a' })
+  on('command.run', () => ({ text: 'theirs' }))
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(await typed($)).toEqual({ text: 'theirs' })
+  expect(await placeLines($)).toEqual(['C-a d: go out, the team keeps working · back: rein team attach'])
+  expect(acted(ran)).toEqual([])
+})
+
+test('with no word of where the lead runs, there is no /leave of the hub', async ($, on) => {
+  const registered: { name: string }[] = []
+  world(on, TEAM_ENV, { registered })
+  on('command.run', () => ({ text: 'theirs' }))
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(registered.map(c => c.name)).not.toContain('leave')
+  expect(await typed($)).toEqual({ text: 'theirs' })
+})
+
 /** The lines under the prompt that say how to leave the lead or come back, in the table or under the one line. */
 async function placeLines($: Parameters<TestBody>[0], columns = 140, viewport: Terminal = ROOMY) {
   const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: columns }, viewport, surface: 'terminal' })
-  const drawn = (await ui.findAll({ type: 'Text' })).map(t => t.text).filter(t => /^(\/leave|Closing this terminal|Fechar este terminal)/.test(t))
+  const drawn = (await ui.findAll({ type: 'Text' })).map(t => t.text).filter(t => /^(\/leave|C-a d|Closing this terminal|Fechar este terminal)/.test(t))
   await ui.unmount()
   return drawn
 }

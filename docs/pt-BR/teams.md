@@ -147,8 +147,8 @@ Iniciada de um terminal fora do tmux, a líder roda numa sessão tmux própria, 
 fica conectado a ela. Parece um comando só: a líder na tela, e `/exit` de volta ao shell. Um terminal fechado ou uma
 conexão SSH que caiu não a encerra.
 
-- **Deixar rodando:** pressione `Ctrl+B` e depois `D` (o seu prefixo do tmux, se você o mudou), ou feche o terminal. O
-  rein diz que a líder continua, e como voltar e como parar.
+- **Deixar rodando:** digite [`/leave`](hub.md#sair-da-líder-e-voltar) na líder, pressione `Ctrl+B` e depois `D` (o seu
+  prefixo do tmux, se você o mudou), ou feche o terminal. O rein diz que a líder continua, e como voltar e como parar.
 - **Voltar:** `rein team attach lead` a abre de qualquer terminal, com ou sem `CLAUDE_CONFIG_DIR`.
   `rein team resume` também reinicia os membros parados, e precisa que o terminal use a pasta do Claude Code da equipe
   (veja [A conta de uma equipe](accounts.md#a-conta-de-uma-equipe)): em outra, ele para e diz os dois caminhos.
