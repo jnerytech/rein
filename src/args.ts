@@ -26,8 +26,8 @@ export type ParsedArgs =
   | { action: 'project'; argv: string[]; lang?: string }
   | { action: 'read'; lang?: string }
   /** `rein report` and `rein log` (ADR 0035). */
-  | { action: 'report'; days?: number; lang?: string }
-  | { action: 'log'; word: 'on' | 'off' | 'status'; lang?: string }
+  | { action: 'report'; days?: number; claude?: boolean; lang?: string }
+  | { action: 'log'; word: 'on' | 'off' | 'status'; which?: 'rein' | 'claude'; lang?: string }
   /** `rein setup facts`, `save` and `show` (ADR 0033): what a session runs. */
   | { action: 'setup'; argv: string[]; lang?: string }
   /** `rein opencode login` and `rein opencode allow` (ADR 0021). `lang` is taken out of `argv`. */
@@ -255,12 +255,14 @@ function parseReport(after: string[], lang: string | undefined): ParsedArgs | un
   if (after.includes('-h') || after.includes('--help')) return { action: 'help', topic: 'report' };
   const taken = takeLanguage(after, lang);
   const withLang = taken.lang !== undefined ? { lang: taken.lang } : {};
-  const [first] = taken.argv;
+  const argv = taken.argv.filter((arg) => arg !== '--claude');
+  if (argv.length < taken.argv.length) Object.assign(withLang, { claude: true });
+  const [first] = argv;
   if (first === undefined) return { action: 'report', ...withLang };
   if (!first.startsWith('-')) return undefined;
   if (first !== '--days' && !first.startsWith('--days=')) throw usage((t) => t.commandErrors.unknownOption(JSON.stringify(first), REPORT_USAGE));
-  const { value, used } = takeValue(taken.argv, 0, '--days');
-  const extra = taken.argv[used + 1];
+  const { value, used } = takeValue(argv, 0, '--days');
+  const extra = argv[used + 1];
   if (extra !== undefined || !/^([1-9]|1[0-4])$/.test(value)) throw usage((t) => t.commandErrors.unknownOption(JSON.stringify(extra ?? value), REPORT_USAGE));
   return { action: 'report', days: Number(value), ...withLang };
 }
@@ -269,9 +271,10 @@ function parseReport(after: string[], lang: string | undefined): ParsedArgs | un
 function parseLog(after: string[], lang: string | undefined): ParsedArgs | undefined {
   if (after.includes('-h') || after.includes('--help')) return { action: 'help', topic: 'log' };
   const taken = takeLanguage(after, lang);
-  const [first = 'status', ...more] = taken.argv;
+  const [first = 'status', which, ...more] = taken.argv;
   if (more.length || (first !== 'on' && first !== 'off' && first !== 'status')) return undefined;
-  return { action: 'log', word: first, ...(taken.lang !== undefined ? { lang: taken.lang } : {}) };
+  if (which !== undefined && (first === 'status' || (which !== 'rein' && which !== 'claude'))) return undefined;
+  return { action: 'log', word: first, ...(which === undefined ? {} : { which }), ...(taken.lang !== undefined ? { lang: taken.lang } : {}) };
 }
 
 /** `rein setup` with one of its words, alone or with an option; `rein setup the tests` is a request, as `rein fix the tests` is. */

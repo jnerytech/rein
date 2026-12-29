@@ -1,12 +1,18 @@
 /** rein's own log and `rein report` (ADR 0035). */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { COMMANDS } from '../src/args.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { COMMANDS, parseArgs } from '../src/args.js';
+import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
+import { prepare } from '../src/launch.js';
 import {
   ALL_BYTES,
   checkedLine,
+  claudeLogOn,
+  cleanClaudeLogs,
+  debugFiles,
+  tidyClaudeLogs,
   COMMAND_WORDS,
   commandWords,
   DAY_BYTES,
@@ -22,9 +28,10 @@ import {
   prepareLogs,
   startFields,
 } from '../src/log.js';
-import { projectLogsDir } from '../src/log-place.js';
+import { claudeDebugFile, projectLogsDir, setLogSwitch } from '../src/log-place.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { REPORT_DAYS, runLog, runReport } from '../src/report.js';
+import { claudeLine } from '../src/report-claude.js';
 import { textNameOf } from '../src/say.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -384,11 +391,193 @@ describe('rein log', () => {
     const said: string[] = [];
     const context = { cwd: env.HOME!, env, texts: MENU_TEXTS.en.log, out: (line: string) => said.push(line) };
     runLog('off', context);
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ other: 1, log: false });
-    expect(said).toEqual([MENU_TEXTS.en.log.off]);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ other: 1, log: false, claudeLog: false });
+    expect(said).toContain(MENU_TEXTS.en.log.off);
     runLog('on', context);
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ other: 1, log: true });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ other: 1, log: true, claudeLog: true });
     expect(logOn(env)).toBe(true);
+  });
+});
+
+describe("Claude Code's debug log", () => {
+  // `REIN_LOG=0` in the environment of the tests would turn it off (tests/setup-env.ts).
+  let kept: string | undefined;
+  beforeEach(() => {
+    kept = process.env.REIN_LOG;
+    delete process.env.REIN_LOG;
+  });
+  afterEach(() => {
+    process.env.REIN_LOG = kept;
+  });
+
+  function project(): { env: NodeJS.ProcessEnv; root: string; dir: string } {
+    const env = machine();
+    const root = tmpDir('rein-log-project-');
+    execFileSync('git', ['init', '-q', root]);
+    mkdirSync(join(root, '.rein'));
+    return { env, root, dir: join(realpathSync(root), '.rein', 'logs') };
+  }
+  const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
+  const debugFlag = (args: string[]): string[] => args.filter((arg, i) => arg === '--debug-file' || args[i - 1] === '--debug-file');
+  const session = { persona: 'developer', lang: 'en', permission: 'yolo', session: 'new' } as const;
+  const id = '0f3c9a1b-5d2e-4c7f-9a10-000000000001';
+
+  it('is made by rein for its owner alone, one file for a session and day, and given to claude', () => {
+    const { env, root, dir } = project();
+    const file = claudeDebugFile(root, env, 'developer-01', id, NOW)!;
+    expect(file).toBe(join(dir, '2026-12-28', 'developer-01-0f3c9a1b.debug.log'));
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
+    writeFileSync(file, 'kept');
+    expect(claudeDebugFile(root, env, 'developer-01', id, NOW)).toBe(file);
+    expect(readFileSync(file, 'utf8')).toBe('kept');
+    expect(claudeDebugFile(root, env, '../Ana Maria!', id, NOW)).toBe(join(dir, '2026-12-28', 'ana-maria-0f3c9a1b.debug.log'));
+  });
+
+  it('is in the arguments of a session, and the person\'s own --debug or --debug-file wins', () => {
+    const { env, root, dir } = project();
+    const extras = { cwd: root, env, debugLog: { who: 'developer', session: id } };
+    const args = prepare(builtins, { ...session, passthrough: [] }, extras);
+    expect(debugFlag(args)).toEqual(['--debug-file', expect.stringContaining(dir)]);
+    for (const own of [['--debug'], ['-d'], ['--debug=hooks'], ['--debug-file', 'mine.log'], ['--debug-file=mine.log']]) {
+      expect(debugFlag(prepare(builtins, { ...session, passthrough: own }, extras)).join()).not.toContain(dir);
+    }
+    expect(debugFlag(prepare(builtins, { ...session, passthrough: [] }, { cwd: root, env }))).toEqual([]);
+  });
+
+  it('is off by its own switch, by REIN_LOG=0 and in a folder rein may not log in', () => {
+    const { env, root, dir } = project();
+    setLogSwitch(env, false, 'claude');
+    expect([claudeLogOn(env), logOn(env)]).toEqual([false, true]);
+    expect(claudeDebugFile(root, env, 'lead', id, NOW)).toBeUndefined();
+    setLogSwitch(env, true);
+    expect(claudeDebugFile(root, { ...env, REIN_LOG: '0' }, 'lead', id, NOW)).toBeUndefined();
+    mkdirSync(dir);
+    writeFileSync(join(dir, '.gitignore'), '# mine\n');
+    expect(claudeDebugFile(root, env, 'lead', id, NOW)).toBeUndefined();
+  });
+
+  it('loses what is older than 3 days and the oldest past 200 MB, never that of a session at work', () => {
+    const dir = join(tmpDir('rein-log-debug-'), 'logs');
+    const now = NOW.getTime();
+    const add = (name: string, minutesAgo: number, megabytes: number): string => {
+      const folder = join(dir, new Date(now - minutesAgo * 60_000).toISOString().slice(0, 10));
+      mkdirSync(folder, { recursive: true });
+      const file = join(folder, name);
+      writeFileSync(file, '');
+      truncateSync(file, megabytes * 1024 * 1024);
+      utimesSync(file, new Date(now - minutesAgo * 60_000), new Date(now - minutesAgo * 60_000));
+      return file;
+    };
+    const day = 24 * 60;
+    add('old-1.debug.log', 4 * day, 1);
+    add('large-2.debug.log', 2 * day, 150);
+    add('newer-3.debug.log', day, 100);
+    add('live-4.debug.log', 1, 300);
+    const other = add('notes.txt', 4 * day, 1);
+    cleanClaudeLogs(dir, now);
+    expect(debugFiles(dir).map((one) => one.file.split(/[\\/]/).at(-1))).toEqual(['live-4.debug.log']);
+    expect(existsSync(other)).toBe(true);
+  });
+
+  it('loses the old ones also with the log off, and the day with them, link and all', () => {
+    const { env, root, dir } = project();
+    const old = join(dir, '2026-12-19');
+    mkdirSync(old, { recursive: true });
+    const file = join(old, 'lead-1.debug.log');
+    writeFileSync(file, 'x');
+    utimesSync(file, new Date('2026-12-19'), new Date('2026-12-19'));
+    if (process.platform !== 'win32') symlinkSync(file, join(old, 'latest'));
+    setLogSwitch(env, false, 'claude');
+    expect(claudeDebugFile(root, env, 'lead', id, NOW)).toBeUndefined();
+    expect(existsSync(old)).toBe(false);
+  });
+
+  it('makes no file for a session with a debug log of the person, and no folder while it is off', () => {
+    const { env, root, dir } = project();
+    expect(claudeDebugFile(root, env, undefined, id, NOW)).toBeUndefined();
+    setLogSwitch(env, false, 'claude');
+    expect(claudeDebugFile(root, env, 'lead', id, NOW)).toBeUndefined();
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('is cleaned on the timer only where rein may write, and nothing that fails ends the process', () => {
+    const elsewhere = tmpDir('rein-log-elsewhere-');
+    const theirs = join(elsewhere, '2026-12-19');
+    mkdirSync(theirs);
+    writeFileSync(join(theirs, 'a-1.debug.log'), 'x');
+    utimesSync(join(theirs, 'a-1.debug.log'), new Date('2026-12-19'), new Date('2026-12-19'));
+    const { dir } = project();
+    symlinkSync(elsewhere, dir);
+    tidyClaudeLogs(dir, NOW.getTime());
+    expect(existsSync(join(theirs, 'a-1.debug.log'))).toBe(true);
+
+    const other = project().dir;
+    for (const day of ['2026-12-18', '2026-12-19']) {
+      mkdirSync(join(other, day), { recursive: true });
+      writeFileSync(join(other, day, 'a-1.debug.log'), 'x');
+      utimesSync(join(other, day, 'a-1.debug.log'), new Date(day), new Date(day));
+    }
+    chmodSync(join(other, '2026-12-18'), 0o000);
+    try {
+      expect(() => tidyClaudeLogs(other, NOW.getTime())).not.toThrow();
+      expect(existsSync(join(other, '2026-12-19'))).toBe(false);
+    } finally {
+      chmodSync(join(other, '2026-12-18'), 0o700);
+    }
+  });
+
+  it('is told apart from the log of rein by rein log, which turns either or both off', () => {
+    const { env, root } = project();
+    const said: string[] = [];
+    const context = { cwd: root, env, texts: MENU_TEXTS.en.log, out: (line: string) => said.push(line) };
+    runLog('off', context, 'claude');
+    expect([logOn(env), claudeLogOn(env)]).toEqual([true, false]);
+    expect(said).toContain(MENU_TEXTS.en.log.claudeOff);
+    runLog('off', context);
+    expect([logOn(env), claudeLogOn(env)]).toEqual([false, false]);
+    runLog('on', context, 'rein');
+    expect([logOn(env), claudeLogOn(env)]).toEqual([true, false]);
+    expect(parseArgs(['log', 'off', 'claude'], new Set())).toEqual({ action: 'log', word: 'off', which: 'claude' });
+    expect(parseArgs(['log', 'the', 'errors'], new Set())).toMatchObject({ action: 'launch' });
+  });
+});
+
+describe('rein report --claude', () => {
+  const at = '2026-12-28T12:00:00.123Z';
+  const line = (level: string, message: string): string => `${at} [${level}] ${message}`;
+  const SECRET = 'sk-ant-api03-abcdefgh /home/ana/shop ana@example.com';
+
+  it.each([
+    [line('ERROR', `API error (attempt 1/11): 529 529 {"error":"${SECRET}"}`), 'api-error status=529 attempt=1'],
+    [line('ERROR', `MCP server "rein-team-4c54" Connection failed (ENOENT): ${SECRET}`), 'mcp-failed server=rein code=ENOENT'],
+    [line('ERROR', `MCP server "${SECRET}" Connection failed: ${SECRET}`), 'mcp-failed server=other code=other'],
+    [line('DEBUG', 'Bash tool error (70ms): code=tool_shell_error type=ShellError errorChars=20'), 'tool-error tool=Bash code=tool_shell_error ms=70'],
+    [line('DEBUG', 'mcp__secret__tool tool error (7ms): code=ana_secret type=x'), 'tool-error tool=mcp code=other ms=7'],
+    [line('WARN', '[Stall] tool_dispatch_end tool=Bash toolUseId=t2 outcome=error durationMs=70'), 'stall at=tool_dispatch_end ms=70'],
+    [line('DEBUG', 'Bash tool permission denied'), 'permission-denied tool=Bash'],
+    [line('ERROR', `Something of mine: ${SECRET}`), 'error'],
+  ])('says of %j only its kind', (raw, said) => {
+    expect(claudeLine(raw)).toBe(`2026-12-28T12:00:00Z ${said}`);
+  });
+
+  it('takes no line of no known kind, and none of a hook or a rule', () => {
+    for (const raw of [line('DEBUG', `Hook SessionStart success: ${SECRET}`), line('WARN', SECRET), SECRET, `  ${line('ERROR', 'x')}`, '']) expect(claudeLine(raw)).toBeUndefined();
+  });
+
+  it('adds the known lines of the sessions under numbers, with no name of a file', () => {
+    const env = machine();
+    const root = tmpDir('rein-log-project-');
+    execFileSync('git', ['init', '-q', root]);
+    const folder = join(root, '.rein', 'logs', '2026-12-28');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'ana-0f3c9a1b.debug.log'), [line('ERROR', `API error (attempt 1/11): 401 ${SECRET}`), line('DEBUG', SECRET)].join('\n'));
+    const said: string[] = [];
+    runReport(REPORT_DAYS, { cwd: root, env: { ...env, REIN_CLAUDE_BIN: join(root, 'none') }, texts: MENU_TEXTS.en.log, out: (one) => said.push(one), now: NOW }, true);
+    const text = readFileSync(join(root, 'rein-report-20261228-120000.txt'), 'utf8');
+    expect(text).toContain('session 1:\n2026-12-28T12:00:00Z api-error status=401 attempt=1\n');
+    for (const value of ['ana', 'sk-ant', 'shop']) expect(text).not.toContain(value);
+    expect(said).toContain(MENU_TEXTS.en.log.claudeTaken(1, 1));
+    expect(parseArgs(['report', '--claude', '--days', '2'], new Set())).toEqual({ action: 'report', claude: true, days: 2 });
   });
 });
 

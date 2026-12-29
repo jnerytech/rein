@@ -1,72 +1,51 @@
 ---
 id: "0035"
-title: "rein keeps a small log of its own, and writes a report from it on request"
-status: proposed
+title: "rein keeps its own log and Claude Code's debug log in .rein/logs, both on by default"
+status: accepted
 implementation: done
 date: 2026-12-28
 related: ["0013", "0014", "0018", "0031"]
 supersedes: []
 superseded-by: null
-refs: ["src/log.ts", "src/report.ts", "src/say.ts", "src/cli.ts", "src/team/session-log.ts"]
+refs: ["src/log.ts", "src/log-place.ts", "src/report.ts", "src/report-claude.ts", "src/cli.ts", "src/launch.ts", "src/team/session-log.ts"]
 ---
-# ADR 0035: rein keeps a small log of its own, and writes a report from it on request
-
-Proposed on 2026-12-28. The user asked for logs kept by default, by day, to send when something goes wrong. security-01
-studied it and advised a private folder. The user then decided, knowing the study: the logs stay in the project's
-`.rein/logs`, on by default, since rein is in beta and they want to see everything.
+# ADR 0035: rein keeps its own log and Claude Code's debug log in .rein/logs, both on by default
 
 ## Context
 
-A fault a user reports leaves nothing to look at but their words. Claude Code has a debug log, but it holds all that hooks
-print, which for rein is the project's notes and facts, and it says little of what rein itself did: most of the faults
-seen were before Claude Code opened, or in a refusal of rein's.
+A fault a person reports leaves nothing to look at but their words. security-01 studied it and advised a small log of
+rein's own, in a private folder, with Claude Code's debug log off: that log holds all that hooks print, which for rein is
+the project's notes and facts, what MCP servers print as errors, and paths.
 
-A default that keeps data about a person needs saying what it keeps, where, and for how long.
+The user decided otherwise, knowing the study: both logs on by default, in the project's `.rein/logs`, removed by age and
+size. rein is in beta and they want to see everything. What follows is how that is kept safe enough.
 
 ## Decision
 
-1. **rein's own log is on by default.** Claude Code's debug log stays off.
-2. **It lives in the project's `.rein/logs/<day>/rein.jsonl`**, in the private folder of the project in external mode, and
-   in rein's state folder (`~/.local/state/rein/logs/`) for a run where the project has no `.rein/`: rein never makes
-   one for the log. Folders 0700, files 0600. Since `.rein/` can be tracked by git, where one `git add` would publish
-   the log, the folder has a `.gitignore` of its own, looked at before each line. A link in the way, a file of it that
-   git tracks, or a `.gitignore` that lets git see it means no log, and `rein` says why in one line.
-3. **A line holds only listed fields, each with its own check**: command words, option names, versions, the terminal, the
-   exit code and time, a refusal by the name of its text, a fault by the lines of rein's own files, a session by role,
-   tier and mode, a question by its kind and answer, and a hook's refusal. A project is a code made with a number of the
-   machine. There is no free text.
-4. **Left out on purpose:** prompts, what is typed, paths, the names of projects, branches, members and personas,
-   addresses, e-mail, environment values, file contents, error messages, screen contents, Claude Code's log, the hub.
-5. **Kept 14 days**, 1 MB a day (errors and failed ends go on for 250 KB more, since the day something loops is the day
-   worth sending), 5 MB in all. A run removes what is past that in the folder it logs in: a project nobody opens again
-   keeps its log, and so does a folder left behind by a change of storage mode.
-6. **Written by** `cli.ts`, and the model-call and quota guards when they refuse. Not by the status line, the hub, the
-   hooks that only tell, or the lead's guard, which imports nothing but Node's own modules.
-7. **`rein log off`** turns it off for every project (`"log": false` in rein's `config.json`); `REIN_LOG=0` for one run.
-   A `config.json` that cannot be read keeps the log off, and `rein log off` says so and leaves the file as it is.
-8. **`rein report`** writes one text file in the current folder from the last days, every line checked again, and sends
-   nothing.
-9. A failure of the log never stops, slows or changes a command.
+1. **Place:** `.rein/logs/<day>/` of the main project: `rein.jsonl`, and one `<name>-<session>.debug.log` for each session
+   of Claude Code rein starts (`--debug-file`). In external mode, the private folder of the project. Where neither is
+   there, rein's state folder: rein makes no `.rein/` for a log.
+2. **Out of git by itself:** the folder has its own `.gitignore`, looked at before each write, also where `.rein/` is
+   tracked. A link, a file of it that git tracks or rules that let git see it mean no log, said in one line.
+3. **Private:** folders 0700, files 0600, made by rein first. File tools of sessions are denied the folder.
+4. **rein's log** holds only listed fields, each checked: no prompt, path, name, address or free text.
+5. **Claude Code's log** is as Claude Code writes it. `rein report` takes nothing of it unless asked (`--claude`), and
+   then only of lines of known kinds, and only the kind, time and numbers: none of their text.
+6. **Removed** by rein: its own after 14 days or past 5 MB; Claude Code's after 3 days or past 200 MB, oldest first,
+   never one written in the last 10 minutes, which is of a session at work.
+7. **Off:** `rein log off [rein|claude]`, the two items of the project settings in the menu, or `REIN_LOG=0` for one
+   command. The choice holds for every project. A person's own `--debug` or `--debug-file` wins.
+8. **Nothing is sent.** A failure of a log never stops or changes a command.
 
-## Consequences
+## Why this is safe enough, and what it does not do
 
-- Each run of `rein` writes two short lines; `--version` writes none. Finding the project and asking git costs a short
-  command about 0.1 s on a small Linux machine.
-- A team's members in worktrees log in the main project's folder. A change of storage mode leaves the old logs where
-  they are, and nothing removes them there.
-- File tools of team sessions are denied these folders, the repository's `.rein/logs` in external mode too. A shell gets around that, so the log proves nothing; the report
-  checks each line for that reason.
-- `rein project` commands that move or delete a project's files do not touch the log: the project's code stays in it for
-  up to 14 days.
-- A new event or field is added to the table of `src/log.ts`, with its check and its test.
-
-## Alternatives considered
-
-- **Claude Code's debug log on by default:** it holds the project's notes, grows to megabytes, and rarely explains a fault
-  of rein's.
-- **rein's private folder only:** what security-01 advised; the user wants to see the logs beside the project.
-- **Free text with secrets taken out before sending:** taking out what looks secret always misses something.
-
-## Later
-
-`--debug` for one run of a team, keeping Claude Code's debug log of each session for 3 days, at most 200 MB.
+- The logs stay on the machine of the person who works there, who can read their own notes and facts anyway.
+- What takes a secret out of such a folder is git or a copy. git is closed (item 2). A copy of the project folder takes
+  the logs along, at most 3 days of Claude Code's in a project still in use.
+- A shell gets around the deny rules, so a session can read or write the logs: they prove nothing, and the report checks
+  each line.
+- Members on opencode can read the folder, and rein keeps no debug log of them.
+- Claude Code shows "Debug mode enabled" under its header while its log is on; rein knows of no setting that hides it.
+- Removal happens at a start of a session, also with the log off, and hourly while a team's server runs: a project
+  nobody opens again keeps its logs, as does a folder left behind by a change of storage mode.
+- Finding the project and asking git costs a short command about 0.1 s on a small Linux machine.

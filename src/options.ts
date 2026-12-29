@@ -192,6 +192,8 @@ export interface LaunchOptions {
   /** Session name chosen by the user; when undefined rein derives one. */
   name?: string;
   /** Arguments forwarded to `claude` untouched. */
+  /** Where Claude Code writes its debug log (ADR 0035). */
+  debugFile?: string;
   passthrough: string[];
   /** False leaves `--remote-control` out (team members); unset: REIN_REMOTE_CONTROL decides. */
   remoteControl?: false;

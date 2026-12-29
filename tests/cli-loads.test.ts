@@ -65,7 +65,7 @@ describe.skipIf(!existsSync(cli))('what a command loads', () => {
     const run = loaded(['--developer'], { REIN_CLAUDE_BIN: fakeProgram(join(tmpDir('rein-loads-claude-'), 'claude'), '#!/usr/bin/env node\n') });
     expect(run.status, run.stderr).toBe(0);
     // The files it needs today, as for `note`.
-    expect(run.files.length).toBeLessThanOrEqual(118);
+    expect(run.files.length).toBeLessThanOrEqual(120);
     // `team/hub.js` is where the hub's folder is.
     expect(run.files.filter((file) => /^dist\/(team|mcp)\/|^node_modules\//.test(file))).toEqual(['dist/team/hub.js']);
     for (const not of ['dist/interactive.js', 'dist/menu-command.js', 'dist/creator-command.js', 'dist/context-session.js', 'dist/profile-command.js', 'dist/prompts.js']) expect(run.files).not.toContain(not);

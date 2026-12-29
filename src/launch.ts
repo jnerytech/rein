@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { claudeDebugFile } from './log-place.js';
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { unknownPersona } from './args.js';
@@ -388,6 +389,8 @@ function withProjectContext(
 export interface PrepareExtras {
   /** The session's own `--settings` object, such as a lead's guard; rein joins it with the fixed address and credential. */
   settings?: object;
+  /** Whose session this is, for the file of Claude Code's debug log (ADR 0035); none for a command that starts nothing. */
+  debugLog?: { who: string; session?: string };
   /** What a single session gets of the project's notes (ADR 0024); unlike `settings`, joined with the user's own `--settings`. */
   solo?: object;
   /** The session is a team member's process, or a team's. */
@@ -629,5 +632,9 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   const name =
     !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!)) : undefined;
   const { value, passthrough, mcpConfig } = sessionSettings(options, extras, own && { ...own, personas: catalog.userLeftOut ?? 0 });
-  return buildClaudeArgs({ ...options, passthrough, mcpConfig }, prompt, name, undefined, value, options.repoOnly === true && existsSync(managedMcpFile()));
+  const { debugLog } = extras;
+  // The person's own --debug or --debug-file wins.
+  const ownDebug = forwardsFlag(passthrough, '--debug', '-d', '--debug-file');
+  const debugFile = debugLog ? claudeDebugFile(extras.cwd ?? process.cwd(), extras.env ?? process.env, ownDebug ? undefined : debugLog.who, debugLog.session) : undefined;
+  return buildClaudeArgs({ ...options, passthrough, mcpConfig, debugFile }, prompt, name, undefined, value, options.repoOnly === true && existsSync(managedMcpFile()));
 }

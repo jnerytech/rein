@@ -1,4 +1,5 @@
 import { confirm, intro, note, outro, select, text } from './clack.js';
+import { logState, setLogSwitch } from './log-place.js';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { withPromptRefresh } from './claude-cli.js';
@@ -118,12 +119,12 @@ function hasProfilesFile(cwd: string): boolean {
   return read.choice.project !== undefined || [read.profiles, read.refused, read.errors].some((found) => found.length > 0);
 }
 
-type SettingsItem = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'profiles';
+type SettingsItem = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'log' | 'claudeLog' | 'profiles';
 
 /** What the settings screen shows, and what choosing an item switches from. */
 function settingsState(cwd: string, t: MenuTexts) {
   const state = storageState(cwd, process.env, t.storage);
-  return { ...state, specs: specsTracked(state.root), board: readBoardMode(state.root).mode };
+  return { ...state, specs: specsTracked(state.root), board: readBoardMode(state.root).mode, logs: logState(cwd) };
 }
 
 type SettingsState = ReturnType<typeof settingsState>;
@@ -210,6 +211,12 @@ async function changeSetting(item: SettingsItem, state: SettingsState, cwd: stri
     case 'board':
       note(setBoardMode(state.root, state.board === 'run' ? 'project' : 'run', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
       break;
+    case 'log':
+      setLogSwitch(process.env, !state.logs.rein.on, 'rein');
+      break;
+    case 'claudeLog':
+      setLogSwitch(process.env, !state.logs.claude.on, 'claude');
+      break;
     case 'ignore':
       await changeIgnore(state, t);
       break;
@@ -234,6 +241,13 @@ function askSettings(cwd: string, state: SettingsState, profilesHere: boolean, a
         ...(process.platform === 'win32'
           ? []
           : [{ value: 'worktrees' as const, label: worktreesLine(cwd, process.env, t.storage, t.settings.worktreesState) }]),
+        // With `REIN_LOG=0` both are off whatever is chosen here, so there is nothing to switch.
+        ...(process.env.REIN_LOG === '0'
+          ? []
+          : [
+              { value: 'log' as const, label: t.settings.logState(state.logs.rein.on, Math.ceil(state.logs.rein.bytes / 1024)) },
+              { value: 'claudeLog' as const, label: t.settings.claudeLogState(state.logs.claude.on, Math.ceil(state.logs.claude.bytes / 1024)) },
+            ]),
         ...(profilesHere ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
       ],
       initialValue: at,

@@ -233,6 +233,7 @@ export function buildClaudeArgs(
 
   args.push(...conversationArgs(options));
   if (options.sessionId) args.push('--session-id', options.sessionId);
+  if (options.debugFile) args.push('--debug-file', options.debugFile);
   const name = options.name ?? sessionName;
   if (name) args.push('--name', name);
 

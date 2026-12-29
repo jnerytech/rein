@@ -1,8 +1,11 @@
 /** The texts of `rein log` and `rein report` in a terminal (ADR 0035). The report itself is in English. */
 export const logEn = {
   log: {
-    on: (folder: string): string => `rein keeps a log of what it does, in ${folder}. Turn it off with: rein log off`,
-    off: 'rein keeps no log. Turn it on with: rein log on',
+    on: (folder: string): string => `rein keeps a log of what it does, in ${folder}. Turn it off with: rein log off rein`,
+    off: 'rein keeps no log. Turn it on with: rein log on rein',
+    claudeOn: (folder: string): string => `Claude Code writes a debug log of each session rein starts, in ${folder}. Turn it off with: rein log off claude`,
+    claudeOff: 'Claude Code writes no debug log. Turn it on with: rein log on claude',
+    claudeHolds: 'It holds what hooks print, so the notes and facts of the project, what MCP servers print as errors, and paths: do not send it as it is.',
     offByVariable: 'REIN_LOG=0 is set, so rein keeps no log here.',
     notKept: {
       link: 'rein: no log is kept: .rein or .rein/logs is a link, or not a folder.',
@@ -16,6 +19,7 @@ export const logEn = {
     days: (days: string): string => `Days: ${days}`,
     lines: (count: number, kinds: string): string => `${count} ${count === 1 ? 'line' : 'lines'} of the log${kinds ? `: ${kinds}` : ''}`,
     dropped: (count: number): string => `${count} left out: not what rein writes.`,
+    claudeTaken: (lines: number, sessions: number): string => `Of Claude Code's debug logs: ${lines} known lines of ${sessions} sessions, with no text of theirs.`,
     read: 'Read it before you send it. rein sent nothing.',
     public: 'An issue on GitHub is public for good.',
   },
@@ -23,8 +27,11 @@ export const logEn = {
 
 export const logPt: typeof logEn = {
   log: {
-    on: (folder) => `O rein guarda um log do que faz, em ${folder}. Para desligar: rein log off`,
-    off: 'O rein não guarda log. Para ligar: rein log on',
+    on: (folder) => `O rein guarda um log do que faz, em ${folder}. Para desligar: rein log off rein`,
+    off: 'O rein não guarda log. Para ligar: rein log on rein',
+    claudeOn: (folder) => `O Claude Code grava um log de depuração de cada sessão que o rein abre, em ${folder}. Para desligar: rein log off claude`,
+    claudeOff: 'O Claude Code não grava log de depuração. Para ligar: rein log on claude',
+    claudeHolds: 'Ele tem o que os hooks imprimem, ou seja, as notas e os fatos do projeto, o que os servidores MCP imprimem como erro, e caminhos: não o envie como está.',
     offByVariable: 'REIN_LOG=0 está definida, então o rein não guarda log aqui.',
     notKept: {
       link: 'rein: nenhum log é guardado: .rein ou .rein/logs é um link, ou não é uma pasta.',
@@ -38,6 +45,7 @@ export const logPt: typeof logEn = {
     days: (days) => `Dias: ${days}`,
     lines: (count, kinds) => `${count} ${count === 1 ? 'linha' : 'linhas'} do log${kinds ? `: ${kinds}` : ''}`,
     dropped: (count) => `${count} ficaram de fora: não são o que o rein escreve.`,
+    claudeTaken: (lines, sessions) => `Dos logs de depuração do Claude Code: ${lines} linhas conhecidas de ${sessions} sessões, sem o texto delas.`,
     read: 'Leia antes de enviar. O rein não enviou nada.',
     public: 'Uma issue no GitHub fica pública para sempre.',
   },

@@ -4,6 +4,8 @@
  * tells the caller how the session ended and what the user kept. `openGuided` here is how every guided session opens,
  * from the command line and the menu too.
  */
+import { mergeSettings } from './claude-settings.js';
+import { logSettings } from './log-place.js';
 import { basename, join } from 'node:path';
 import { withPromptRefresh } from './claude-cli.js';
 import { contextNewLaunch, contextNewSession, maintainerOffer, withNotices, type MaintainerOffer } from './context-new.js';
@@ -102,7 +104,10 @@ export function openGuided<T>(opening: GuidedOpening, run: (args: string[], hook
   for (const line of guard?.notes ?? []) printErr(line);
   const opened = withSoloHub(withNotices(options, guard));
   const session = guard ? opened : withSetupSkill(opened);
-  const args = prepare(catalog, refreshPrompt ? withPromptRefresh(session, bin) : session, guard ? { settings: guard.settings } : unguarded);
+  const logs = logSettings(process.cwd());
+  const extras = guard ? { settings: mergeSettings(guard.settings, logs) } : { ...unguarded, solo: mergeSettings(unguarded?.solo, logs) };
+  const debugLog = { who: 'guided', session: options.sessionId ?? options.resumeId };
+  const args = prepare(catalog, refreshPrompt ? withPromptRefresh(session, bin) : session, { ...extras, debugLog });
   exportForHub(args, options.lang);
   return run(args, soloHooks(options.profile, guard?.env, userFlags));
 }

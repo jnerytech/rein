@@ -9,7 +9,7 @@ import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, readdirSync, rm
 import { constants } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { openPlain, readPlain, removeFile, writeNewFile } from './fs-util.js';
-import { findProjectRoot, reinConfigDir, reinStateDir, runGit } from './locations.js';
+import { findProjectRoot, ignoresAll, reinConfigDir, reinStateDir, runGit } from './locations.js';
 import { version } from './version.js';
 
 export const KEPT_DAYS = 14;
@@ -46,7 +46,7 @@ export const COMMAND_WORDS: readonly string[] = [
 
 /** The options of rein whose names are kept, never their values. A test keeps it in step with the files that read them. */
 export const OPTION_NAMES: readonly string[] = [
-  '--all', '--allow', '--append-system-prompt', '--autocompact', '--client', '--context', '--continue', '--days',
+  '--all', '--allow', '--append-system-prompt', '--autocompact', '--claude', '--client', '--context', '--continue', '--days',
   '--delete', '--discard', '--dry-run', '--dynamic', '--effort', '--files', '--first', '--force', '--fresh', '--help',
   '--interactive', '--json', '--lang', '--last', '--limit', '--list', '--margins', '--max', '--max-model-calls',
   '--max-resumes', '--max-wait-hours', '--members', '--mode', '--model', '--name', '--new', '--no-env',
@@ -160,10 +160,10 @@ export function logsDir(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
- * Whether the log is on: not turned off by `rein log off` (`"log": false` in `config.json`) nor by `REIN_LOG=0`. A
- * configuration that cannot be read turns it off: rein cannot tell what the person asked for.
+ * Whether one of the two logs is on: not turned off in rein's `config.json` (`"log": false`, `"claudeLog": false`) nor by
+ * `REIN_LOG=0`. A configuration that cannot be read turns both off: rein cannot tell what the person asked for.
  */
-export function logOn(env: NodeJS.ProcessEnv = process.env): boolean {
+function switchOn(env: NodeJS.ProcessEnv, key: 'log' | 'claudeLog'): boolean {
   if (env.REIN_LOG === '0') return false;
   let text: string;
   try {
@@ -172,18 +172,24 @@ export function logOn(env: NodeJS.ProcessEnv = process.env): boolean {
     return (err as NodeJS.ErrnoException).code === 'ENOENT';
   }
   try {
-    const config = JSON.parse(text.replace(/^\uFEFF/, '')) as { log?: unknown } | null;
-    return typeof config === 'object' && config !== null && !Array.isArray(config) && config.log !== false;
+    const config = JSON.parse(text.replace(/^\uFEFF/, '')) as Record<string, unknown> | null;
+    return typeof config === 'object' && config !== null && !Array.isArray(config) && config[key] !== false;
   } catch {
     return false;
   }
 }
 
+/** rein's own log. */
+export const logOn = (env: NodeJS.ProcessEnv = process.env): boolean => switchOn(env, 'log');
+
+/** Claude Code's debug log. `REIN_LOG=0` for this run of rein turns it off too, whatever environment the session gets. */
+export const claudeLogOn = (env: NodeJS.ProcessEnv = process.env): boolean => process.env.REIN_LOG !== '0' && switchOn(env, 'claudeLog');
+
 /** Why rein keeps no log in a project's folder. */
 export type LogProblem = 'link' | 'tracked' | 'rules';
 
 /** Whether what is at `path` is a folder of its own, not a link to one; made for its owner alone when nothing is there. */
-function ownDir(path: string): boolean {
+export function ownDir(path: string): boolean {
   try {
     mkdirSync(path, { mode: 0o700 });
   } catch (err) {
@@ -200,13 +206,7 @@ function keptOut(dir: string): boolean {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
   }
-  const rules = readPlain(file, 4096)
-    .toString('utf8')
-    .split('\n')
-    // As git reads them: a space at the start is part of the pattern.
-    .map((line) => line.trimEnd())
-    .filter((line) => line && !line.startsWith('#'));
-  return rules.includes('*') && !rules.some((rule) => rule.startsWith('!'));
+  return ignoresAll(readPlain(file, 4096).toString('utf8'));
 }
 
 /** What git was found to track, by folder: asked once in a process. */
@@ -287,6 +287,87 @@ function rotate(dir: string, today: string): void {
 }
 
 const processId = randomBytes(3).toString('hex');
+
+export const CLAUDE_DAYS = 3;
+export const CLAUDE_BYTES = 200 * 1024 * 1024;
+/** A session writes to its debug log about once a minute, so one written this lately is of a session that is alive. */
+const LIVE_MS = 10 * 60_000;
+export const DEBUG_FILE = /^[a-z0-9-]{1,80}\.debug\.log$/;
+
+/** Claude Code's debug logs in `dir`, one for each session and day. */
+export function debugFiles(dir: string): { day: string; file: string; size: number; written: number }[] {
+  let days: string[];
+  try {
+    days = readdirSync(dir).filter((name) => DAY_FOLDER.test(name));
+  } catch {
+    return [];
+  }
+  return days.flatMap((day) => {
+    const folder = join(dir, day);
+    try {
+      if (!lstatSync(folder).isDirectory()) return [];
+      return readdirSync(folder)
+        .filter((name) => DEBUG_FILE.test(name))
+        .flatMap((name) => {
+          const file = join(folder, name);
+          const stat = lstatSync(file, { throwIfNoEntry: false });
+          return stat?.isFile() ? [{ day, file, size: stat.size, written: stat.mtimeMs }] : [];
+        });
+    } catch {
+      // Removed meanwhile by another session, or not rein's to read: the other days still count.
+      return [];
+    }
+  });
+}
+
+/** Removes debug logs older than `CLAUDE_DAYS` and the oldest ones past `CLAUDE_BYTES`, never one of a live session. */
+export function cleanClaudeLogs(dir: string, now = Date.now()): void {
+  const oldest = now - CLAUDE_DAYS * 24 * 60 * 60 * 1000;
+  let total = 0;
+  for (const { file, size, written } of debugFiles(dir).sort((a, b) => b.written - a.written)) {
+    total += size;
+    if (now - written < LIVE_MS || (written >= oldest && total <= CLAUDE_BYTES)) continue;
+    try {
+      removeFile(file);
+    } catch {
+      // Another session removed it, or it is not rein's to remove.
+    }
+  }
+  removeEmptyDays(dir, new Date(now).toISOString().slice(0, 10));
+}
+
+/** Removes the folders of days before `today` with nothing left in them but the `latest` link Claude Code makes. */
+function removeEmptyDays(dir: string, today: string): void {
+  let days: string[];
+  try {
+    days = readdirSync(dir).filter((name) => DAY_FOLDER.test(name) && name < today);
+  } catch {
+    return;
+  }
+  for (const day of days) {
+    try {
+      const folder = join(dir, day);
+      if (!lstatSync(folder).isDirectory()) continue;
+      const link = join(folder, 'latest');
+      if (readdirSync(folder).join() === 'latest' && lstatSync(link).isSymbolicLink()) removeFile(link);
+      rmdirSync(folder);
+    } catch {
+      // Not empty, or gone.
+    }
+  }
+}
+
+/**
+ * `cleanClaudeLogs` of a folder that is there and that rein may write in (not through a link, not one git tracks). It
+ * also runs on a timer, where nothing that fails may end the process.
+ */
+export function tidyClaudeLogs(dir: string, now = Date.now()): void {
+  try {
+    if (existsSync(dir) && prepareLogs(dir) === undefined) cleanClaudeLogs(dir, now);
+  } catch {
+    // Old logs stay until the next time.
+  }
+}
 
 /** Writes one line of the log. Never throws and never says anything: a command goes on as with the log off. */
 export function logEvent(e: keyof typeof EVENTS, fields: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): void {
