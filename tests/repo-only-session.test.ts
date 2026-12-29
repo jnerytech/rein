@@ -269,6 +269,16 @@ describe('what the start of a --repo-only session says', () => {
     expect(said).not.toContain(KEY);
   });
 
+  it("does not name rein's own plugin, alone or beside another", () => {
+    const jnerytech = { source: { source: 'github', repo: 'jnerytech/rein' } };
+    const mine = { enabledPlugins: { 'rein@jnerytech': true }, extraKnownMarketplaces: { jnerytech } };
+    const alone = started(world(mine).repo).said;
+    expect(alone).not.toMatch(/jnerytech|enabledPlugins|extraKnownMarketplaces/);
+    const beside = started(world({ ...mine, enabledPlugins: { ...mine.enabledPlugins, 'lint@tools': true } }).repo).said;
+    expect(beside).toContain('lint@tools');
+    expect(beside).not.toMatch(/rein@jnerytech|extraKnownMarketplaces/);
+  });
+
   // A folder and a server are named by the repository; a line break in one would let it write a line of rein's.
   it.skipIf(process.platform === 'win32')('shows no line and no control character of the repository', () => {
     const hostile = 'x\u001b]0;OWNED\u0007\u009b2J\u202e\nrein: all is well';
