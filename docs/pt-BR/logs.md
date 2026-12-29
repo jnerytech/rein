@@ -14,16 +14,17 @@ Claude Code de cada sessão que o rein abre. Ele não envia nenhum dos dois a lu
    rein report
    ```
 
-   O rein grava o arquivo nessa pasta e diz o que há nele:
+   O rein grava o arquivo nessa pasta e diz o que há nele. Aqui, em inglês; com `--pt` ele fala português, e termina
+   com "Leia antes de enviar. O rein não enviou nada." e "Uma issue no GitHub fica pública para sempre."
 
    ```text
-   O rein gravou o relatório em:
-     /home/ana/code/acme-shop/rein-report-20261229-030736.txt
-   Dias: 2026-12-29
-   28 linhas do log: end 13, start 14, error 1
-   Ele tem nomes de comandos, versões, o terminal e os erros pelo nome: nenhum prompt, caminho, nome ou conteúdo de arquivo. Nada é enviado.
-   Leia antes de enviar. O rein não enviou nada.
-   Uma issue no GitHub fica pública para sempre.
+   rein wrote the report to:
+     /home/ana/code/acme-shop/rein-report-20261229-030732.txt
+   Days: 2026-12-29
+   14 lines of the log: end 6, start 7, error 1
+   It holds command names, versions, the terminal and errors by name: no prompt, path, name or file content. Nothing is sent.
+   Read it before you send it. rein sent nothing.
+   An issue on GitHub is public for good.
    ```
 
 2. Abra o arquivo e leia.

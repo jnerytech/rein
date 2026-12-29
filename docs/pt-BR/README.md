@@ -79,8 +79,7 @@ Você diz à líder o que quer. Ela manda a tarefa a um membro, pede a outro que
 
 Num repositório git, quem junta o trabalho à sua branch é um membro devops. Sem ele, como na equipe acima, a mudança fica na branch do
 membro até você rodar `git merge rein/<run>/<member>` (ou adicione um com `rein team add devops`). Um membro começa
-com os arquivos que o git acompanha: sem `.env` e sem dependências instaladas. Liste em `.worktreeinclude` os
-arquivos ignorados de que ele precisa (veja [Worktrees](worktrees.md)).
+com os arquivos que o git acompanha: sem `.env` e sem dependências instaladas. Liste em [`.worktreeinclude`](worktrees.md) o que falta.
 
 ![Animação: a equipe inicia, você pede um cupom de desconto, a líder delega e relata a mudança verificada](../images/team-session.pt-BR.svg)
 
@@ -135,6 +134,7 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | [Ciclo de vida da equipe](team-lifecycle.md) | Equipes dinâmicas, adicionar, remover, trazer de volta, retomar e apagar runs; [migrar uma equipe antiga](migrate-team.md) para esta versão |
 | [Notas da equipe](team-notes.md) | O que uma sessão aprende chega às outras e fica depois que a equipe termina |
 | [O hub do rein](hub.md) | A tabela acima do prompt com o estado, o contexto e o custo de cada sessão |
+| [Logs e relatos de problema](logs.md) | Os dois logs que o rein guarda, como desligar, e o `rein report` |
 | [Desenvolvimento](development.md) | Clone, verificação, CI e release |
 | [Método das personas](../persona-methodology.md) (em inglês) | Como as personas embutidas são escritas |
 | [Decisões](../adr) (em inglês) | Registros de decisão de arquitetura |
