@@ -699,9 +699,10 @@ function wakeMember(run: TeamRun, who: string, state: QuotaState | undefined, me
   if (!member || member.program !== undefined) return;
   const now = ports.now().getTime();
   const { wakeText } = textsFor(run.options.lang).quota;
+  const idle = live(member) === 'idle';
   // Typed for the member, and so marked as the person's in its conversation.
-  noteOwnPrompt(wakeText, run.cwd, ports.env);
-  const sent = live(member) === 'idle' ? memberHost(member, ports).send?.(member.host.id, wakeText) : undefined;
+  if (idle) noteOwnPrompt(wakeText, run.cwd, ports.env);
+  const sent = idle ? memberHost(member, ports).send?.(member.host.id, wakeText) : undefined;
   const result = sent === 'text' ? 'failed' : sent;
   if (result === 'sent' || now - at > WAKE_GIVE_UP_MS) memory.woken = at;
   // A refusal is written to the record, so the lead's pane, `status` and `quota` say that this member sleeps; a success clears it.

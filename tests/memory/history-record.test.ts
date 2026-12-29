@@ -1,9 +1,9 @@
 /** What is kept to know which conversations a run of the curator may read (ADR 0026, note of 2026-12-28, section 3). */
-import { mkdirSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { transcriptFolder } from '../../src/claude-store.js';
-import { accountOf, conversationsOf, forgetHistory, historyHooks, historyState, noteOwnPrompt, ownPrompts, promptHash, recordSession, writeHistoryState, type HookInput } from '../../src/memory/history-record.js';
+import { accountOf, conversationsOf, historyDir, forgetHistory, historyHooks, historyState, noteOwnPrompt, ownPrompts, promptHash, recordSession, recordsFile, writeHistoryState, type HookInput } from '../../src/memory/history-record.js';
 import { memoryProject } from '../fakes/memory.js';
 import { sh, write } from '../fakes/repo.js';
 
@@ -181,6 +181,29 @@ describe('the record of a session', () => {
     expect(historyState(w.key, w.env)).toEqual({ told: 1 });
   });
 
+  it('starts anew when it is turned on again: what was said while it was off is in no stretch', () => {
+    const w = world();
+    w.tell();
+    w.hook('SessionStart', 10, { source: 'startup' });
+    w.hook('Stop', 20);
+    writeHistoryState(w.key, w.env, { told: 1, off: true });
+    w.hook('Stop', 30);
+    writeHistoryState(w.key, w.env, { told: 1 });
+    w.hook('Stop', 40);
+    w.hook('Stop', 50);
+    expect(w.spans()).toEqual([[{ from: 40, to: 50 }]]);
+  });
+
+  it('goes on being read when the file of records is past the ceiling: the oldest are lost', () => {
+    const w = world();
+    w.tell();
+    w.hook('SessionStart', 10, { source: 'startup' });
+    appendFileSync(recordsFile(w.key, w.env), `${'x'.repeat(1023)}\n`.repeat(17 * 1024));
+    w.hook('Stop', 20);
+    w.hook('Stop', 30);
+    expect(w.spans()).toEqual([[{ from: 20, to: 30 }]]);
+  });
+
   it('is asked for by the hooks at the start, after each answer with no wait, and at the end', () => {
     const run = { type: 'command', command: '/bin/node', args: ['/rein/history-record.js', 'shop-1'] };
     expect(historyHooks('shop-1', { node: '/bin/node', platform: 'win32', hook: '/rein/history-record.js' })).toEqual({
@@ -200,5 +223,7 @@ describe('the mark of a prompt rein wrote', () => {
     expect(own.has(promptHash('You were just added to the team. Wait for work.'))).toBe(true);
     expect(own.has(promptHash('Answer in Portuguese.'))).toBe(true);
     expect(own.has(promptHash('Answer in English.'))).toBe(false);
+    noteOwnPrompt('/rein:setup Answer in Portuguese.', w.root, w.env);
+    expect(readFileSync(join(historyDir(w.key, w.env), 'prompts'), 'utf8').trim().split('\n')).toHaveLength(own.size);
   });
 });

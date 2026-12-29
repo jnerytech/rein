@@ -4,7 +4,7 @@
  * is kept here, and no name of an account: only that two records are of the same one.
  */
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, readSync, rmSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { claudeAccount, claudeConfigDir, CONVERSATION_ID, transcriptFolder } from '../claude-store.js';
@@ -15,11 +15,11 @@ import { lookupProject, projectKeyDir } from '../project.js';
 import type { Conversation, Span } from './history.js';
 
 const ANTHROPIC = 'https://api.anthropic.com';
-/** Some forty thousand records. */
+/** The most of a file rein reads, from its end: some hundred thousand records. */
 const MAX_BYTES = 16 * 1024 * 1024;
 
 export const historyDir = (key: string, env: NodeJS.ProcessEnv): string => join(projectKeyDir(key, env), 'history');
-const recordsFile = (key: string, env: NodeJS.ProcessEnv): string => join(historyDir(key, env), 'records.jsonl');
+export const recordsFile = (key: string, env: NodeJS.ProcessEnv): string => join(historyDir(key, env), 'records.jsonl');
 const promptsFile = (key: string, env: NodeJS.ProcessEnv): string => join(historyDir(key, env), 'prompts');
 const stateFile = (key: string, env: NodeJS.ProcessEnv): string => join(historyDir(key, env), 'state.json');
 
@@ -43,6 +43,8 @@ export function historyState(key: string, env: NodeJS.ProcessEnv): HistoryState 
 
 export function writeHistoryState(key: string, env: NodeJS.ProcessEnv, state: HistoryState): void {
   mkdirSync(historyDir(key, env), { recursive: true, mode: 0o700 });
+  // What was said while it was off must be in no stretch: turned on again, the records start anew.
+  if (historyState(key, env).off && !state.off) rmSync(recordsFile(key, env), { force: true });
   writeJsonAtomic(stateFile(key, env), state);
 }
 
@@ -56,10 +58,26 @@ function append(key: string, env: NodeJS.ProcessEnv, file: string, line: string)
   }
 }
 
-const linesOf = (file: string): string[] => {
-  const read = safeRead(file, MAX_BYTES);
-  return 'text' in read ? read.text.split('\n').filter(Boolean) : [];
-};
+/** The last lines of a file that only grows: one past the ceiling loses its oldest, and no more. */
+function linesOf(file: string): string[] {
+  let fd: number;
+  try {
+    fd = openPlain(file, 'read');
+  } catch {
+    return [];
+  }
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) return [];
+    const from = Math.max(0, stat.size - MAX_BYTES);
+    const buffer = Buffer.alloc(stat.size - from);
+    const lines = buffer.toString('utf8', 0, readSync(fd, buffer, 0, buffer.length, from)).split('\n');
+    // The first of a tail may be half a line.
+    return (from ? lines.slice(1) : lines).filter(Boolean);
+  } finally {
+    closeSync(fd);
+  }
+}
 
 export const promptHash = (text: string): string => createHash('sha256').update(text.replaceAll(/\s+/g, ' ').trim()).digest('hex');
 
@@ -69,7 +87,11 @@ export function noteOwnPrompt(text: string, cwd: string, env: NodeJS.ProcessEnv 
     const { key } = lookupProject(cwd, env);
     // Of a command, what is read back from the conversation is what follows its name.
     const args = /^\/\S+\s+(\S[\s\S]*)$/.exec(text)?.[1];
-    for (const one of [text, ...(args ? [args] : [])]) append(key, env, promptsFile(key, env), promptHash(one));
+    const kept = ownPrompts(key, env);
+    for (const hash of [text, ...(args ? [args] : [])].map(promptHash)) {
+      // The same words are typed again and again, as those that wake a member.
+      if (!kept.has(hash)) append(key, env, promptsFile(key, env), hash);
+    }
   } catch {
     // The session starts all the same. Its conversation may then give the curator a sentence of rein's own.
   }

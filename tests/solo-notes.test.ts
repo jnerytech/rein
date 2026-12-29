@@ -68,6 +68,14 @@ describe('a single session with a persona', () => {
     expect(soloSession('architect', 'en', join(p.base, 'loose'))).toBeUndefined();
   });
 
+  it('records no account where the --settings given bring a key helper, which its hook could not see', () => {
+    const p = project();
+    const hooks = (flags: string[]) => Object.keys((soloSession('architect', 'en', p.root, undefined, flags)!.solo as { hooks: object }).hooks);
+    expect(hooks([])).toEqual(expect.arrayContaining(['Stop', 'SessionEnd']));
+    expect(hooks(['--settings', JSON.stringify({ apiKeyHelper: 'echo made-up' })])).not.toContain('Stop');
+    expect(hooks(['--settings', JSON.stringify({ model: 'opus' })])).toContain('Stop');
+  });
+
   it('keeps the user\'s own --settings beside rein\'s', () => {
     const p = project();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
