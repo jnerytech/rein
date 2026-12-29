@@ -362,6 +362,8 @@ It does not get what holds a key, nor what is already the person's (section 5). 
 
 **Why not the lead,** as in the earlier form: the lead has a shell and acts without asking, and these texts were written by others, some of them on other programs. The curator can only look and propose. It also costs the lead no context and no turn.
 
+**A run without its tools** (2026-12-29). Claude Code says nothing of a server it could not start and ends well, so a run was paid for and every item marked as looked at. rein starts the server itself first, and one that cannot start ends the run before Claude is called, with its own words. The server also writes a line as it starts: with no call and no such line, Claude Code did not start it. Both mark nothing, and `rein memory status` says why.
+
 ### 2. What the curator is
 
 - **A persona of rein, `personas/en/memory-curator.md`,** with the duties above. The person may write their own version in their persona folder (`userPersonaDir`), as for any persona. **No other version is used:** not one in the repository, nor one in the project's private folder, where `rein project store` puts files that came from the repository. No instructions are added to it either, `all` included. Whoever writes to the repository would else direct a model that reads the person's words. `rein persona` and the documentation say so in one line, or it would look like a fault. It is not offered as a member, cannot be recruited and takes none of the places of a team; `rein --list` shows it on a line of its own.
