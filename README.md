@@ -41,7 +41,7 @@ on a demo project, with a scripted model, so their token and cost figures are ex
 > files without asking. For approval prompts use `--safe` or `--mode <mode>`, or your own `--permission-mode`
 > ([Permission modes](docs/en/usage.md#permission-modes); `auto` asks little and keeps a check). Prefer yolo in
 > repositories you trust. The first time, Claude Code asks whether you trust the folder and to accept this mode, and both
-> questions start on **No, exit**. Accept the mode in a session on its own, such as `rein --developer`, before your first team, because members cannot answer that question.
+> questions start on **No, exit**. Members of a team cannot answer them, so before your first team rein opens Claude Code for you to answer, and then goes on.
 
 ## Requirements and updates
 

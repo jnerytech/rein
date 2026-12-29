@@ -676,13 +676,17 @@ asks you at each start: see [From a saved team](repo-only.md#from-a-saved-team).
   Node, or a profile file of a member has them in its path: rein says which path, and starts nothing.
 - In PowerShell, write a list in quotes: `rein team --members 'developer,reviewer' --quota '5h=80,7d=60'`.
   Without them PowerShell hands rein `developer reviewer`, with a space, which rein reads as the same list.
+- **Before your first team, rein opens Claude Code for what only you can answer:** the login, whether you trust the
+  folder, and the warning of yolo mode. It says which are missing and asks first. Claude Code's questions start on **No,
+  exit**. Answer, type `/exit`, and rein goes on by itself. That session loads nothing of the project and has no tools:
+  it is there for the questions alone. rein answers none of them. If you say no to one, the team does not start, and rein
+  says why. In a script, and inside a session, rein opens nothing and says what to run.
 - Claude Code must already trust the folder, because background members cannot answer the trust prompt.
   In a git repository it is the repository's root that counts (worktrees and subfolders follow it; a
   trusted parent folder does not); outside git, the folder or a parent. If it isn't trusted, run
   `claude` at that root once and accept the prompt.
 - In yolo mode, Claude Code asks you once to accept that it skips permission checks, and members in the background
-  cannot answer. Before your first team, run `rein --developer` once in the project, read the warning, accept it if
-  you agree, and exit. One acceptance covers the later sessions with the same Claude Code folder. A new team in another
+  cannot answer. Read the warning, and accept it only if you agree. One acceptance covers the later sessions with the same Claude Code folder. A new team in another
   mode, as with `--safe`, needs none of this. While rein can see that nobody has accepted it, it starts no member and
   says what to run. It cannot always see that: on native Windows it never can, nor where a company policy or a
   settings file that it cannot read may hold the answer. It then warns and starts the team:

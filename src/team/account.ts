@@ -9,6 +9,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { byCode } from '../by-code.js';
 import { LocalizedError } from '../errors.js';
+import { errorOf } from '../say.js';
 import { claudeConfigDir } from '../claude-store.js';
 import {
   ADDRESS_VAR,
@@ -112,6 +113,9 @@ export function runFolder(run: Pick<TeamRun, 'options'>, env: NodeJS.ProcessEnv)
 /** A folder as the person reads it. */
 export const folderLabel = (folder: RunProfile): string => (folder.name === 'default' ? '~/.claude' : folder.dir);
 
+/** The folder has no account yet: signing in to Claude Code is all that is missing. */
+export class NoAccountError extends LocalizedError {}
+
 /** What a folder gives a team: its gateway's host (empty without one), where the credential comes from, and what is kept of both. */
 export interface FolderAccount {
   host: string;
@@ -172,7 +176,11 @@ function keysIn(env: Record<string, string>, gateway: boolean): string[] {
  */
 export function checkFolder(folder: RunProfile, signedIn: ((dir: string) => boolean) | undefined): FolderAccount {
   const dir = folder.dir;
-  if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new LocalizedError(`The Claude Code folder ${dir} does not exist.`, (t) => t.connection.folderMissing(dir));
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) {
+    // Claude Code makes its own folder the first time it opens; one that was named may be a typing mistake.
+    const Kind = folder.name === 'default' ? NoAccountError : LocalizedError;
+    throw errorOf(Kind, (t) => t.connection.folderMissing(dir));
+  }
   const file = join(dir, 'settings.json');
   const settings = readSettingsFile(file) ?? {};
   const env = settingsEnv(settings);
@@ -202,7 +210,7 @@ export function checkFolder(folder: RunProfile, signedIn: ((dir: string) => bool
   // The sign-in and its token are one kind: a change between them goes on.
   const mark = { kind: 'claude.ai', origin: '' };
   if (filled(env.CLAUDE_CODE_OAUTH_TOKEN)) return { host, source: 'oauth-token', mark };
-  if (signedIn?.(dir) === false) throw new LocalizedError(`${dir} has no account a team can use.`, (t) => t.connection.folderNoAccount(dir, folder.name !== 'default'));
+  if (signedIn?.(dir) === false) throw errorOf(NoAccountError, (t) => t.connection.folderNoAccount(dir, folder.name !== 'default'));
   return { host, source: 'claude.ai', mark };
 }
 

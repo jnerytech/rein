@@ -39,6 +39,18 @@ export const teamEn = {
     staysRecorded: (member: string, run: string, why: string): string => `${member} stays recorded in ${run}: ${why}`,
   },
   /** What `rein team <name>` says as it saves and starts a team, and what a resume says. */
+  /** Before the first team: what only the person answers in Claude Code. */
+  firstAnswers: {
+    why: 'Before this team starts, Claude Code has something to ask you that its members cannot answer:',
+    missing: {
+      login: 'to sign in. If it does not ask, type /login.',
+      trust: 'whether you trust this folder.',
+      bypass: 'to accept, or not, that the members run with no permission check (yolo mode).',
+    },
+    then: 'Its questions start on "No, exit". When you have answered, type /exit: rein goes on from here.',
+    open: 'Open Claude Code',
+    notNow: 'Not now: the team does not start',
+  },
   teamStart: {
     saved: (name: string, path: string): string => `saved team ${name} to ${path}`,
     uncommitted: (cwd: string): string => `Your uncommitted changes in ${cwd} are not in the members' folders.`,
@@ -247,6 +259,17 @@ export const teamPt: typeof teamEn = {
     session: (session) => `sessão: ${session}`,
     openIt: 'Para abrir a sessão dele:',
     staysRecorded: (member, run, why) => `${member} continua no registro de ${run}: ${why}`,
+  },
+  firstAnswers: {
+    why: 'Antes de esta equipe começar, o Claude Code tem algo a pedir a você que os membros dela não podem responder:',
+    missing: {
+      login: 'que você entre na sua conta. Se ele não pedir, digite /login.',
+      trust: 'se você confia nesta pasta.',
+      bypass: 'que você aceite, ou não, que os membros rodem sem nenhuma checagem de permissão (modo yolo).',
+    },
+    then: 'As perguntas dele começam em "No, exit". Depois de responder, digite /exit: o rein continua daqui.',
+    open: 'Abrir o Claude Code',
+    notNow: 'Agora não: a equipe não começa',
   },
   teamStart: {
     saved: (name, path) => `equipe ${name} salva em ${path}`,

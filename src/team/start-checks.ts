@@ -3,7 +3,7 @@ import { repositoryRoot } from '../locations.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { memberCwd, refuseProgram, type RunMember, type TeamRun } from './registry.js';
 import { requirePlaces } from './workspace.js';
-import { usage, drawnError } from '../say.js';
+import { drawnError } from '../say.js';
 import { textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
 import type { BypassWarning } from '../claude-settings.js';
@@ -20,7 +20,7 @@ import { sessionsIn } from './repo-only.js';
 export function requireTrusted(cwd: string, ports: TeamPorts = realPorts()): void {
   if (ports.claude.isTrusted(cwd)) return;
   const root = repositoryRoot(cwd);
-  throw usage((t) => t.teamErrors.notTrusted(root, cwd));
+  throw drawnError((t) => t.teamErrors.notTrusted(root, cwd), (t) => t.commandErrors.notTrustedShown(root, cwd));
 }
 
 /**
@@ -69,6 +69,13 @@ export function requireNoQuestionsYet(def: TeamDef, cwd: string, ports: TeamPort
   if (def.members.length === 0) return;
   requireTrusted(cwd, ports);
   if ((def.permission ?? 'yolo') === 'yolo') bypassOf(teamFolder(ports.env), cwd, [cwd], ports, def.repoOnly);
+}
+
+/** Whether the members of a new team would meet the warning about skipped permission checks, as far as rein can tell. */
+export function asksAboutBypass(def: TeamDef, cwd: string, ports: TeamPorts): boolean {
+  if (def.members.length === 0 || (def.permission ?? 'yolo') !== 'yolo') return false;
+  const folder = teamFolder(ports.env);
+  return ports.bypassWarnings(folder.dir, cwd, [cwd], def.repoOnly ? folderEnv(ports.env, folder) : undefined).has('asks');
 }
 
 /** A check a command makes by itself or has no use for. */
