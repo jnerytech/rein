@@ -125,7 +125,7 @@ function hasProfilesFile(cwd: string): boolean {
   return read.choice.project !== undefined || [read.profiles, read.refused, read.errors].some((found) => found.length > 0);
 }
 
-type SettingsItem = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'log' | 'claudeLog' | 'translation' | 'profiles';
+type SettingsItem = 'bring' | 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'log' | 'claudeLog' | 'translation' | 'profiles';
 
 /** What the settings screen shows, and what choosing an item switches from. */
 function settingsState(cwd: string, t: MenuTexts) {
@@ -211,6 +211,11 @@ async function changeSetting(item: SettingsItem, state: SettingsState, cwd: stri
     case 'worktrees':
       await changeWorktrees(cwd, t);
       break;
+    case 'bring': {
+      const [{ bringMenu }, { hasOpencodeMember }] = await Promise.all([import('./bring-command.js'), import('./team/opencode-here.js')]);
+      await bringMenu({ cwd, env: process.env, texts: t, opencode: hasOpencodeMember(cwd) });
+      break;
+    }
     case 'specs':
       note(setSpecsMode(state.root, state.specs ? 'ignored' : 'tracked', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
       break;
@@ -257,6 +262,7 @@ function askSettings(cwd: string, state: SettingsState, { profilesHere, translat
         ...(process.platform === 'win32'
           ? []
           : [{ value: 'worktrees' as const, label: worktreesLine(cwd, process.env, t.storage, t.settings.worktreesState) }]),
+        { value: 'bring', label: t.bring.menu },
         ...(translates ? [{ value: 'translation' as const, label: t.settings.translationState(state.translation) }] : []),
         // With `REIN_LOG=0` both are off whatever is chosen here, so there is nothing to switch.
         ...(process.env.REIN_LOG === '0'
