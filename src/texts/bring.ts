@@ -39,6 +39,61 @@ export const bringEn = {
     notKept: (folder: string): Message => ({ mark: 'failed', title: 'rein could not keep the list, so nothing was changed.', text: [`It belongs in ${folder}, which has to be yours, with no link and outside the repository.`] }),
     pick: 'Bring one in, or take one out',
     does: { add: 'Enter brings it in', remove: 'Enter takes it out' },
+    screen: {
+      title: "This session starts with the project's setup only.",
+      broken: 'Does not work here',
+      guards: 'Comes in, since it protects you',
+      kept: 'Comes in, since you brought it',
+      cited: 'The project names it, but it is out',
+      rest: 'Stays out',
+      kinds: { hook: 'hook', plugin: 'plugin', server: 'server', instructions: 'instructions' } as Partial<Record<string, string>>,
+      when: (event: string, matcher: string): string => {
+        const command = matcher === 'Bash';
+        if (event === 'PreToolUse') return command ? 'before each command' : 'before an action';
+        if (event === 'PostToolUse' || event === 'PostToolUseFailure') return command ? 'after each command' : 'after an action';
+        if (event === 'UserPromptSubmit') return 'when you send a message';
+        return event === 'Stop' ? 'when a reply ends' : `at ${event}`;
+      },
+      markServer: 'the server it uses is out: mark it too in "Choose one by one"',
+      serverStays: 'the server it uses does not start here',
+      count: {
+        hook: (n: number): string => counted(n, 'hook', 'hooks'),
+        plugin: (n: number): string => counted(n, 'plugin', 'plugins'),
+        server: (n: number): string => counted(n, 'server', 'servers'),
+        skill: (n: number): string => counted(n, 'skill', 'skills'),
+        'account-skill': (n: number): string => `${counted(n, 'skill', 'skills')} of your claude.ai account`,
+        agent: (n: number): string => counted(n, 'agent', 'agents'),
+        command: (n: number): string => counted(n, 'command', 'commands'),
+        'claude-md': (_: number): string => 'your CLAUDE.md',
+        instructions: (_: number): string => 'your instructions to rein',
+      },
+      connectors: 'claude.ai connectors (they do not come into an isolated session)',
+      pluginServers: 'servers that come inside plugins (they do not come into an isolated session)',
+      above: (title: string, count: number): string => `${title}: ${count}, listed above`,
+      question: 'What do you bring into this project? It is for you alone.',
+      later: 'To change it later: rein bring',
+      onlyGuards: (guards: number, kept: number): string => {
+        if (guards === 0) return kept ? 'Only what I brought' : "Only the project's setup";
+        return guards === 1 ? 'Only my guard' : 'Only my guards';
+      },
+      withCited: (guards: number, names: readonly string[]): string => {
+        const named = names.length === 1 ? names[0]! : `the ${names.length} named`;
+        if (guards === 0) return `Bring ${named}`;
+        return `${guards === 1 ? 'The guard' : 'The guards'} and ${named}`;
+      },
+      choose: 'Choose one by one',
+      own: 'Use all that is mine, not isolated, this time',
+      escape: 'decide next time',
+      mark: 'Mark what comes into this project. It is for you alone.',
+      passes: (names: string): string => `With a hook or a plugin of yours, these variables of yours pass: ${names}.`,
+      instructionsFor: (persona: string | undefined): string => (persona === undefined ? 'your instructions to rein for every persona' : `your instructions to rein for the ${persona}`),
+      passing: (guards: number, variables: number): string => `${guards === 1 ? 'With it' : 'With them'}, ${counted(variables, 'variable', 'variables')} of yours ${variables === 1 ? 'passes' : 'pass'}; see which in "Choose one by one".`,
+      passingNamed: (variables: number): string => `With a plugin of yours, ${counted(variables, 'variable', 'variables')} of yours ${variables === 1 ? 'passes' : 'pass'}; see which in "Choose one by one".`,
+      unmarking: 'An unmarked guard stops protecting you in this project.',
+      unprotected: (names: string): string => `No longer protects you in this project: ${names}.`,
+      noConnectors: 'Sessions here do not have the connectors of your claude.ai account.',
+      lastTime: 'rein will not ask again here. To bring something in: rein bring',
+    },
   },
 };
 
@@ -78,5 +133,60 @@ export const bringPt: typeof bringEn = {
     notKept: (folder) => ({ mark: 'failed', title: 'O rein não conseguiu guardar a lista, então nada foi mudado.', text: [`Ela fica em ${folder}, que precisa ser sua, sem link e fora do repositório.`] }),
     pick: 'Traga um, ou tire um',
     does: { add: 'Enter traz', remove: 'Enter tira' },
+    screen: {
+      title: 'Esta sessão começa só com a configuração do projeto.',
+      broken: 'Não funciona aqui',
+      guards: 'Entra, porque protege você',
+      kept: 'Entra, porque você trouxe',
+      cited: 'O projeto cita, mas está fora',
+      rest: 'Fica fora',
+      kinds: { hook: 'hook', plugin: 'plugin', server: 'servidor', instructions: 'instruções' },
+      when: (event, matcher) => {
+        const command = matcher === 'Bash';
+        if (event === 'PreToolUse') return command ? 'antes de cada comando' : 'antes de uma ação';
+        if (event === 'PostToolUse' || event === 'PostToolUseFailure') return command ? 'depois de cada comando' : 'depois de uma ação';
+        if (event === 'UserPromptSubmit') return 'quando você envia uma mensagem';
+        return event === 'Stop' ? 'quando uma resposta termina' : `em ${event}`;
+      },
+      markServer: 'o servidor que ele usa está fora: marque-o também em "Escolher um por um"',
+      serverStays: 'o servidor que ele usa não inicia aqui',
+      count: {
+        hook: (n) => counted(n, 'hook', 'hooks'),
+        plugin: (n) => counted(n, 'plugin', 'plugins'),
+        server: (n) => counted(n, 'servidor', 'servidores'),
+        skill: (n) => counted(n, 'skill', 'skills'),
+        'account-skill': (n) => `${counted(n, 'skill', 'skills')} da sua conta do claude.ai`,
+        agent: (n) => counted(n, 'agente', 'agentes'),
+        command: (n) => counted(n, 'comando', 'comandos'),
+        'claude-md': () => 'seu CLAUDE.md',
+        instructions: () => 'suas instruções ao rein',
+      },
+      connectors: 'conectores do claude.ai (não entram em sessão isolada)',
+      pluginServers: 'servidores que vêm dentro de plugins (não entram em sessão isolada)',
+      above: (title, count) => `${title}: ${count}, na lista acima`,
+      question: 'O que trazer para este projeto? Vale só para você.',
+      later: 'Para mudar depois: rein bring',
+      onlyGuards: (guards, kept) => {
+        if (guards === 0) return kept ? 'Só o que eu já trouxe' : 'Só a configuração do projeto';
+        return guards === 1 ? 'Só a minha proteção' : 'Só as minhas proteções';
+      },
+      withCited: (guards, names) => {
+        const named = names.length === 1 ? `o ${names[0]!}` : `os ${names.length} citados`;
+        if (guards === 0) return `Trazer ${named}`;
+        return `${guards === 1 ? 'A proteção' : 'As proteções'} e ${named}`;
+      },
+      choose: 'Escolher um por um',
+      own: 'Usar tudo o que é meu, sem isolamento, desta vez',
+      escape: 'decidir na próxima vez',
+      mark: 'Marque o que entra neste projeto. Vale só para você.',
+      passes: (names) => `Com um hook ou plugin seu, passam estas variáveis suas: ${names}.`,
+      instructionsFor: (persona) => (persona === undefined ? 'suas instruções ao rein para todas as personas' : `suas instruções ao rein para a persona ${persona}`),
+      passing: (guards, variables) => `Com ${guards === 1 ? 'ela' : 'elas'} ${variables === 1 ? 'passa' : 'passam'} ${counted(variables, 'variável sua', 'variáveis suas')}; veja quais em "Escolher um por um".`,
+      passingNamed: (variables) => `Com um plugin seu ${variables === 1 ? 'passa' : 'passam'} ${counted(variables, 'variável sua', 'variáveis suas')}; veja quais em "Escolher um por um".`,
+      unmarking: 'Uma proteção desmarcada deixa de proteger você neste projeto.',
+      unprotected: (names) => `Deixa de proteger você neste projeto: ${names}.`,
+      noConnectors: 'As sessões daqui não têm os conectores da sua conta do claude.ai.',
+      lastTime: 'O rein não pergunta mais aqui. Para trazer algo: rein bring',
+    },
   },
 };

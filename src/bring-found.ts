@@ -46,6 +46,12 @@ export interface Found extends Thing {
   gone: boolean;
 }
 
+/** Whether the account has connectors, which no isolated session gets: it takes only the servers rein passes. */
+export function hasConnectors(env: NodeJS.ProcessEnv): boolean {
+  const connected = globalConfig(env).claudeAiMcpEverConnected;
+  return Array.isArray(connected) && connected.length > 0;
+}
+
 export interface ToBring {
   answered: boolean;
   /** How many times the first-start screen was left with no answer. */
@@ -62,7 +68,7 @@ export interface ToBring {
   add: (thing: Thing, who?: BroughtItem['for']) => boolean;
   /** One thing out. A guard is then left out, also with no answer for the rest. */
   remove: (thing: Thing) => boolean;
-  /** The screen was left with no answer. */
+  /** The screen was left with no answer, or, with nothing to bring, the line about the connectors was said. */
   leave: () => boolean;
 }
 

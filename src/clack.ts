@@ -5,6 +5,7 @@
  */
 import * as clack from '@clack/prompts';
 import type { ConfirmOptions, MultiSelectOptions, Option, SelectOptions } from '@clack/prompts';
+import { styleText } from 'node:util';
 import { plain } from './fs-util.js';
 import { logQuestion } from './log.js';
 import { visible } from './terminal.js';
@@ -33,9 +34,13 @@ const safeValidate = (validate: Validate): Validate => (value) => {
   return typeof wrong === 'string' ? visible(wrong) : wrong;
 };
 
+/** The lines of `text` that are in `bold`, drawn so. The codes are added here, after the text was made safe. */
+export const bolded = (text: string, bold: ReadonlySet<string>): string =>
+  text.split('\n').map((line) => (bold.has(line) ? styleText('bold', line, { stream: process.stderr }) : line)).join('\n');
+
 /** `select` with no line in the log: for `question-screen.ts`, which writes its own with what the question is about. */
-export const selectUnlogged = <T>(options: SelectOptions<T>): Promise<T | symbol> =>
-  clack.select<T>({ ...options, message: visible(options.message), options: safeOptions(options.options) });
+export const selectUnlogged = <T>(options: SelectOptions<T>, bold: ReadonlySet<string> = new Set()): Promise<T | symbol> =>
+  clack.select<T>({ ...options, message: bolded(visible(options.message), bold), options: safeOptions(options.options) });
 export const select = <T>(options: SelectOptions<T>): Promise<T | symbol> => logQuestion('select', selectUnlogged(options), clack.isCancel);
 
 export const multiselect = <T>(options: MultiSelectOptions<T>): Promise<T[] | symbol> =>

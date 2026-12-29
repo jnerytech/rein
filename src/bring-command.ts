@@ -6,12 +6,11 @@
 import { homedir } from 'node:os';
 import { insideSession } from './connection.js';
 import { COPIED_KINDS, bringDir, isNamed, NAMED_KINDS, type BringKind } from './bring.js';
-import { foundFor, type Found, type ToBring } from './bring-found.js';
+import { foundFor, hasConnectors, type Found, type ToBring } from './bring-found.js';
 import { refuseContextWrite } from './context-command.js';
 import { tildePath } from './file-place.js';
 import { plain } from './fs-util.js';
 import type { MenuTexts } from './menu-texts.js';
-import { globalConfig } from './own-servers.js';
 import { messageLines, type Message, type Row } from './message.js';
 import { repositoryRoot } from './locations.js';
 import { badLine } from './say.js';
@@ -63,12 +62,6 @@ const row = (texts: MenuTexts, opencode: boolean) => (thing: Found): Row => ({
 /** The names of the variables that pass with a hook or a plugin, where one of `things` is one. */
 const passing = (things: readonly Found[], variables: readonly string[], t: Texts): string[] =>
   variables.length && things.some((thing) => HOOKED.has(thing.kind)) ? [t.variables(variables.map(plain).join(', '))] : [];
-
-/** Whether the account has connectors, which no isolated session gets: it takes only the servers rein passes. */
-function hasConnectors(env: NodeJS.ProcessEnv): boolean {
-  const connected = globalConfig(env).claudeAiMcpEverConnected;
-  return Array.isArray(connected) && connected.length > 0;
-}
 
 /** What the list says of the project and the account beside the things themselves. */
 export interface Around {

@@ -4,7 +4,7 @@
  * rein's own lines; what does not fit above the answers is printed first.
  */
 import { PassThrough } from 'node:stream';
-import { SELECT_INSTRUCTIONS, selectUnlogged } from './clack.js';
+import { bolded, SELECT_INSTRUCTIONS, selectUnlogged } from './clack.js';
 import { logEvent } from './log.js';
 import type { MenuTexts } from './menu-texts.js';
 import { wordKeyHints } from './prompts.js';
@@ -20,12 +20,14 @@ export type Part = string | { lines: readonly string[]; above: string };
 export interface Question<T> {
   /** The first is the question itself. */
   parts: readonly Part[];
+  /** Lines of rein's in `parts` that are drawn bold: the titles of its groups. */
+  headings?: readonly string[];
   options: readonly { value: T; label: string; hint?: string }[];
   /** Where the choice starts: Enter alone takes it. */
   initialValue: T;
   keys: MenuTexts['keys'];
   /** Which question this is, for the log (ADR 0035). */
-  about: 'preference' | 'fact' | 'judge' | 'review' | 'setup' | 'restart' | 'translate' | 'claude';
+  about: 'preference' | 'fact' | 'judge' | 'review' | 'setup' | 'restart' | 'translate' | 'claude' | 'bring';
 }
 
 const columns = (): number => process.stderr.columns || 80;
@@ -104,7 +106,7 @@ function height(parts: readonly Part[], answers: number): number {
 }
 
 /** `parts` with what does not fit the terminal printed above, the longest quoted part first, until the question fits. */
-function fitted(parts: readonly Part[], answers: number): string[] {
+function fitted(parts: readonly Part[], answers: number, headings: ReadonlySet<string>): string[] {
   const rows = process.stderr.rows || 24;
   const shown = [...parts];
   const moved = new Set<readonly string[]>();
@@ -116,7 +118,11 @@ function fitted(parts: readonly Part[], answers: number): string[] {
     shown[i] = part.above;
   }
   // Printed in the order the question has them.
-  for (const part of parts) if (typeof part !== 'string' && moved.has(part.lines)) process.stderr.write(`${visible(part.lines.join('\n'))}\n`);
+  for (const part of parts) {
+    if (typeof part === 'string' || !moved.has(part.lines)) continue;
+    // A group with a title is set apart from the one before it.
+    process.stderr.write(`${headings.has(part.lines[0]!) ? '\n' : ''}${bolded(visible(part.lines.join('\n')), headings)}\n`);
+  }
   return shown.flatMap((part) => (typeof part === 'string' ? [part] : part.lines));
 }
 
@@ -139,7 +145,7 @@ export async function askOnScreen<T extends string>({ about, ...question }: Ques
   return answer;
 }
 
-async function askOne<T extends string>({ parts, options, initialValue, keys: words }: Omit<Question<T>, 'about'>): Promise<T | 'leave' | 'cancel'> {
+async function askOne<T extends string>({ parts, headings, options, initialValue, keys: words }: Omit<Question<T>, 'about'>): Promise<T | 'leave' | 'cancel'> {
   const input = process.stdin;
   const keys = new PassThrough();
   let live = false;
@@ -156,7 +162,8 @@ async function askOne<T extends string>({ parts, options, initialValue, keys: wo
   const ended = (): void => {
     keys.write('\u001b');
   };
-  const message = fitted(parts, options.length).join('\n');
+  const bold = new Set(headings);
+  const message = fitted(parts, options.length, bold).join('\n');
   const hints = [...SELECT_INSTRUCTIONS];
   wordKeyHints({ keys: words }, true);
   if (typeof input.setRawMode === 'function') input.setRawMode(true);
@@ -166,7 +173,7 @@ async function askOne<T extends string>({ parts, options, initialValue, keys: wo
     await new Promise((done) => setTimeout(done, SETTLE_MS));
     live = true;
     // Where the rest of what rein says of the memory goes.
-    const answer = await selectUnlogged<T>({ message, options: [...options] as never, initialValue, input: keys, output: process.stderr });
+    const answer = await selectUnlogged<T>({ message, options: [...options] as never, initialValue, input: keys, output: process.stderr }, bold);
     // The one thing that is not a choice is clack's mark of a question that was left.
     if (typeof answer === 'string') return answer as T;
     return cancelled ? 'cancel' : 'leave';
