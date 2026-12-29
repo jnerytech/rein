@@ -194,6 +194,17 @@ export function forgetGitPlaces(): void {
   places = undefined;
 }
 
+/** Runs `what` with git's places kept, and no longer: for a reading that writes nothing and waits for nothing. */
+export function withGitPlaces<T>(what: () => T): T {
+  const before = places;
+  keepGitPlaces();
+  try {
+    return what();
+  } finally {
+    places = before;
+  }
+}
+
 /** `git`, for a question about which repository `cwd` is in (`keepGitPlaces`). */
 export function gitPlace(cwd: string, ...args: string[]): string {
   const question = [cwd, ...args].join('\0');

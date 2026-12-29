@@ -22,6 +22,13 @@ const SKILL = '---\nname: notes\ndescription: Writes the notes\n---\nDo it.\n';
 
 const ROWS = Object.getOwnPropertyDescriptor(process.stderr, 'rows');
 
+/** A VISUAL that replaces `from` with `to` in the file it is given: Node, since the `sed` of macOS takes `-i` another way. */
+function replaces(from: string, to: string): string {
+  const script = join(tmpDir('rein-bring-editor-'), 'replace.mjs');
+  write(script, "import { readFileSync, writeFileSync } from 'node:fs';\nconst [from, to, file] = process.argv.slice(2);\nwriteFileSync(file, readFileSync(file, 'utf8').replace(from, to));\n");
+  return `"${process.execPath}" "${script}" "${from}" "${to}"`;
+}
+
 /** A repository, and a person with a skill, instructions of their own and a server with a password. */
 function world(files: Record<string, string> = {}) {
   // The fake terminal says no height, and clack then takes another one than rein does.
@@ -103,7 +110,7 @@ describe('bringing a copy', () => {
     expect(screen).toContain('rule number 1.');
     expect(screen).not.toContain('rule number 100.');
     expect(screen).toMatch(/\d+ lines more\. All of it:/);
-    expect(joined(screen)).toContain('.claude/skills/notes/SKILL.md');
+    expect(joined(screen)).toContain(join('.claude', 'skills', 'notes', 'SKILL.md'));
     const mine = await run(['add', 'skill', 'notes'], ESC);
     expect(mine.screen).not.toContain('rule number 1.');
     expect(joined(mine.screen)).not.toContain('knownkeyformats');
@@ -118,7 +125,7 @@ describe('bringing a copy', () => {
 
   it('writes the text as the editor left it, and leaves no file of the editor behind', async () => {
     const { run, mine, repo, env } = world();
-    vi.stubEnv('VISUAL', 'sed -i "s/Do it./Done./"');
+    vi.stubEnv('VISUAL', replaces('Do it.', 'Done.'));
     const { type } = terminal();
     const done = runBring(['add', 'skill', 'notes'], { cwd: repo, env, texts: MENU_TEXTS.en, terminal: true });
     // Down to "Edit it first". The question comes again after the editor and drops what is typed before it is up, so
@@ -149,7 +156,7 @@ describe('bringing a copy', () => {
 
   it('keeps what was written in the editor when rein does not take it, and asks again', async () => {
     const { repo, env, inRepo } = world();
-    vi.stubEnv('VISUAL', `sed -i "s/Do it./ghp_${'a'.repeat(36)}/"`);
+    vi.stubEnv('VISUAL', replaces('Do it.', `ghp_${'a'.repeat(36)}`));
     const { screen, type } = terminal();
     let over = false;
     const done = runBring(['add', 'skill', 'notes', '--everyone'], { cwd: repo, env, texts: MENU_TEXTS.en, terminal: true }).finally(() => void (over = true));
@@ -281,7 +288,7 @@ describe('bringing a copy', () => {
     const { run, mine } = world();
     expect((await run(['edit', 'skill', 'notes'])).said).toContain('There is no copy of the skill notes to edit.');
     await run(['add', 'skill', 'notes'], ENTER);
-    vi.stubEnv('VISUAL', 'sed -i "s/Do it./Done./"');
+    vi.stubEnv('VISUAL', replaces('Do it.', 'Done.'));
     expect((await run(['edit', 'skill', 'notes'])).said).toContain('Edited:');
     expect(readFileSync(join(mine, 'skills/notes/SKILL.md'), 'utf8')).toContain('Done.');
   });

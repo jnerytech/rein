@@ -91,7 +91,6 @@ describe('hooks', () => {
       ['it is gone, and the repository has an approved one of that name', (w) => { w.put('.claude.json', {}); return theirs(w); }],
       ['its program is not there', ({ put, home }) => put('.claude.json', { mcpServers: { policy: { command: join(home, 'no such', 'policy') } } })],
       ['its program is not there, and the repository has an approved one of that name', (w) => { w.put('.claude.json', { mcpServers: { policy: { command: '/no/such' } } }); return theirs(w); }],
-      ['its program is in no folder of PATH', ({ put }) => put('.claude.json', { mcpServers: { policy: { command: 'no-such-program' } } })],
       ['it has neither a program nor an address', ({ put }) => put('.claude.json', { mcpServers: { policy: { type: 'stdio' } } })],
       ['it is turned off in Claude Code', ({ put, repo }) => put('.claude.json', { ...POLICY, projects: { [repo]: { disabledMcpServers: ['policy'] } } })],
       ['it was brought for everyone', (w) => { w.found().add({ kind: 'server', name: 'policy' }, 'everyone'); return theirs(w); }],
@@ -106,6 +105,15 @@ describe('hooks', () => {
       const company = (await change(w)) ?? undefined;
       expect(w.session(company).brokenGuards(MENU_TEXTS.en)).toBe('PreToolUse, policy');
       expect(w.session(company).settings.hooks).toBeUndefined();
+    });
+
+    // Windows starts a program by more names than the one written, so only a full path is said to be missing there: a guard is
+    // not taken out on a doubt.
+    it('are judged by a program that is in no folder of PATH, but on Windows', () => {
+      const w = world({ hooks: { PreToolUse: calls('policy') } }, { '.claude.json': POLICY });
+      w.answer({ kind: 'hook', name: 'PreToolUse: policy' }, { kind: 'server', name: 'policy' });
+      w.put('.claude.json', { mcpServers: { policy: { command: 'no-such-program' } } });
+      expect(w.session().brokenGuards(MENU_TEXTS.en)).toBe(process.platform === 'win32' ? undefined : 'PreToolUse, policy');
     });
 
     it('count as on beside a list that denies another', () => {
@@ -143,9 +151,11 @@ describe('hooks', () => {
   });
 
   it('that are no guard, and servers, are named when their program is not there', () => {
-    const { answer, said, session } = world({ hooks: { SessionStart: hook('/no/such/greet') } }, { '.claude.json': { mcpServers: { db: { command: '/no/such/db' } } } });
-    answer({ kind: 'hook', name: 'SessionStart (Bash): /no/such/greet' }, { kind: 'server', name: 'db' });
-    expect(said()).toContain('they do NOT work here: SessionStart (Bash): /no/such/greet, db. The reason: that program does not exist.');
+    // A path of this system: on Windows one that starts with a slash is Git Bash's, which only it can look up.
+    const greet = join(tmpDir('rein-no-such-'), 'greet');
+    const { answer, said, session } = world({ hooks: { SessionStart: hook(`"${greet}"`) } }, { '.claude.json': { mcpServers: { db: { command: `${greet}-db` } } } });
+    answer({ kind: 'hook', name: `SessionStart (Bash): ${greet}` }, { kind: 'server', name: 'db' });
+    expect(said()).toContain(`they do NOT work here: SessionStart (Bash): ${greet}, db. The reason: that program does not exist.`);
     expect(said()).not.toContain('From your own setup');
     expect(session().ownServers).toEqual([]);
   });

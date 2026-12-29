@@ -12,7 +12,7 @@ import { claudeConfigDir, claudeGlobalConfigPath } from './claude-store.js';
 import { contextFolder, lineCount } from './context.js';
 import { HIDDEN, readRegular, safeRead } from './fs-util.js';
 import { aboutLine, type BrokenWhy } from './guards.js';
-import { reinConfigDir } from './locations.js';
+import { reinConfigDir, withGitPlaces } from './locations.js';
 import { ALL_COMPLEMENT, complementNames } from './personas.js';
 import { globalConfig, ownServers, whyNoStart } from './own-servers.js';
 import { ownThings, ownVariables } from './repo-only.js';
@@ -204,9 +204,7 @@ const goneFrom = (list: BringList, there: readonly Original[]): Found[] =>
  * `.claude/` is the person's own.
  */
 export function foundFor(cwd: string, env: NodeJS.ProcessEnv): ToBring {
-  const there = originals(cwd, env);
-  const list = readBringList(cwd, env);
-  const variables = ownVariables(cwd, env);
+  const { there, list, variables } = withGitPlaces(() => ({ there: originals(cwd, env), list: readBringList(cwd, env), variables: ownVariables(cwd, env) }));
   const itemOf = (thing: Thing, who: BroughtItem['for']): BroughtItem => {
     const one = there.find((other) => isSame(other, thing));
     if (!one) throw new Error(`there is no ${thing.kind} ${thing.name} to bring`);
