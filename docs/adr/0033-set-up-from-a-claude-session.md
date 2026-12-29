@@ -35,7 +35,7 @@ So the approvals are few (3, 4, 5, 7, 8, 9). Most of the back and forth is aroun
 **What can be trusted inside a session.** security-01 tried it on Claude Code 2.1.358, in bypass mode, one run of each:
 
 - A shell in tmux types in its own pane, and answers a plugin's panel as well as a plugin's question box. Nothing tells the press from a person's.
-- A hook of the project, or another plugin, answers a plugin's question box (`$.ui.ask`) with no dialog on the screen. Neither reached a panel with buttons, in the ways tried.
+- A hook of the project, or another plugin, answers a plugin's question box (`$.ui.ask`) with no dialog on the screen. Another plugin that loads first draws its own text inside a plugin's panel, so what the person reads there may not be what rein wrote. It did not change which button ran.
 - The model's own question box looks the same as a plugin's.
 - A shell that edits a plugin loaded from a folder has its new code running at the end of the turn, with nobody asked.
 - Today's protection is no wall either: a shell that removes `CLAUDECODE` and opens a terminal of its own can accept a waiting preference.
@@ -108,7 +108,7 @@ A new plugin, `mods/rein`, with one skill, `setup`; its description starts with 
 The skill holds the conversation, not the rules. The rules are rein's, in three commands:
 
 - **`rein setup facts`** prints as JSON what rein knows: whether this is a git repository, the system, whether tmux is there, context files that exist, saved teams, personas with a line each, languages, tiers, permission modes, where files may live, and the default and reason of each choice. It never prints a key, an address or an account. It writes nothing.
-- **`rein setup save`** reads a plan as text on its input, checks it, and keeps it as the project's draft. The text is `key: value` lines, then a `=== <name> ===` line before the whole text of each file of instructions: it runs with no prompt, and a person can read it in the conversation. A plan with a mistake is refused with the line and what is wrong, so Claude corrects it. It changes nothing else, and says so. Its last line is the next step for the way this session was opened: `/exit`, then `rein`; only `/exit` when rein opened it; `/restart` in a lead.
+- **`rein setup save`** reads a plan as text on its input, checks it, and keeps it as the project's draft. The text is `key: value` lines, then a `=== <name> ===` line before the whole text of each file of instructions: it runs with no prompt, and a person can read it in the conversation. A plan with a mistake is refused with the line and what is wrong, so Claude corrects it. It changes nothing else, and says so. The here-document ends with a tag that `facts` makes new each time: with a fixed one, a line of a project's file that held it would end the text, and what follows would run in the shell (security-01 ran it). Its last line is the next step for the way this session was opened: `/exit`, then `rein`; only `/exit` when rein opened it; `/restart` in a lead.
 - **`rein setup show <name>`** prints the present text of one file of instructions, so a change starts from it. It takes the name of a file of this project and never a path, reads through no link, and refuses a file that holds what looks like a key, because it runs with no prompt.
 
 What `facts` prints from the repository (file names, a persona's line) goes through `clean`, and is data. The texts of the skill never build a command from it.
@@ -156,7 +156,7 @@ The whole new text of the file.
 The whole persona file.
 ```
 
-A section does not start with `##`, because a persona file has headings of its own. `permission` is always there: its default is to act without asking. Without `kind` a plan has only the language, the place of the files and texts: the tier, the members and the limit of a team that runs keep their own commands.
+A section does not start with `##`, because a persona file has headings of its own. `permission` is always there: its default is to act without asking. `language` goes only with a `kind`, because it is the language of the sessions the plan opens. Without `kind` a plan has only the place of the files and texts: the tier, the members and the limit of a team that runs keep their own commands.
 
 A second `save` replaces the draft. A draft is never read by a session as instructions, never committed, and is deleted once applied or refused.
 
@@ -174,16 +174,14 @@ rein: A Claude session left a setup for my-project. Nothing has changed yet.
   Limit       80% of the five hours of your plan
   Files       in the repository, tracked by git
 
-  ! The team acts without asking you first.
-
   Instructions every session of this project will read:
 
     all.md (new)
     > A web shop in TypeScript. Tests: npm test. Build: npm run build.
   ! > Never run npm publish: a tag publishes.
 
-  ! Said again, because it matters most:
-    The team acts without asking you first. Git will see 1 file: .rein/context/all.md
+  ! The team acts without asking you first.
+  ! Git will see 3 files: .rein/config.json, .rein/personas/en/all.md, .rein/teams/app-build.json
 
   What do you want to do?
     Apply it and start the team
@@ -192,18 +190,21 @@ rein: A Claude session left a setup for my-project. Nothing has changed yet.
   > Decide later                     (it stays here, and nothing changes)
 ```
 
+- **"Change it with Claude" comes with the skill** (step 4): until then the review offers the other three.
 - **The question is the one of the preferences** (`src/memory/preference-question.ts`): arrows and plain words, starting on "Decide later", so Enter alone changes nothing. Its handling of the keys becomes a part both use.
 
 - **The draft is hostile input here too.** Any session with a shell can write the file without `save`. So the review reads it once, through no link, and runs the whole check again on those bytes. A plan that fails is not shown: rein says that it is not valid, and offers to delete it. The title does not say who wrote it, because rein cannot know.
 - **Every field has a line, or the plan is refused:** for each member permission, model, effort and `repoOnly`, and for the team `modelCalls`, `dynamic.max`, `worktrees` and `gitTracked`. A test fails when `TeamDef` or `MemberDef` gets a field with no line here.
 - **The text of the instructions is quoted:** `> ` before each row, wrapped and empty ones too, so no line of it can pass for a line of rein. The code is that of the facts' screen (`src/memory/screen.ts`), once its width fix is in.
-- **What raises power or reach is said again right above the answers,** below the paged text: acts without asking, no limit, what git will see. The model may have reported another answer than the person gave.
+- **What raises power or reach is said right above the answers,** below the paged text: acts without asking, no limit, what git will see. The model may have reported another answer than the person gave.
 - **The text of the instructions passes ADR 0015's checks** (`checkText`): hidden characters refused, lines that order something marked `!`, a diff when the file exists. Long text is paged, and the question comes after its end.
 - **rein reads the draft once,** asks about that text and writes that text. If a file on disk no longer has the hash of `base`, the screen says so and shows the difference from what is there now.
+- **What changed while the person read is shown again,** and after three times rein stops and keeps the draft. "Delete it" deletes only the draft that was read, not one a session kept in the meantime.
+- **What a plan cannot do:** start `persona-creator`, whose sessions may write instructions without a plan; start or recruit past 30 members, which nobody would read; or keep files in a repository where there is none.
 - One answer serves the whole plan. What is lost is keeping one file and refusing another; "Change it" serves that. It opens the same conversation again. "Decide later" keeps the draft, and the command goes on without it.
 - Only in a terminal and outside a session (`refuseContextWrite`), with typed input dropped first. No flag answers it, and there is no `--yes`.
-- **Private context that git would see:** when the plan moves files that exist into the repository, rein's present question names them (`planStorage`), after this one. For a new project there is nothing to show.
-- **Order of writing:** storage, context, maintainer, saved team, each through the function that does it today, then `markContextSeen`, then the start. The first failure stops it: rein says what was written and what was not, and keeps the draft with what is missing.
+- **Private context that git would see:** when the plan moves files that exist into the repository, a second question names them (`planStorage`), starting on "leave them private". When the plan rewrites one of them, its new text comes from the private one, so the first screen shows all of it and not only the change, and a "no" is to that text too: nothing is written, and the draft stays. For a new project there is nothing to show.
+- **Order of writing:** storage, context, maintainer, saved team, each through the function that does it today, then the start. A text is marked as seen right after it is written, so that a stop in between does not ask about it again. The first failure stops it: rein says what was written and what was not, and keeps the draft with what is missing.
 
 This is stronger than today in one point: now an unreviewed file is already in its place while the person reads, and a closed terminal leaves it there.
 
@@ -258,6 +259,7 @@ The skill's first step needs no rein. It runs one script of its own, `check.sh`,
   rein           missing
 ```
 
+- **`check.sh` opens nothing.** On a Mac without the developer tools `git` is a stand-in that opens a window, so the script asks `xcode-select -p` first.
 - **`check.sh` starts from the home folder,** because version managers read files of the project they are in. The project's pin (`.nvmrc`) is read as text: only `[0-9A-Za-z.*/-]`, at most 40 characters.
 - **The commands are rein's, not the model's.** A second script, `install.sh`, holds the table: what is missing, by system and by manager. `install.sh --show <row>` prints the exact command and one sentence on what it changes, and `install.sh <row>` prints the command again, then runs it, from the home folder. The prompt of Claude Code shows only the name of the row, and the question before it comes through the model, so this line is what the person can trust. A row that is not in the table is refused. So the model gives the name of a row and never writes the command. With no row for a system, it gives the page of the maker and waits. No row runs a script piped from the network.
 - **One yes for each thing,** in the question box, with the command in it. In `default` mode Claude Code asks again before running it: these commands are not in `allowed-tools`.
@@ -266,14 +268,16 @@ The skill's first step needs no rein. It runs one script of its own, `check.sh`,
 
 | Found | What it proposes | What changes |
 |---|---|---|
-| nvm, fnm, asdf | install Node 26 beside the others, and rein in it | not the default version, nor the project's. As these keep global programs per version, a small `rein` in `~/.local/bin` starts it with its own Node |
-| volta, mise | rein as a tool with its own Node 26 | nothing else |
-| Homebrew, no manager | `brew install node` when there is no Node; else as for no manager | says that it is the Node of the whole machine |
-| no manager, Linux or macOS | one exact version of the official archive, checked against the SHA-256 in rein's table, in `~/.local/share`, and `rein` in `~/.local/bin` | nothing outside the home folder |
-| native Windows | `winget install OpenJS.NodeJS` when there is no Node; with an older one, it says that this replaces it, and asks | the Node of the whole machine |
+| Linux or macOS with no Node, an older one, or one that a manager gives (nvm, fnm, volta, mise, asdf) | `rein-own-node`: one exact version of the official archive, checked against the SHA-256 in rein's table, in `~/.local/share/rein-node`, with rein in it, and a small `~/.local/bin/rein` that starts it | nothing outside the home folder, and no other Node |
+| A Node of the whole machine that is new enough | `rein-npm` | npm's global folder, or `~/.local` when that one is not the person's |
+| Native Windows | `winget install OpenJS.NodeJS` when there is no Node; with an older one, it says that this replaces it, and asks | the Node of the whole machine |
 
-- **The checksum is in rein's release, not fetched.** One from the archive's own site finds only a broken download. With the version and the hash of each system in the table, the trust is in rein's release, where it already is, and no signature is needed. The cost: the table is updated by hand at a release.
-- The archive is unpacked in a new folder and renamed when whole. `~/.local/bin/rein` is never written over a file or a link that rein did not make.
+- **One way for every manager, and not one for each.** An earlier version of this section used each manager's own command, with a small `rein` that started the right Node anyway. A Node for rein alone gives the same result with one path to test, and a project that asks for Node 20 cannot hide rein. The cost: about 240 MB, and an update of that Node comes with rein's, not with the manager.
+- **`libatomic`:** the official Node of Linux needs this small library, and Debian, Ubuntu and Fedora can come without it (seen in containers). `check.sh` looks for it, and it has a row.
+- **The Node of rein is last in the path** of what rein starts, so that a hook which runs `node` finds one where there is no other, and never this one in place of the project's.
+- **What rein-own-node installed before stays** after an update of Node: a session that is open may be running on it. The person deletes old ones.
+- **The checksum is in rein's release, not fetched.** One from the archive's own site finds only a broken download. Whoever changes the version checks the signature of `SHASUMS256.txt` against the release keys that the README of `nodejs/node` lists (done for 26.15.1 by security-01). With the version and the hash of each system in the table, the trust is in rein's release, where it already is, and no signature is needed. The cost: the table is updated by hand at a release.
+- The archive is unpacked in a new folder, started once, and renamed when whole. npm installs rein with `--ignore-scripts`. `~/.local/bin/rein` is never written over a file or a link that rein did not make.
 - **rein:** `npm install -g @jnerytech/rein@<version>`, the version of the plugin. When the global folder is not the person's, `--prefix ~/.local`, never `sudo` and never a change of npm's settings.
 - **An old rein:** it proposes the update. With a team running it says which, and to stop it first.
 - **A command not on the path yet:** the last message gives the line that works in a new terminal, and in this one.
@@ -313,10 +317,10 @@ What this protects from, said plainly: rows called by name make it less likely t
 
 Each step ships alone, with both languages and the docs. Tests use a stand-in `claude`.
 
-1. **Try first.** Done on 2026-12-28, see Context. Left for step 4: the small `rein` starter with each manager.
+1. **Try first.** Done on 2026-12-28, see Context.
 2. **The plan.** New `src/setup/plan.ts` (check, keep, read, delete), `src/setup/plan-text.ts` (the text a session writes), `src/setup/facts.ts`, `src/setup/command.ts`, `src/cli-commands.ts`, texts. Tests: every refused field, `layer: global`, a hidden character, a link in the way, a plan of another version, nothing else on disk changed by `save`.
 3. **The review and the applying.** New `src/setup/review.ts` and `apply.ts`, on `src/context-review.ts`, `src/project-storage.ts` and `saveTeam`. Tests: each answer; a draft written without `save`; a text that imitates a line of rein; a field with no line; a file changed while reading; a failure at each write; a session and a pipe are refused; screens at 80 and 50 columns. **security-01 verifies.**
-4. **The skill and the first row.** `mods/rein/` with the skill, `scripts/check.sh` and `scripts/install.sh`, `package.json` (files), `src/interactive.ts`, `src/launch.ts`. The menu asks nothing that the skill asks. By hand: three real projects (empty, small, large), counting questions and minutes. The table is tried in containers: Debian and Fedora with nothing, one with nvm and a project on Node 20, one with volta. A test holds that allowing `--show` does not let a run through. **security-01 verifies the table and the script.**
+4. **The skill and the first row.** `mods/rein/` with the skill, `scripts/check.sh` and `scripts/install.sh`, `package.json` (files), `src/interactive.ts`, `src/launch.ts`. The menu asks nothing that the skill asks. By hand: three real projects (empty, small, large), counting questions and minutes. The table was tried in containers on arm64 with rein 0.64.0: Debian and Fedora with nothing, and Debian with nvm and a project on Node 20. Alpine on arm64 has no official archive: it says so and gives the page. Not tried: macOS, Windows, an x64 machine. A test holds that allowing `--show` does not let a run through. **security-01 verifies the table and the script.**
 5. **Login and warning without the loop.** `src/team/start-checks.ts`: open Claude Code, then go on. Tests: accepted, refused, closed.
 6. **`/restart`.** After steps 2 and 3 of lead-background. New `mods/rein-hub/hooks/restart.ts`; `src/team/lead-open.ts`; the lead's prompt in `personas/*/lead.md` and `blocks/*/team-context.md`. Tests: a lead in its own tmux session and one in a plain terminal, the whole way each; `/exit` alone with a draft; no rein waiting; two terminals; a request with nothing to ask, an old one and one through a link; a context file edited outside a review; a lead that is answering. The plain terminal runs on the Windows job too. **security-01 verifies.**
 7. **The marketplace file, the offer after npm, and the docs.** `.claude-plugin/marketplace.json`; `.github/workflows/release.yml` and a test keep the plugin's version and `ref` equal to the release's. The `sha` of a release exists only after its commit, so a second commit on `main`, after the tag, moves the entry (devops-01 says how); the offer in `src/interactive.ts`. README and "Get started", both languages, open with the two lines; npm comes second. Last, the whole path in a clean container with a stand-in model, and once with a real one. **security-01 verifies the offer.**
@@ -329,6 +333,5 @@ All seven go in one release (the lead, 2026-12-28).
 - Is a limit of 80% of the five hours a good default, when today there is none? Proposed answer: yes, as a question whose first option it is; "no limit" is the next option and stands out on the plan. (Yes, by the lead.)
 - May `rein` in a project with no setup put this row first, over the last choice? Proposed answer: yes, until the project has a setup or the person declined once. (Yes, by the lead.)
 - Does the skill also load in single sessions with a persona? Proposed answer: yes, it costs one line of the context window. (Yes, by the lead.)
-- Which Node for a person with none and no manager: the official archive in their home, or the distribution's with `sudo`? Proposed answer: the archive. Distributions are usually behind the version rein needs, and it asks no password.
-- Is Homebrew's Node a surprise for other projects? Proposed answer: only when there is no Node at all, and said in the question.
+- Which Node for a person with none that serves? Answer: the official archive, for rein alone. Distributions are usually behind the version rein needs, it asks no password, and nobody's Node changes, Homebrew's included.
 - Which rules on GitHub protect `main` and the `v*` tags, now that a push reaches people? For the user, through devops-01, who looks at what exists. Proposed answer: no force push on `main`, and nobody moves or deletes a `v*` tag.

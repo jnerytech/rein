@@ -44,7 +44,7 @@ const WHAT: Record<Layer, string> = {
 
 /** A new file at the root of src/ is added here; a folder's files take the folder's layer. */
 const ROOT: Partial<Record<Layer, string[]>> = {
-  entry: ['cli', 'cli-commands', 'creator-command', 'help', 'interactive', 'manual', 'menu-command', 'solo-command'],
+  entry: ['cli', 'cli-commands', 'creator-command', 'help', 'interactive', 'manual', 'menu-command', 'setup-command', 'solo-command'],
   single: ['context-new', 'context-session', 'persona-copy', 'persona-new', 'profile-command', 'profile-menu', 'profile-prompts', 'profile-test', 'solo-hub', 'update-notice'],
   project: [
     'ask-sync', 'auto-check', 'blocks', 'claude-bin', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'compaction', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
