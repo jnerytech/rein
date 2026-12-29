@@ -11,6 +11,7 @@ const PLUGIN = 'mods/rein/.claude-plugin/plugin.json';
 const MARKET = '.claude-plugin/marketplace.json';
 const read = (folder: string, file: string) => JSON.parse(readFileSync(join(folder, file), 'utf8'));
 const entry = (folder: string) => read(folder, MARKET).plugins[0];
+const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 describe('the marketplace', () => {
   it('installs the plugin from the tag of this version', () => {
@@ -25,6 +26,23 @@ describe('the marketplace', () => {
       if (tagged.status === 0) expect(sha).toBe(tagged.stdout.trim());
     }
   });
+
+  // `npm version` commits only what it wrote and what its `version` script staged.
+  it('is in the commit and the tag that npm version makes', () => {
+    const repo = tmpDir('rein-market-');
+    for (const file of ['package.json', PLUGIN, MARKET, 'scripts/release-entry.mjs']) {
+      mkdirSync(dirname(join(repo, file)), { recursive: true });
+      cpSync(join(root, file), join(repo, file));
+    }
+    sh(repo, 'init', '--quiet');
+    sh(repo, 'config', 'user.name', 'rein');
+    sh(repo, 'config', 'user.email', 'rein@example.invalid');
+    sh(repo, 'add', '-A');
+    sh(repo, 'commit', '--quiet', '-m', 'before');
+    execFileSync(npm, ['version', '9.0.0', '-m', 'Release %s'], { cwd: repo, stdio: 'pipe', shell: process.platform === 'win32' });
+    expect(sh(repo, 'status', '--porcelain')).toBe('');
+    expect(sh(repo, 'show', '--name-only', '--format=', 'v9.0.0^{commit}').split('\n').sort()).toEqual([MARKET, PLUGIN, 'package.json'].sort());
+  }, 60_000);
 
   it('follows a new version, takes the commit of its tag, and is checked before a release', () => {
     const repo = tmpDir('rein-market-');

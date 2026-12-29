@@ -55,7 +55,7 @@
     "hub:types": "node scripts/hub-types.mjs",
     "typecheck:hub": "npm run sync:hub && tsc -p mods/rein-hub",
     "prepack": "npm run sync:hub",
-    "version": "node scripts/release-entry.mjs",
+    "version": "node scripts/release-entry.mjs && git add .claude-plugin/marketplace.json mods/rein/.claude-plugin/plugin.json",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
