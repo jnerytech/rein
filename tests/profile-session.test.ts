@@ -511,6 +511,8 @@ describe('the environment claude starts with', () => {
     const w = world();
     const out = join(w.base, 'child.json');
     const child = `require('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.env))`;
+    // `REIN_LOG` is the tests' own switch (tests/setup-env.ts).
+    const isOfTheSession = (name: string): boolean => name.startsWith('REIN_') && name !== 'REIN_LOG';
     const run = async (mode: string) => {
       w.user(profile(URL_A, KEY, `REIN_KEY_MODE=${mode}\n`));
       const saved = { ...process.env };
@@ -523,12 +525,12 @@ describe('the environment claude starts with', () => {
       return JSON.parse(readFileSync(out, 'utf8')) as Record<string, string>;
     };
     const helper = await run('helper');
-    expect(Object.keys(helper).filter((name) => name.startsWith('REIN_'))).toEqual(['REIN_TEST']);
+    expect(Object.keys(helper).filter(isOfTheSession)).toEqual(['REIN_TEST']);
     expect(JSON.stringify(helper)).not.toContain(KEY);
     expect(helper).not.toHaveProperty('ANTHROPIC_AUTH_TOKEN');
     const token = await run('token');
     expect(token.ANTHROPIC_AUTH_TOKEN).toBe(KEY);
-    expect(Object.keys(token).filter((name) => name.startsWith('REIN_'))).toEqual(['REIN_TEST']);
+    expect(Object.keys(token).filter(isOfTheSession)).toEqual(['REIN_TEST']);
   });
 
   it.skipIf(!TMUX || !hasTmux())('a tmux server started under the session holds no REIN_*_GATEWAY_KEY and, in helper mode, no token', async () => {
