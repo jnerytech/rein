@@ -64,7 +64,9 @@ export function parseEnv(text: string): EnvEntry[] {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const entries: EnvEntry[] = [];
   const known = new Map<string, string>();
-  for (let i = 0; i < lines.length; i++) {
+  let next: number;
+  for (let i = 0; i < lines.length; i = next) {
+    next = i + 1;
     const found = ASSIGNMENT.exec(lines[i]!);
     if (!found) continue;
     const [, name = '', rest = ''] = found;
@@ -79,7 +81,7 @@ export function parseEnv(text: string): EnvEntry[] {
     }
     also.delete(value);
     also.delete('');
-    i = read.last;
+    next = read.last + 1;
     // No program takes a NUL in its environment, and Node's refusal of one repeats the value.
     if (value.includes('\0')) continue;
     known.set(name, value);
