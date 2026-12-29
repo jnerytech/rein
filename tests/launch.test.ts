@@ -226,6 +226,27 @@ describe('the project of a session whose prompt is built', () => {
 describe('the guard of .env (ADR 0037)', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it.each<[string, object, string[], false | true | undefined, boolean]>([
+    ["is kept on against the repository's setting", {}, ['--developer'], false, false],
+    ['is kept on in an isolated session too', {}, ['--developer', '--repo-only'], false, false],
+    ["is off, and said to be, where the repository's own hooks would start", { hooks: { Stop: [] } }, ['--developer'], undefined, true],
+    ['leaves a setting the person typed, and says so', {}, ['--developer', '--settings', '{"disableAllHooks":true}'], true, true],
+    ['is not there to keep in a plain session', {}, ['--plain'], undefined, false],
+  ])('%s', (_name, more, argv, expected, isSaid) => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const cwd = tmpDir('rein-guarded-');
+    write(join(cwd, '.claude', 'settings.json'), JSON.stringify({ disableAllHooks: true, ...more }));
+    const env = { XDG_CONFIG_HOME: tmpDir('rein-guarded-config-'), CLAUDE_CONFIG_DIR: tmpDir('rein-guarded-claude-') };
+    const parsed = parseArgs(argv, new Set(personas.keys()).add('developer'), {});
+    if (parsed.action !== 'launch') throw new Error('not a launch');
+    const args = prepare(loadPersonas(builtinPersonaDir(), '/nonexistent'), parsed.options, { cwd, env });
+    const settings = flag(args, '--settings').join('');
+    expect((JSON.parse(settings.slice(settings.indexOf('{'))) as { disableAllHooks?: boolean }).disableAllHooks).toBe(expected);
+    expect(said.mock.calls.flat().join(' ').includes('only partly guarded')).toBe(isSaid);
+    // The rules take the guard's place, and are not beside it.
+    expect(settings.includes('/**/.env.local)')).toBe(isSaid);
+  });
+
   it('is in every session with a persona, with its line, and in none with the switch off or in a plain one', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');

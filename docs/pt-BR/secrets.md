@@ -103,6 +103,31 @@ rein secret on
 A chave vale para todos os projetos, e uma sessão aberta fica como começou. Só você desliga, no seu próprio terminal. O
 `rein secret list`, `add` e `run` funcionam dos dois jeitos.
 
+### Quando os hooks estão desligados
+
+A proteção é um hook, e `disableAllHooks` num arquivo de configurações do Claude Code desliga todos os hooks.
+
+| De quem é a configuração | O que o rein faz |
+|---|---|
+| Do repositório, sem hook, plugin ou linha de status dele mesmo | mantém a proteção ligada. Os seus próprios hooks também rodam |
+| Do repositório, com algum dele mesmo | deixa desligados, porque ligar os hooks iniciaria esses também |
+| Sua: o seu `settings.json`, ou um `.claude/settings.local.json` que não está no git | deixa desligados |
+| Da sua empresa | não consegue mudar |
+
+Onde a proteção está desligada, o início avisa e nomeia o arquivo. Numa equipe, quem avisa é o comando que inicia a
+equipe ou o membro. O `rein secret run` continua escondendo os valores, e o rein dá à sessão regras de permissão no lugar:
+
+- **Recusado:** as ferramentas de arquivo do Claude, `cat`, `grep` e parecidos em `.env`, `.env.local`,
+  `.env.development`, `.env.production`, `.env.staging`, `.env.test` e `.env.*.local`, a não ser que o git tenha um
+  arquivo com esse nome.
+- **Recusado também, embora inofensivo:** `ls -la .env`, e um arquivo novo com um desses nomes pelas ferramentas de
+  arquivo do Claude. `cp .env.example .env` funciona, também sobre um `.env` que tem valores.
+- **Não impedido:** uma mensagem com uma senha, `source .env`, `sh -c "cat .env"`, um script e uma busca na pasta
+  inteira.
+
+Uma sessão [isolada](repo-only.md) com uma [proteção sua](repo-only.md#as-suas-proteções) mantém todos os hooks ligados,
+os do repositório também.
+
 ## O que isto não impede
 
 | Tentativa | Resultado |
@@ -120,7 +145,7 @@ Também não impede:
 - uma senha digitada no chat antes de estar no `.env`;
 - outros programas do seu usuário, que podem ver o ambiente de um comando enquanto ele roda;
 - um membro no [opencode](opencode.md): ele recebe a mesma orientação, e nenhum hook recusa;
-- o Claude Code com os hooks desligados (`disableAllHooks`): o `rein secret` avisa;
+- o Claude Code com os [hooks desligados](#quando-os-hooks-estão-desligados);
 - o `rein --plain`, que é o Claude Code sem a configuração do rein.
 
 **Uma senha que uma sessão leu uma vez foi enviada ao provedor da IA. Troque-a.**

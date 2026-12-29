@@ -66,6 +66,7 @@ import { dropTypedInput } from '../typed-input.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
 import { refused, usage } from '../say.js';
 import { offerPlan, projectCatalog, toldLang } from '../setup/offer.js';
+import { sayHooksOff } from './hooks-check.js';
 import { allowRepoOnly, sayLeftOutServers, teamCatalog } from './repo-only.js';
 import { askRepositoryServers } from '../repo-only.js';
 import { restartLead, restartWaits } from './restart.js';
@@ -375,6 +376,7 @@ async function addCommand(args: ArgsOf<'add'>): Promise<void> {
   const added = addMember(run, args.target, { ...opts, ...prepared }, catalog);
   realPorts().out.show(addedMessage(run, added, realPorts()));
   sayLeftOutServers(run, added.member, realPorts());
+  sayHooksOff(run, [added.member], realPorts());
 }
 
 async function copyCommand(args: ArgsOf<'copy'>): Promise<void> {

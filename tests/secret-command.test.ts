@@ -118,7 +118,9 @@ describe('rein secret, on and off', () => {
     expect(JSON.parse(readFileSync(join(env.XDG_CONFIG_HOME, 'rein', 'config.json'), 'utf8'))).toEqual({ log: false, secrets: false });
     await typed(root, env, true, 'on');
     write(join(root, '.claude', 'settings.json'), '{"disableAllHooks": true}');
-    expect(await typed(root, env, true)).toContain('Hooks are turned off by disableAllHooks');
+    expect(await typed(root, env, true)).not.toContain('only partly guarded');
+    write(join(env.CLAUDE_CONFIG_DIR, 'settings.json'), '{"disableAllHooks": true}');
+    expect(await typed(root, env, true)).toContain('The passwords of .env are only partly guarded');
   });
 });
 

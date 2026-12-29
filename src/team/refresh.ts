@@ -6,6 +6,7 @@ import type { Message } from '../message.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
+import { sayHooksOff } from './hooks-check.js';
 import { checkTeamAccount } from './account.js';
 import { checkConnection } from './connection-check.js';
 import { viewOfMember } from './lead-place.js';
@@ -344,7 +345,10 @@ export function refreshMembers(
     rest = restartMembers(run.run, members, opts.force === true, catalog, report, ports, opts.programs);
   } finally {
     // Also when something unexpected ends it: these were restarted.
-    if (done.length) ports.out.show(refreshedMessage(latest.run, done, t));
+    if (done.length) {
+      ports.out.show(refreshedMessage(latest.run, done, t));
+      sayHooksOff(latest, members.filter(({ name }) => done.some((told) => told.name === name)), ports);
+    }
   }
   if (refused.length) throw notRestarted(latest, refused, rest);
 }

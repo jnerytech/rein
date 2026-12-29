@@ -22,7 +22,7 @@ import { teamReview } from './review.js';
 import { hasUncommittedWork } from '../memory/install.js';
 import { comment, withPath } from '../terminal.js';
 import { startedMessage } from './start-view.js';
-import { refuseHooksOff } from './hooks-check.js';
+import { refuseHooksOff, sayHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaNotes, rememberLimit } from './quota.js';
 import { BoardTakenError } from './project-board.js';
 import { memberCwd, type TeamRun } from './registry.js';
@@ -154,6 +154,7 @@ function printStart(def: TeamDef, team: string, catalog: PersonaCatalog, cwd: st
   describeAutoStart(def, { team, cwd, profile: opts.profile }, ports);
   if (others.length > 0) out.info(comment(opencodeTexts(lang).notChecked(others.join(', '))));
   sayRepoOnlyTeam(run, catalog, ports);
+  sayHooksOff(run, [], ports);
   // Or the commands would leave the worktrees out with no word of why.
   warnNoWorktrees(run, def, catalog, ports);
   // As the command would do it from a terminal, which is where the printed lines are meant to be run.
@@ -170,6 +171,7 @@ function warnNewTeam(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, ports:
   warnNoWorktrees(run, def, catalog, ports);
   warnUncommitted(run, ports);
   sayRepoOnlyTeam(run, catalog, ports);
+  sayHooksOff(run, [], ports);
   // The limits that count, before a session opens: a saved team's file may have set them.
   const [limit, ...notes] = quotaNotes(run);
   if (limit !== undefined) ports.out.show({ title: limit, text: notes });

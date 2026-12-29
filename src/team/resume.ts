@@ -22,7 +22,7 @@ import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { activeMembers, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { accountLabel } from '../shared/run-record.js';
 import { cleanState } from '../shared/quota.js';
-import { refuseHooksOff } from './hooks-check.js';
+import { refuseHooksOff, sayHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
 import { teamReview } from './review.js';
 import { leadExec, leadOpen, describePlan, programShows, runPlan, type Plan, type Step } from './plan.js';
@@ -590,6 +590,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   checkPersonas(run, catalog);
   const resume = prepareResume(askResume(run, opts.printCmd === true, ports), catalog, opts, ports);
   sayRepoOnlyTeam(run, catalog, ports);
+  sayHooksOff(resume.run, activeMembers(resume.run), ports);
   sayModeNotFollowed(resume.run, activeMembers(resume.run), opts.printCmd === true, ports);
   if (opts.printCmd) {
     describeResume(resume, catalog, opts, ports);

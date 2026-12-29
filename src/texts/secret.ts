@@ -72,7 +72,13 @@ export const secretEn = {
     turnOff: 'To let sessions read the file:',
     nextStart: 'This is for every project. A session that is open keeps what it started with.',
     onlyPerson: (): Message => ({ mark: 'failed', title: 'Only a person turns this off.', next: [{ say: 'At a terminal of theirs:', commands: ['rein secret off'] }] }),
-    hooksOff: (setting: string, file: string): string => `Hooks are turned off by ${setting} in ${file}: a session that reads it has no guard.`,
+    unguarded: (file: string, who?: string): string => `The passwords of .env are only partly guarded${who === undefined ? '' : ' for ' + who}: hooks are turned off in ${file}.`,
+    stillHolds: 'Claude is still refused .env by its file tools, cat and grep, and rein secret run still hides the values. A message that holds a password, a script and a search of the whole folder are not stopped.',
+    unguardedWhy: {
+      person: 'That is your own setting, so rein leaves it. To guard them, take the setting out of that file.',
+      company: 'That is a policy of your company, which rein cannot change.',
+      repository: "rein does not turn hooks on here, because that would also start the repository's own hooks, plugins or status line. To guard them, take the setting out of that file once you trust what it keeps off.",
+    },
   },
 };
 
@@ -147,6 +153,12 @@ export const secretPt: typeof secretEn = {
     turnOff: 'Para deixar as sessões lerem o arquivo:',
     nextStart: 'Vale para todos os projetos. Uma sessão aberta fica como começou.',
     onlyPerson: () => ({ mark: 'failed', title: 'Só uma pessoa desliga isto.', next: [{ say: 'Num terminal dela:', commands: ['rein secret off'] }] }),
-    hooksOff: (setting, file) => `Os hooks estão desligados por ${setting} em ${file}: uma sessão que o lê fica sem a proteção.`,
+    unguarded: (file, who) => `As senhas do .env estão só em parte protegidas${who === undefined ? '' : ' para ' + who}: os hooks estão desligados em ${file}.`,
+    stillHolds: 'O .env continua recusado às ferramentas de arquivo do Claude, ao cat e ao grep, e o rein secret run continua escondendo os valores. Uma mensagem com uma senha, um script e uma busca na pasta inteira não são impedidos.',
+    unguardedWhy: {
+      person: 'A configuração é sua, então o rein a respeita. Para proteger as senhas, tire-a desse arquivo.',
+      company: 'É uma política da sua empresa, que o rein não consegue mudar.',
+      repository: 'O rein não liga os hooks aqui porque isso também iniciaria os hooks, os plugins ou a linha de status do próprio repositório. Para proteger as senhas, tire a configuração desse arquivo quando confiar no que ela mantém desligado.',
+    },
   },
 };

@@ -100,6 +100,30 @@ rein secret on
 The switch holds for every project, and a session that is open keeps what it started with. Only you can turn it off, at
 your own terminal. `rein secret list`, `add` and `run` work either way.
 
+### When hooks are turned off
+
+The guard is a hook, and `disableAllHooks` in a settings file of Claude Code turns every hook off.
+
+| Whose setting | What rein does |
+|---|---|
+| The repository's, with no hook, plugin or status line of its own | keeps the guard on. Your own hooks run too |
+| The repository's, with some of its own | leaves them off, since turning hooks on would start those too |
+| Yours: your `settings.json`, or a `.claude/settings.local.json` that is not in git | leaves them off |
+| Your company's | cannot change it |
+
+Where the guard is off, the start says so and names the file. In a team, the command that starts the team or the member
+says it. `rein secret run` still hides the values, and rein gives the session permission rules in its place:
+
+- **Refused:** Claude's file tools, `cat`, `grep` and the like on `.env`, `.env.local`, `.env.development`,
+  `.env.production`, `.env.staging`, `.env.test` and `.env.*.local`, unless git tracks a file of that name.
+- **Refused too, though harmless:** `ls -la .env`, and a new file of such a name from Claude's file tools.
+  `cp .env.example .env` works, also over a `.env` that has values.
+- **Not stopped:** a message that holds a password, `source .env`, `sh -c "cat .env"`, a script, and a search of the
+  whole folder.
+
+An [isolated](repo-only.md) session with a [guard of yours](repo-only.md#your-guards) keeps all hooks on, those of the
+repository too.
+
 ## What it does not stop
 
 | Tried | Result |
@@ -117,7 +141,7 @@ Also not stopped:
 - a password typed in the chat before it is in `.env`;
 - other programs of your user, which can see a command's environment while it runs;
 - a team member on [opencode](opencode.md): it is told the same, and no hook refuses;
-- Claude Code with hooks turned off (`disableAllHooks`): `rein secret` says so;
+- Claude Code with [hooks turned off](#when-hooks-are-turned-off);
 - `rein --plain`, which is Claude Code without rein's setup.
 
 **A password that a session read once was sent to the AI provider. Change it.**

@@ -105,7 +105,8 @@ ligadas, e o início diz quais são.
   que você confiou. Neste último caso, rode `claude plugin marketplace add <endereço>` com o seu endereço, fora do projeto,
   e inicie de novo.
 - **Um repositório não consegue desligá-las** com `disableAllHooks` ou `enabledPlugins`. Você consegue, nos seus arquivos
-  de configurações.
+  de configurações. Onde o arquivo do repositório desliga os hooks e uma proteção sua está ligada, os hooks do próprio
+  repositório também rodam.
 - **O que o rein não vê:** uma proteção que depende de algo que um hook `SessionStart` seu fez, e um hook num
   `settings.local.json` que o rein não sabe se é seu. Esses ficam de fora, e o início diz quantos são. Onde as suas
   configurações não dizem de onde vem um marketplace, o rein usa a origem que o Claude Code tem para ele; `claude

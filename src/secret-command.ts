@@ -5,10 +5,8 @@
  */
 import { join } from 'node:path';
 import { takeValue } from './args.js';
-import { hooksBlock } from './claude-settings.js';
-import { claudeConfigDir } from './claude-store.js';
 import { insideSession } from './connection.js';
-import { checkoutRoot } from './locations.js';
+import { hooksOffMessage, hooksState } from './hooks-off.js';
 import type { MenuTexts } from './menu-texts.js';
 import { badLine } from './say.js';
 import { SECRET_WORD, secretParts } from './secret-env.js';
@@ -42,12 +40,13 @@ export interface SecretContext {
 function state({ cwd, env, texts }: SecretContext): void {
   const t = texts.secret;
   const on = secretsOn(env);
-  const block = on ? hooksBlock(claudeConfigDir(env), checkoutRoot(cwd)) : undefined;
   showMessage({
     title: on ? t.stateOn : t.stateOff,
-    text: [on ? t.promise : '', t.nextStart, block ? t.hooksOff(block.kind, block.file) : ''],
+    text: [on ? t.promise : '', t.nextStart],
     next: [{ say: on ? t.turnOff : t.turnOn, commands: [on ? 'rein secret off' : 'rein secret on'] }],
   });
+  const hooks = on ? hooksState({ cwd, env }) : undefined;
+  if (hooks?.kind === 'off') showMessage(hooksOffMessage(hooks.off, t));
 }
 
 /** `off` is a person's to say, at a terminal of theirs: not a session's, which would open the files to itself. */

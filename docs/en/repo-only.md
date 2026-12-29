@@ -104,6 +104,7 @@ start names them.
   For the last, run `claude plugin marketplace add <address>` with your own address, outside the project, and start
   again.
 - **A repository cannot turn them off** with `disableAllHooks` or `enabledPlugins`. You can, in your own settings files.
+  Where the repository's file turns hooks off and a guard of yours is on, the repository's own hooks run too.
 - **What rein cannot see:** a guard that relies on something a `SessionStart` hook of yours did, and a hook in a
   `settings.local.json` that rein cannot tell is yours. Those stay out, and the start counts them. Where your settings
   do not say where a marketplace comes from, rein takes the source Claude Code has for it; `claude plugin marketplace

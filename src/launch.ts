@@ -46,6 +46,7 @@ import { printErr, showMessage, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
 import { preferencesBlock } from './memory/preferences.js';
+import { envDenyRules, hooksOffMessage, hooksState, TYPED_OFF } from './hooks-off.js';
 import { secretsNote, secretsOn } from './secret-switch.js';
 import { memorySettings, notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { anchorSettings, managedMcpFile, mergeSettings, personaSettings, secretSettings } from './claude-settings.js';
@@ -602,9 +603,26 @@ function askTeamCache(settings: Record<string, unknown>, cwd: string, user: Reco
   if (ttl) settings.promptCacheTtl = ttl;
 }
 
-/** `settings`, with the guard of the passwords of `.env` in every session with a persona, a lead's and a member's too (ADR 0037). */
-function guarded(settings: ReturnType<typeof mergeSettings>, options: LaunchOptions, env: NodeJS.ProcessEnv): ReturnType<typeof mergeSettings> {
-  return options.persona && secretsOn(env) ? mergeSettings(settings, secretSettings(options.lang)) : settings;
+/** Whether the session has the guard of the passwords of `.env`: every one with a persona, a lead's and a member's too (ADR 0037). */
+const hasGuard = (options: LaunchOptions, env: NodeJS.ProcessEnv): boolean => options.persona !== undefined && secretsOn(env);
+
+const guarded = (settings: ReturnType<typeof mergeSettings>, options: LaunchOptions, env: NodeJS.ProcessEnv): ReturnType<typeof mergeSettings> =>
+  hasGuard(options, env) ? mergeSettings(settings, secretSettings(options.lang)) : settings;
+
+/**
+ * `settings` with what keeps that guard on where the repository turns hooks off (ADR 0037, section 3), or, where it is off, with the rules
+ * that take part of its place, and says so. A `disableAllHooks: false` that is there stands: a guard of the person's needs it. What a
+ * team's session finds is said by the command that starts it: nobody watches a member's own start.
+ */
+function withGuardKept(settings: Record<string, unknown>, options: LaunchOptions, extras: PrepareExtras, env: NodeJS.ProcessEnv): Record<string, unknown> {
+  if (!hasGuard(options, env) || settings.disableAllHooks === false) return settings;
+  const { repoOnly, passthrough } = options;
+  const cwd = extras.cwd ?? process.cwd();
+  const state = settings.disableAllHooks === true ? TYPED_OFF : hooksState({ cwd, env, repoOnly, passthrough });
+  if (state.kind === 'none') return settings;
+  if (state.kind === 'keep') return { ...settings, disableAllHooks: false };
+  if (extras.connection?.team !== true) showMessage(hooksOffMessage(state.off, textsFor(options.lang).secret));
+  return added(settings, { permissions: { deny: envDenyRules(cwd, env) } });
 }
 
 /**
@@ -637,7 +655,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   const extra = guarded(mergeSettings(given, personaSettings(options.persona, extras.cwd ?? process.cwd(), env)), options, env);
   const joined = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token' || profile?.mode === 'translator'), flag, extra as Record<string, unknown> | undefined, profile?.forced);
   // Under rein's values and the typed ones: what Claude Code no longer reads of the user's settings under `--repo-only`.
-  const settings = repoOnly ? added(repoOnly.settings, joined) : joined;
+  const settings = withGuardKept(repoOnly ? added(repoOnly.settings, joined) : joined, options, extras, env);
   // `token` mode: the token goes in the environment of `claude` only, so a typed `env.ANTHROPIC_AUTH_TOKEN` must not take its place.
   if (profile?.mode === 'token' || profile?.mode === 'translator') delete (settings.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
   // `claude` talks to the translator on this machine, whatever proxy the terminal or the user's settings have.
