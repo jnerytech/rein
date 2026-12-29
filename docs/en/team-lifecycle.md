@@ -337,7 +337,7 @@ Which team, without `<run>`:
 A team stopped with `rein team stop` is resumed only when you name it with `<run>` or `--run`, and
 resuming it marks it as running again. `rein team stop` ends with that command, and `rein team list` shows up to five
 stopped teams of the folder, under **Teams of this folder that were stopped**, with the command that brings one back.
-A stopped team takes no new session otherwise: `rein team add` and `rein team refresh` say `Team <run> is stopped: bring it back with rein team resume <run> first.`, and a `resume` that a `stop` interrupts starts no further member. A `rein team add` that fails leaves the team's record as it was.
+A stopped team takes no new session otherwise: `rein team add` and `rein team refresh` say that the team is stopped and give `rein team resume <run>`, and a `resume` that a `stop` interrupts starts no further member. A `rein team add` that fails leaves the team's record as it was.
 
 In an interactive terminal, `resume` opens a lead that runs in tmux, or starts a lead that is closed. Otherwise it brings back the members that are down, says of each
 whether it continues its conversation, starts a new one or was already running, and leaves the lead alone:

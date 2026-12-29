@@ -341,7 +341,7 @@ Qual equipe, sem `<run>`:
 Uma equipe parada com `rein team stop` só é retomada quando você a nomeia com `<run>` ou `--run`, e
 retomá-la a marca como em execução de novo. O `rein team stop` termina com esse comando, e o `rein team list` mostra até
 cinco equipes paradas da pasta, em **Equipes desta pasta que foram paradas**, com o comando que traz uma de volta.
-Fora isso, uma equipe parada não aceita nenhuma sessão nova: o `rein team add` e o `rein team refresh` dizem `A equipe <run> está parada: traga-a de volta antes, com rein team resume <run>.`, e um `resume` interrompido por um `stop` não inicia mais nenhum membro. Um `rein team add` que falha deixa o registro da equipe como estava.
+Fora isso, uma equipe parada não aceita nenhuma sessão nova: o `rein team add` e o `rein team refresh` dizem que a equipe está parada e dão o comando `rein team resume <run>`, e um `resume` interrompido por um `stop` não inicia mais nenhum membro. Um `rein team add` que falha deixa o registro da equipe como estava.
 
 Num terminal interativo, o `resume` abre a líder que roda no tmux, ou inicia a líder que está fechada.
 Do contrário, ele traz de volta os membros parados, diz de cada um se
