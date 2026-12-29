@@ -15,7 +15,7 @@ import { withPath } from '../terminal.js';
 import { factsOf, reviewDir } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
 import { startAsked } from './background.js';
-import { costByMonth, countUndone, leftFacts, MAX_ASKED, type NotRun, reviewCounts, runReview, setAutoReview, TRIGGER_COUNT, TRIGGER_DAYS, waitingFacts, wording, type ReviewOptions } from './auto.js';
+import { costByMonth, countUndone, curatorFailure, leftFacts, MAX_ASKED, type NotRun, reviewCounts, runReview, setAutoReview, TRIGGER_COUNT, TRIGGER_DAYS, waitingFacts, wording, type ReviewOptions } from './auto.js';
 import type { Plan } from './apply.js';
 import { installMemory, type Left as LeftFile, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
 import { thisMachine, toCheck } from './checks.js';
@@ -73,6 +73,7 @@ function status(context: Context): Message {
   const candidates = listCandidates(folder).length;
   const { reviews, known, undone } = reviewCounts(key, env);
   const costs = costByMonth(key, env).slice(0, 3);
+  const noLook = curatorFailure(key, env);
   const outside = leftOutside(folder, key, env);
   const stale = toCheck(facts, factRoot(folder, cwd), now, t.why);
   const unchecked = facts.filter((fact) => !fact.check).length;
@@ -91,6 +92,7 @@ function status(context: Context): Message {
       candidates ? t.candidates(candidates, leftFacts(folder, key, env).length) : '',
       held.length ? t.notLoaded(held.map((one) => (one.why === 'key' ? t.holdsKey(one.name) : one.name)).join(', ')) : '',
       reviews ? t.reviews(reviews, known, undone) : '',
+      noLook ? t.noLook(noLook.day, noLook.why) : '',
       costs.length ? t.cost(costs) : '',
       outside.count ? withPath((path) => t.outside(outside.count, path), outside.folder) : '',
     ],

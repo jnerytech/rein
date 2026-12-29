@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
-import { addPlugin, INSTALL_LINE, offerPlugin, offersPluginRow, REMOVE_LINE } from '../../src/setup/plugin.js';
+import { addPlugin, INSTALL_LINE, offerPlugin, offersPluginRow, REMOVE_LINES } from '../../src/setup/plugin.js';
 import { fakeProgram } from '../fakes/program.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -54,11 +54,15 @@ describe('the offer of the plugin', () => {
     answer = true;
     await offerPlugin(p.env, t);
     await offerPlugin(p.env, t);
-    expect(asked).toEqual([t.setup.plugin.ask(INSTALL_LINE, REMOVE_LINE)]);
+    expect(asked).toEqual([t.setup.plugin.ask(INSTALL_LINE, REMOVE_LINES)]);
     // What is added, where, and how to take it back are all in the question.
-    for (const part of ['/rein:setup', 'your own settings', INSTALL_LINE, REMOVE_LINE]) expect(asked[0]).toContain(part);
+    for (const part of ['/rein:setup', 'your own settings', INSTALL_LINE, REMOVE_LINES]) expect(asked[0]).toContain(part);
+    // Each command of the removal on a line of its own, the source's too.
+    for (const said of [asked[0]!, t.setup.plugin.added(REMOVE_LINES), MENU_TEXTS['pt-BR'].setup.plugin.ask(INSTALL_LINE, REMOVE_LINES)]) {
+      expect(said.split('\n')).toEqual(expect.arrayContaining(['claude plugin uninstall rein@jnerytech', 'claude plugin marketplace remove jnerytech']));
+    }
     expect(p.ran()).toEqual(['plugin list --json', 'plugin install rein --marketplace jnerytech/rein']);
-    expect(said).toEqual([t.setup.plugin.running(INSTALL_LINE), t.setup.plugin.added(REMOVE_LINE)]);
+    expect(said).toEqual([t.setup.plugin.running(INSTALL_LINE), t.setup.plugin.added(REMOVE_LINES)]);
     expect([p.kept(), offersPluginRow(p.env)]).toEqual(['installed', false]);
     // From the home folder, never the project's, whose settings could add to what claude does.
     expect(readFileSync(p.log, 'utf8')).toContain(`install rein --marketplace jnerytech/rein in ${realpathSync(homedir())}\n`);
@@ -79,6 +83,26 @@ describe('the offer of the plugin', () => {
     const p = person({ listed: ['other@x', 'rein@jnerytech'] });
     await offerPlugin(p.env, t);
     expect([asked.length, p.kept(), offersPluginRow(p.env)]).toEqual([0, 'installed', false]);
+  });
+
+  it('brings the row back once the person takes the plugin out, and asks nothing', async () => {
+    const p = person({ listed: ['rein@jnerytech'] });
+    const claudeDir = join(p.home, 'claude-config');
+    const env = { ...p.env, CLAUDE_CONFIG_DIR: claudeDir };
+    const list = join(claudeDir, 'plugins', 'installed_plugins.json');
+    await offerPlugin(env, t);
+    // No list yet, or one rein cannot read, says nothing.
+    expect(offersPluginRow(env)).toBe(false);
+    mkdirSync(join(claudeDir, 'plugins'), { recursive: true });
+    for (const text of ['{ broken', '{}', '{"version":2,"plugins":{"rein@jnerytech":[{"scope":"user"}]}}']) {
+      writeFileSync(list, text);
+      expect(offersPluginRow(env), text).toBe(false);
+    }
+    // What Claude Code leaves after `claude plugin uninstall`.
+    writeFileSync(list, '{"version":2,"plugins":{}}');
+    expect(offersPluginRow(env)).toBe(true);
+    await offerPlugin(env, t);
+    expect([asked.length, p.kept()]).toEqual([0, 'installed']);
   });
 
   it.each([{ CI: '1' }, { CLAUDECODE: '1' }, { REIN_TEAM_RUN: 'a-team-01' }])('asks and runs nothing with %j', async (variables) => {

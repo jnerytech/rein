@@ -184,6 +184,9 @@ nothing: the review comes right after it and judges what it wrote.
 - **What is sent:** at most 15 of those candidates and facts, without the lines that hold something personal, one line
   for each other fact, and the code it looks at. It goes to the same account and profile as the review.
 - **Once:** a text it had is not given to it again. What it leaves is yours.
+- **When it cannot look:** rein starts the curator's own server before it calls Claude, so that a server that cannot
+  start costs nothing. The notes then wait for a later run, the review goes on, and `rein memory status` says why; the
+  line of the hub points there.
 - **Limits:** 40 looks at the code, 15 proposals, 10 minutes and US$ 1.00 at list price. On rein's own project a run with
   13 of them, the review included, took 80 seconds and about US$ 0.40; on a Claude plan it counts in your usage.
 - **Your own version:** write `~/.config/rein/personas/en/memory-curator.md`, a persona file with its header. It takes

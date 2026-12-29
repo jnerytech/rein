@@ -7,10 +7,12 @@ import type { Decision } from '../../src/memory/apply.js';
 import type { CuratorAsk, CuratorRun } from '../../src/memory/curator.js';
 import { curatorPrompt } from '../../src/memory/curator.js';
 import { itemId } from '../../src/memory/curator-items.js';
+import { runMemory } from '../../src/memory/command.js';
+import { progressFile } from '../../src/memory/progress.js';
 import type { Proposal } from '../../src/memory/curator-tools.js';
 import { listPreferences, preferencesDir } from '../../src/memory/preferences.js';
 import { curatorPersona, loadPersonas } from '../../src/personas.js';
-import { memoryProject, WHO } from '../fakes/memory.js';
+import { memoryProject, WHO, wordsOf } from '../fakes/memory.js';
 import { sh, write } from '../fakes/repo.js';
 import { readFileSync } from 'node:fs';
 
@@ -118,6 +120,24 @@ describe('what a review left', () => {
     expect(await w.run(day(21), [], [], {}, { calls: 0, failed: 'claude ended with 1' })).toMatchObject({ ran: true, said: { failed: 'claude ended with 1' } });
     await w.run(day(22));
     expect(w.items()).toEqual(['candidate:one']);
+  });
+
+  it('says why a run that could not look did so, until one looks', async () => {
+    const w = world();
+    await w.left('one');
+    w.put('inbox', 'two', 'new one', { modified: '2026-12-01T12:00:00.000Z' });
+    const failed = "the curator's server did not start: the job of the run cannot be read (missing)";
+    const status = () => wordsOf(...runMemory(['status'], w.root, w.env));
+    const panel = () => JSON.parse(readFileSync(progressFile(w.key, w.env), 'utf8')) as { noLook?: true };
+    // A candidate waits for the review too, which goes on and succeeds.
+    await w.run(day(21), [], [{ id: 'two', outcome: 'leave' }], {}, { calls: 0, failed });
+    expect(status()).toContain(`The curator looked at nothing on its last run, 2026-12-21: ${failed}`);
+    expect(panel().noLook).toBe(true);
+    await w.run(day(22));
+    // The one of the failed run is still to be looked at, and the one the review then left.
+    expect(w.items()).toEqual(['candidate:one', 'candidate:two']);
+    expect(status()).not.toContain('looked at nothing');
+    expect(panel().noLook).toBeUndefined();
   });
 
   it('gives a preference to the person, never to a session', async () => {

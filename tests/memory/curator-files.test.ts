@@ -1,6 +1,7 @@
 /** Where the files of a run of the memory curator are, and what its server reads (ADR 0026, note of 2026-12-28). */
 import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { curatorFiles, readJob } from '../../src/memory/curator-files.js';
 import { askCurator } from '../../src/memory/curator.js';
@@ -11,6 +12,8 @@ import { fakeProgram } from '../fakes/program.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
+/** The server as it is built: `npm run build` before these. */
+const SERVER = fileURLToPath(new URL('../../dist/mcp/curator-server.js', import.meta.url));
 const envOf = (base: string): NodeJS.ProcessEnv => ({ ...process.env, XDG_CONFIG_HOME: join(base, 'config') });
 
 /** A project whose folder has a space and an accent in its name. */
@@ -69,9 +72,52 @@ console.log('{"total_cost_usd":0.1}');`,
     );
     // The person's settings can give the call another folder than the run's.
     const other = { ...env, XDG_CONFIG_HOME: join(base, 'other') };
-    const run = await askCurator({ program, env: other }, { key, env, root, items: [], facts: [], who: WHO, persona: { body: 'Look.' } });
+    const run = await askCurator({ program, env: other }, { key, env, root, items: [], facts: [], who: WHO, persona: { body: 'Look.' }, server: SERVER });
     expect(run).toEqual({ proposals: [], calls: 1, usd: 0.1 });
     expect(JSON.parse(readFileSync(seen, 'utf8'))).toEqual({ given: [key], env: { XDG_CONFIG_HOME: join(base, 'config') }, job: { root, items: [], tag: expect.any(String) } });
     for (const file of [job, log]) expect(existsSync(file)).toBe(false);
+  });
+});
+
+/** A `claude` that writes down that it ran, and starts the server of `--mcp-config` as it does, or not. */
+function claudeThat(base: string, starts: boolean) {
+  const ran = join(base, 'ran');
+  const program = fakeProgram(
+    join(base, 'claude'),
+    `#!/usr/bin/env node
+const { spawnSync } = require('node:child_process');
+require('node:fs').writeFileSync(${JSON.stringify(ran)}, '');
+const { curator } = JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1]).mcpServers;
+if (${starts}) spawnSync(curator.command, curator.args, { env: { ...process.env, ...curator.env }, input: '' });
+console.log('{"total_cost_usd":0.1}');`,
+  );
+  return { program, ran };
+}
+
+describe('the server of a run', () => {
+  const ask = (program: string, { env, key, root }: ReturnType<typeof world>, server: string) =>
+    askCurator({ program, env }, { key, env, root, items: [], facts: [], who: WHO, persona: { body: 'Look.' }, server });
+
+  it.each([
+    ['says why on its own line', "console.error('rein: the job of the run cannot be read (missing)'); process.exit(1);", 'the job of the run cannot be read (missing)'],
+    ['dies as it loads', "import 'no-such-package';", "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'no-such-package'"],
+    ['gives no tool', '', 'it ended with 0'],
+  ])('that %s ends the run before claude is paid', async (_what, source, why) => {
+    const w = world();
+    const server = join(w.base, 'server.mjs');
+    write(server, source);
+    const { program, ran } = claudeThat(w.base, true);
+    const run = await ask(program, w, server);
+    expect(run.failed).toContain(`the curator's server did not start: ${why}`);
+    expect([run.calls, run.usd, existsSync(ran)]).toEqual([0, undefined, false]);
+    for (const file of [curatorFiles(w.key, w.env).job, curatorFiles(w.key, w.env).log]) expect(existsSync(file)).toBe(false);
+  });
+
+  it('that claude does not start is told from one that was used for nothing', async () => {
+    const w = world();
+    const without = claudeThat(w.base, false);
+    expect(await ask(without.program, w, SERVER)).toEqual({ proposals: [], calls: 0, usd: 0.1, failed: "Claude Code did not start the curator's server" });
+    const unused = claudeThat(w.base, true);
+    expect(await ask(unused.program, w, SERVER)).toEqual({ proposals: [], calls: 0, usd: 0.1 });
   });
 });

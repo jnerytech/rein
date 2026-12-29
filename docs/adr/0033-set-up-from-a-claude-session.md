@@ -309,7 +309,7 @@ The skill's first step needs no rein. It runs one script of its own, `check.sh`,
 - rein too old to know `setup`, or with a lower number: the skill proposes the update of rein. A higher number: it proposes `claude plugin update rein@jnerytech`. It never goes on by guessing.
 - When rein opens the skill, it is always its own.
 
-**From npm to the plugin.** The first time `rein` opens after an install, in a terminal, it offers once: "Have /rein:setup in every Claude Code session?" A yes runs `claude plugin marketplace add` and `claude plugin install`, shown first. Nothing runs in npm's install script. The answer is kept, and the same screen says how to take it back: `claude plugin uninstall rein@jnerytech`.
+**From npm to the plugin.** The first time `rein` opens after an install, in a terminal, it offers once: "Have /rein:setup in every Claude Code session?" A yes runs `claude plugin marketplace add` and `claude plugin install`, shown first. Nothing runs in npm's install script. The answer is kept (the menu has a row for it after a no, and once Claude Code's list of installed plugins no longer has it), and the same screen says how to take it back: `claude plugin uninstall rein@jnerytech`, then `claude plugin marketplace remove jnerytech` for its source.
 
 What this protects from, said plainly: rows called by name make it less likely that the model makes up a command, or takes one from a page. In `default` mode the person's prompt stops another command. In bypass mode nothing does, as in any other session.
 

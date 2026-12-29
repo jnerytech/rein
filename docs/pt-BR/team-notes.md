@@ -186,6 +186,9 @@ nada: a revisão vem logo depois e julga o que ela escreveu.
 - **O que é enviado:** no máximo 15 dessas candidatas e fatos, sem as linhas com algo pessoal, uma linha de cada outro
   fato, e o código que ele olha. Vai para a mesma conta e o mesmo perfil da revisão.
 - **Uma vez:** um texto que ele já recebeu não vai para ele de novo. O que ele deixa é seu.
+- **Quando ele não consegue olhar:** o rein inicia o servidor do próprio curador antes de chamar o Claude, para que um
+  servidor que não sobe não custe nada. As notas esperam uma próxima execução, a revisão segue, e o `rein memory status`
+  diz o motivo; a linha do hub aponta para lá.
 - **Limites:** 40 olhadas no código, 15 propostas, 10 minutos e US$ 1,00 no preço de tabela. No próprio projeto do rein,
   uma execução com 13 itens, com a revisão, levou 80 segundos e uns US$ 0,40; num plano do Claude, conta no seu uso.
 - **A sua versão:** escreva `~/.config/rein/personas/en/memory-curator.md`, um arquivo de persona com o cabeçalho. Ele

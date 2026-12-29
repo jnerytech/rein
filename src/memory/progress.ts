@@ -33,6 +33,8 @@ export interface Progress {
   /** The curator begins, with `items` to look at. */
   look(items: number): void;
   dealt(count: number): void;
+  /** The curator could not look. */
+  noLook(): void;
   review(): void;
   cost(usd: number | undefined): void;
   /** With no result, it failed. Where no call was made, only what waits for the person is said. */
@@ -71,6 +73,7 @@ export function progressOf(key: string, env: NodeJS.ProcessEnv): Progress {
     dealt: (dealt) => {
       if (now && dealt !== now.dealt) write({ dealt });
     },
+    noLook: () => write({ noLook: true }),
     review: () => write({ stage: 'review' }),
     cost: (more = 0) => {
       usd += more;
