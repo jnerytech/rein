@@ -92,6 +92,8 @@ function theirWords(t: Judge, { heard }: Question, seen: boolean): Part[] {
 /** That no model read the text, or that rein does not know. */
 function unread(t: Judge, { why, read }: Question): string[] {
   if (why.code === 'old') return [t.unknownModel];
+  // A model wrote it from the person's words, which the reason says: "none read it" would mislead.
+  if (why.code === 'heard') return [];
   return read ? [] : [t.noModel];
 }
 

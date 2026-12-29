@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { transcriptFolder } from '../../src/claude-store.js';
-import { leftFacts, reviewDue, runReview, type ReviewOptions } from '../../src/memory/auto.js';
+import { curatorFailure, leftFacts, reviewDue, runReview, type ReviewOptions } from '../../src/memory/auto.js';
 import type { Decision } from '../../src/memory/apply.js';
 import { curatorPrompt, type CuratorAsk } from '../../src/memory/curator.js';
 import { callCuratorTool, type Job, type Proposal } from '../../src/memory/curator-tools.js';
@@ -72,6 +72,14 @@ describe('what a run reads of the person', () => {
     expect(w.said()).toEqual([SAID]);
     await w.run(day(30));
     expect(w.asked).toHaveLength(2);
+  });
+
+  it('says why it could not look, where no call can be made for their words', async () => {
+    const w = world();
+    const result = await w.run(day(29), [], [], { reviewer: () => Promise.reject(new Error('the profile names no model')) });
+    expect(result).toEqual({ ran: true, said: { failed: 'the profile names no model' } });
+    expect(curatorFailure(w.key, w.env)).toMatchObject({ why: 'the profile names no model' });
+    expect(w.asked).toEqual([]);
   });
 
   it('gives none before they were told, while it is off, or to another account', () => {

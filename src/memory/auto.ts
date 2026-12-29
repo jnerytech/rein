@@ -502,13 +502,14 @@ interface FirstLook {
   envValues: readonly string[];
 }
 
-/** What the person said that this run reads; none where the account of the run cannot be had. */
+/** What the person said that this run reads. It throws where no call can be made, which the run then says. */
 async function words({ key, env, repository }: Memory, who: Personal, { asks, envValues }: FirstLook): Promise<RunWords | undefined> {
   if (repository === undefined || !isRead(historyState(key, env))) return undefined;
+  const caller = await asks();
   try {
-    return wordsForRun(key, await asks(), repository, who, envValues);
+    return wordsForRun(key, caller, repository, who, envValues);
   } catch {
-    // The run goes on with what the memory has.
+    // Files of words that cannot be read or written: the run goes on with what the memory has.
     return undefined;
   }
 }
@@ -524,11 +525,20 @@ async function lookFirst(memory: Memory, who: Personal, first: FirstLook): Promi
   const left = leftFacts(folder, key, env).filter(({ candidate }) => !isFromWords(candidate, mine));
   const items = [...leftItems(memory, left, looked, envValues), ...factItems(memory, looked, now, envValues)].slice(0, MAX_PROPOSALS);
   dropOldWords(key, env, now);
-  const heard = await words(memory, who, first);
+  let heard: RunWords | undefined;
+  let noCall: string | undefined;
+  try {
+    heard = await words(memory, who, first);
+  } catch (err) {
+    noCall = (err as Error).message;
+  }
   const said = heard?.said ?? [];
   if (repository === undefined || (!items.length && !said.length)) {
     heard?.done();
-    return { looks: new Map() };
+    if (noCall === undefined) return { looks: new Map() };
+    progress.noLook();
+    writeJsonAtomic(file, { ...readState(file), noLook: { day: now.toISOString().slice(0, 10), why: noCall } });
+    return { looks: new Map(), failed: noCall };
   }
   // The day is taken before the call: a run that dies is not tried again today.
   const day = now.toISOString().slice(0, 10);
