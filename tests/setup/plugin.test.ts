@@ -9,11 +9,13 @@ import { fakeProgram } from '../fakes/program.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 const asked: string[] = [];
+/** Where the cursor of each question starts. */
+const starts: unknown[] = [];
 const said: string[] = [];
 let answer = false;
 vi.mock('../../src/clack.js', async (original) => ({
   ...(await original<object>()),
-  confirm: async ({ message }: { message: string }) => (asked.push(message), answer),
+  confirm: async ({ message, initialValue }: { message: string; initialValue?: boolean }) => (asked.push(message), starts.push(initialValue), answer),
   say: (message: string) => said.push(message),
 }));
 
@@ -42,6 +44,7 @@ const t = MENU_TEXTS.en;
 describe('the offer of the plugin', () => {
   beforeEach(() => {
     asked.length = 0;
+    starts.length = 0;
     said.length = 0;
     answer = false;
   });
@@ -66,6 +69,8 @@ describe('the offer of the plugin', () => {
     await offerPlugin(p.env, t);
     await offerPlugin(p.env, t);
     expect([asked.length, p.ran(), p.kept(), offersPluginRow(p.env)]).toEqual([1, ['plugin list --json'], 'declined', true]);
+    // Enter alone adds nothing to the person's Claude Code.
+    expect(starts).toEqual([false]);
     addPlugin(p.env, t);
     expect([p.kept(), offersPluginRow(p.env)]).toEqual(['installed', false]);
   });

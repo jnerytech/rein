@@ -8,7 +8,7 @@ export const setupEn = {
     /** The offer of rein's plugin to the person's own Claude Code. */
     plugin: {
       ask: (command: string, remove: string): string =>
-        `Add rein's plugin to your Claude Code, for /rein:setup in every project? It goes in your own settings. It runs: ${command}\nTo remove it later: ${remove}`,
+        `Add rein's plugin to your Claude Code, for /rein:setup in every project? It goes in your own settings. It runs: ${command}\nTo remove it later: ${remove}\nWith No, the start menu keeps a row that adds it.`,
       running: (command: string): string => `Running:\n${command}`,
       added: (remove: string): string => `Added: every new Claude Code session has /rein:setup.\nTo remove it:\n${remove}`,
       failed: (command: string): string => `Claude Code could not add it (no network, or an older version).\nThe start menu offers it again, or run:\n${command}`,
@@ -110,7 +110,7 @@ export const setupPt: typeof setupEn = {
   setup: {
     plugin: {
       ask: (command, remove) =>
-        `Instalar o plugin do rein no seu Claude Code, para ter o /rein:setup em todo projeto? Fica nas suas configurações. Vai rodar: ${command}\nPara remover depois: ${remove}`,
+        `Instalar o plugin do rein no seu Claude Code, para ter o /rein:setup em todo projeto? Fica nas suas configurações. Vai rodar: ${command}\nPara remover depois: ${remove}\nCom Não, o menu inicial continua com uma linha que instala.`,
       running: (command) => `Rodando:\n${command}`,
       added: (remove) => `Pronto: toda sessão nova do Claude Code tem o /rein:setup.\nPara remover:\n${remove}`,
       failed: (command) => `O Claude Code não conseguiu instalar (sem rede, ou versão antiga).\nO menu inicial oferece de novo, ou rode:\n${command}`,
