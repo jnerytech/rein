@@ -202,7 +202,7 @@ function start() {
       shown = next;
       for (const article of articles) article.hidden = article !== shown;
       for (const link of document.querySelectorAll('nav a')) {
-        if (link.getAttribute('href') === `#${shown.id}`) link.setAttribute('aria-current', 'page');
+        if (link.getAttribute('href') === `#${shown.dataset.of}`) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
       }
       textLang.value = shown.lang;

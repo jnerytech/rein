@@ -75,7 +75,7 @@ describe('translateCopies', () => {
     const { store, asked, model, translate } = place();
     await translate([source()], { ask: model((sent) => (sent.startsWith('## Part') ? 'Claro! Aqui está.' : inPortuguese(sent))) });
     expect(asked).toHaveLength(3);
-    expect(readCopy(store, source())).toMatchObject({ english: [1], text: expect.stringContaining('The lead waits') });
+    expect(readCopy(store, source())).toMatchObject({ english: [[inPortuguese(TEXT).indexOf('## Parte'), expect.any(Number)]], text: expect.stringContaining('The lead waits') });
     rmSync(copyFile(store, source()), { force: true });
     await translate([source()]);
     expect(asked).toHaveLength(3);
@@ -170,7 +170,8 @@ describe('what is never sent', () => {
     const text = '---\nname: a\n---\n## 1.\n\n---\n\n## Part\n\n> ```\n> rm x\n> ```\n\n## Part\n\nThe team works here.\n';
     await translate([source(text)]);
     expect(asked).toHaveLength(1);
-    expect(readCopy(store, source(text))!.english).toEqual([2]);
+    const copy = readCopy(store, source(text))!;
+    expect(copy.english.map(([from, to]) => copy.text.slice(from, to))).toEqual(['## Part\n\n> ```\n> rm x\n> ```\n\n']);
   });
 
   it('counts the words that are sent, a repeated piece once', () => {
@@ -258,8 +259,8 @@ describe('the store', () => {
 
   it('shows a copy that a session of the persona-creator wrote and rein marked, and no other', () => {
     const { store } = place();
-    const context = source('The team works here.\n', 'all.md', 'context');
-    const file = copyFile(store, context);
+    const context = source('The team works here.\n', 'all.md', 'context-private');
+    const file = copyFile(store, { ...context, group: 'context' });
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, `${copyFirstLine('project/all.md', context.text, '2026-12-01')}\nA equipe trabalha aqui.\n`);
     expect(readCopy(store, context)).toEqual({ text: 'A equipe trabalha aqui.\n', english: [] });

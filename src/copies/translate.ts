@@ -245,8 +245,7 @@ async function translateLocked(plans: readonly PlannedCopy[], ports: TranslatePo
       return isPlaced(piece) && answer && 'back' in answer ? piece.put(answer.back) : undefined;
     });
     try {
-      const { text, translated } = joinPieces(pieces.map((piece) => (isPlaced(piece) ? piece.piece : piece)), translations);
-      const english = pieces.flatMap((piece, at) => (translated[at] || (!isPlaced(piece) && piece.kept) ? [] : [at]));
+      const { text, english } = joinPieces(pieces.map((piece) => (isPlaced(piece) ? piece.piece : piece)), translations);
       writeCopy(store, source, { text, english }, now.toISOString().slice(0, 10), (aside) => result.aside.push(aside));
       result.copied.push(source);
     } catch (err) {

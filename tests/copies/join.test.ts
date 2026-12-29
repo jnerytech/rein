@@ -8,7 +8,7 @@ const pieces = (...texts: string[]): Piece[] => texts.map((text) => ({ text, kep
 
 describe('joinPieces', () => {
   it('joins the translations, and the source where there is none', () => {
-    expect(joinPieces(pieces('# One\n\n', '## Two\n\nwords\n', '## Three\n'), ['# Um\n\n', undefined, '## Três\n'])).toEqual({ text: '# Um\n\n## Two\n\nwords\n## Três\n', translated: [true, false, true] });
+    expect(joinPieces(pieces('# One\n\n', '## Two\n\nwords\n', '## Three\n'), ['# Um\n\n', undefined, '## Três\n'])).toEqual({ text: '# Um\n\n## Two\n\nwords\n## Três\n', translated: [true, false, true], english: [[6, 20]] });
   });
 
   // In each, the piece passes the checks of a piece.

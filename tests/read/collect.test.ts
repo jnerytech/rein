@@ -27,11 +27,11 @@ beforeEach(() => {
 
 const put = (path: string, text = `# ${path}\n`) => write(join(root, path), text);
 const teamBoard = (run: string, text: string) => write(join(base, 'state', 'rein', 'teams', run, 'board.md'), text);
-const gathered = (runs: string[] = []) => collect(root, process.env, runs);
+const gathered = (runs: string[] = [], lang: 'en' | 'pt-BR' = 'en') => collect(root, process.env, runs, lang);
 const paths = (runs: string[] = []) => gathered(runs).sources.map((source) => `${source.group} ${source.path}`);
 
 describe('what rein read gathers', () => {
-  it('takes the specs, research, notes, facts, boards and ADRs, and nothing else', () => {
+  it('takes the specs, research, notes, facts, instructions, boards and ADRs, and nothing else', () => {
     for (const path of [
       '.rein/specs/b.md',
       '.rein/specs/a.md',
@@ -73,6 +73,7 @@ describe('what rein read gathers', () => {
       'notes .rein/memory/shop-team-01_developer-01.md',
       'notes .rein/memory/solo_shop.md',
       'facts .rein/memory/facts/fact.md',
+      'instructions .rein/personas/en/all.md',
       'boards .rein/runs/shop-team-01/board.md',
       'boards teams/shop-team-02/board.md',
       'boards .rein/board/board.md',
@@ -80,6 +81,17 @@ describe('what rein read gathers', () => {
       'adrs docs/adr/0001-first.md',
     ]);
     expect(gathered().project).toBe('shop');
+  });
+
+  it('takes the context and the personas of the project from both layers, and one written in the language of the page in place of the English one', () => {
+    const own = join(projectKeyDir(projectPaths(root, process.env, () => {}).key, process.env), 'personas');
+    write(join(own, 'en', 'all.md'), 'private\n');
+    for (const path of ['en/all.md', 'en/developer.md', 'en/baker.md', 'en/miller.md', 'pt-BR/baker.md', 'pt-BR/all.md', 'fr/baker.md']) put(`.rein/personas/${path}`);
+    write(join(base, 'config', 'rein', 'personas', 'en', 'mine.md'), 'of every project\n');
+    const shown = (lang: 'en' | 'pt-BR') => gathered([], lang).sources.map(({ group, path, copies }) => [group, path, copies]);
+    const context = [['instructions', 'personas/en/all.md', 'context-private'], ['instructions', '.rein/personas/en/all.md', 'context-repo'], ['instructions', '.rein/personas/en/developer.md', 'context-repo']];
+    expect(shown('en')).toEqual([...context, ['instructions', '.rein/personas/en/baker.md', 'persona-repo'], ['instructions', '.rein/personas/en/miller.md', 'persona-repo']]);
+    expect(shown('pt-BR')).toEqual([...context, ['instructions', '.rein/personas/en/miller.md', 'persona-repo'], ['instructions', '.rein/personas/pt-BR/baker.md', undefined]]);
   });
 
   it('follows no run id that is a path', () => {
@@ -105,13 +117,15 @@ describe('what rein read gathers', () => {
     ['.rein/runs'],
     ['.rein/runs/shop-team-01'],
     ['.rein/board'],
+    ['.rein/personas'],
+    ['.rein/personas/en'],
     ['.rein/boards'],
     ['docs'],
     ['docs/adr'],
   ])('goes through no link where %s is', (folder) => {
     const outside = join(base, 'outside');
     // Every place a file could be found through the link.
-    for (const path of ['board.md', 'a.md', 'solo_a.md', 'facts/a.md', 'specs/a.md', 'research/a.md', 'memory/solo_a.md', 'memory/facts/a.md', 'runs/shop-team-01/board.md', 'shop-team-01/board.md', 'board/board.md', 'boards/a.md', 'adr/a.md']) {
+    for (const path of ['board.md', 'a.md', 'solo_a.md', 'facts/a.md', 'specs/a.md', 'research/a.md', 'memory/solo_a.md', 'memory/facts/a.md', 'runs/shop-team-01/board.md', 'shop-team-01/board.md', 'board/board.md', 'boards/a.md', 'adr/a.md', 'personas/en/all.md', 'en/all.md', 'all.md']) {
       write(join(outside, path), OUTSIDE);
     }
     mkdirSync(join(root, folder, '..'), { recursive: true });

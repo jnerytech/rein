@@ -2,8 +2,10 @@ import { lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFile
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../../src/args.js';
+import { writeCopy } from '../../src/copies/store.js';
 import { textsFor } from '../../src/menu-texts.js';
 import { projectPaths } from '../../src/project.js';
+import { copyFirstLine } from '../../src/prompt-copy.js';
 import { runRead, type ReadPorts } from '../../src/read/command.js';
 import { projectRuns } from '../../src/team/active-runs.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
@@ -90,6 +92,33 @@ describe('rein read', () => {
     write(join(root, '.rein', 'specs', 'a.md'), '# a\n');
     run({ env: { ...local(), SSH_CONNECTION: '192.0.2.1 5000 192.0.2.7 22' } });
     expect(output()).toMatch(/\n {2}scp \S*@192\.0\.2\.7:\S+\.html'? \.\n/);
+  });
+
+  it('shows the copies there are, sends nothing, and says what has none', () => {
+    const english = 'The order is sent when the payment is done, and it is not sent before that.\n';
+    for (const name of ['done', 'old', 'none', 'odd name']) write(join(root, '.rein', 'specs', `${name}.md`), english);
+    write(join(root, '.rein', 'specs', 'ours.md'), 'O pedido é enviado quando o pagamento termina, e não é enviado antes de uma confirmação.\n');
+    write(join(root, '.rein', 'board', 'board.md'), english);
+    write(join(root, '.rein', 'personas', 'en', 'all.md'), english);
+    const { key } = projectPaths(root, process.env, () => {});
+    const store = { folder: join(base, 'config', 'rein', 'projects', key, 'copies', 'pt-BR'), env: process.env };
+    const copy = (name: string, text: string) => writeCopy(store, { group: 'specs', name, label: name, text }, { text: `Cópia de ${name}.\n`, english: [] }, '2026-12-29');
+    copy('done.md', english);
+    copy('old.md', 'It was another text.\n');
+    // Written by a session of the persona-creator, in its own folder.
+    write(join(store.folder, 'context', 'all.md'), `${copyFirstLine('repo/all.md', english, '2026-12-29')}\nCópia do contexto.\n`);
+    run({ lang: 'pt-BR', texts: textsFor('pt-BR').read });
+    const page = readFileSync(written(), 'utf8');
+    const of = (path: string) => [...page.matchAll(/<article[^]*?<\/article>/g)].map(([article]) => article).filter((article) => article.includes(`>${path}</p>`));
+    expect(of('.rein/specs/done.md')).toEqual([expect.stringContaining('Cópia de done.md.'), expect.stringContaining('The order is sent')]);
+    expect(of('.rein/personas/en/all.md')).toEqual([expect.stringContaining('Cópia do contexto.'), expect.stringContaining('The order is sent')]);
+    expect(of('.rein/specs/old.md')).toEqual([expect.stringContaining('mudou depois da tradução')]);
+    for (const path of ['.rein/specs/none.md', '.rein/specs/odd name.md']) expect(of(path)).toEqual([expect.stringContaining('ainda não traduzido')]);
+    for (const path of ['.rein/specs/ours.md', '.rein/board/board.md']) expect(of(path)[0]).not.toContain('class="copy"');
+    expect(page).not.toContain('rein copy of');
+    // In English there is nothing of it.
+    run();
+    expect(readFileSync(written(), 'utf8')).not.toMatch(/Cópia|class="copy"/);
   });
 
   it('speaks Portuguese where asked', () => {

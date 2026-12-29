@@ -9,8 +9,14 @@ import { dirname, join } from 'node:path';
 import { copyNewFile, safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
 import { assertCopyPath, copyFirstLine, readMark, sourceHash } from '../prompt-copy.js';
 
-/** The groups of documents that have copies, each a folder. */
+/**
+ * The groups of documents that have copies, each a folder. The files of a project's personas folders are in two layers, which
+ * may hold the same name. `context` is where a session of the persona-creator writes: rein reads it and writes nothing there.
+ */
 export type CopyGroup = 'specs' | 'research' | 'notes' | 'facts' | 'context' | 'context-private' | 'context-repo' | 'persona-private' | 'persona-repo';
+
+/** A stretch of a text: where it starts, and where the next one does. */
+export type Stretch = readonly [from: number, to: number];
 
 export interface CopySource {
   group: CopyGroup;
@@ -38,8 +44,8 @@ const MAX_COPY_BYTES = 4 * 1024 * 1024;
 interface Written {
   /** The hash of the whole file as rein wrote it. */
   hash: string;
-  /** The pieces that stayed in English, by their place. */
-  english: number[];
+  /** What stayed in English, in the text without rein's first line. */
+  english: Stretch[];
   /** The hash of the copy this one took the place of: the record is written first, and rein may be stopped in between. */
   was?: string;
 }
@@ -63,11 +69,13 @@ function readJson(store: CopyStore, file: string): Record<string, unknown> {
 
 const entryOf = ({ group, name }: Pick<CopySource, 'group' | 'name'>): string => `${group}/${name}`;
 
+const isStretch = (one: unknown): one is Stretch => Array.isArray(one) && one.length === 2 && one.every((at) => Number.isInteger(at));
+
 /** What rein wrote for a source, by its record; undefined when the record does not say. */
 function writtenFor(store: CopyStore, source: CopySource): Written | undefined {
   const all = readJson(store, join(store.folder, RECORD));
   const one = (Object.hasOwn(all, entryOf(source)) ? all[entryOf(source)] : undefined) as Partial<Written> | undefined;
-  return typeof one?.hash === 'string' && Array.isArray(one.english) && one.english.every((at) => Number.isInteger(at)) ? { hash: one.hash, english: one.english, ...(typeof one.was === 'string' ? { was: one.was } : {}) } : undefined;
+  return typeof one?.hash === 'string' && Array.isArray(one.english) && one.english.every(isStretch) ? { hash: one.hash, english: one.english, ...(typeof one.was === 'string' ? { was: one.was } : {}) } : undefined;
 }
 
 /** Whether rein would write the copy of `source`: not under a name it does not take, nor through a link. */
@@ -83,7 +91,8 @@ export function hasPlace(store: CopyStore, source: Pick<CopySource, 'group' | 'n
 export interface CopyText {
   /** The copy without rein's first line. */
   text: string;
-  english: number[];
+  /** What stayed in English. */
+  english: Stretch[];
 }
 
 /**
@@ -91,6 +100,18 @@ export interface CopyText {
  * the persona-creator wrote and rein marked (ADR 0016).
  */
 export function readCopy(store: CopyStore, source: CopySource): CopyText | undefined {
+  return copyAt(store, source) ?? (source.group.startsWith('context-') ? copyAt(store, { ...source, group: 'context' }) : undefined);
+}
+
+/** Whether there is a copy of `source` as it was before a change. */
+export function hasOldCopy(store: CopyStore, source: CopySource): boolean {
+  if (!hasPlace(store, source)) return false;
+  const read = safeRead(copyFile(store, source), MAX_COPY_BYTES);
+  const mark = 'text' in read ? readMark(read.text) : undefined;
+  return mark !== undefined && mark.hash !== sourceHash(source.text);
+}
+
+function copyAt(store: CopyStore, source: CopySource): CopyText | undefined {
   if (!hasPlace(store, source)) return undefined;
   const read = safeRead(copyFile(store, source), MAX_COPY_BYTES);
   if (!('text' in read)) return undefined;
@@ -127,7 +148,7 @@ function stateAt(store: CopyStore, source: CopySource, file: string): { own: boo
 /** A name in the first line, which is a comment: no space, and nothing that would end it. */
 const labelOf = (label: string): string => label.replaceAll(/[\s<>\p{C}]/gu, (char) => encodeURIComponent(char));
 
-/** Writes the copy of `source`, with the places of its pieces that stayed in English. `moved` is told where a copy that somebody had changed went. */
+/** Writes the copy of `source`, with what stayed in English in it. `moved` is told where a copy that somebody had changed went. */
 export function writeCopy(store: CopyStore, source: CopySource, { text, english }: CopyText, date: string, moved: (aside: string) => void = () => {}): void {
   const file = copyFile(store, source);
   assertCopyPath(file, store.env);

@@ -19,7 +19,7 @@ function elements(of: string): { tag: string; attributes: Record<string, string>
 
 /** What the ADR lets into a document, with `figure` and `pre` of a code block. */
 const ALLOWED: Record<string, string[]> = {
-  h1: ['id'], h2: ['id'], h3: ['id'], h4: ['id'], h5: ['id'], h6: ['id'], p: ['lang'], ul: [], ol: ['start'], li: ['lang'], blockquote: [], table: [], thead: [], tbody: [], tr: [], th: [], td: [], hr: [], br: [],
+  h1: ['id'], h2: ['id'], h3: ['id'], h4: ['id'], h5: ['id'], h6: ['id'], p: ['lang', 'class'], ul: [], ol: ['start'], li: ['lang'], blockquote: [], table: [], thead: [], tbody: [], tr: [], th: [], td: [], hr: [], br: [],
   strong: [], em: [], del: [], code: ['data-said', 'data-lines', 'lang'], a: ['href', 'rel'], input: ['type', 'disabled', 'checked'], figure: [], figcaption: [], pre: ['tabindex', 'role', 'aria-label'],
 };
 
@@ -42,6 +42,32 @@ describe('a code block with names every object has', () => {
     expect(of).toContain('<h1 id="d1-h1">Cart</h1>');
     expect(of).toContain('level 1, constructor, a, open block a dot to String, close block');
     expect(of).toContain('<em>end</em>');
+  });
+});
+
+describe('a reading copy', () => {
+  const english = '---\nname: a\n---\n# Title\n\nThe one.\n\n## Part\n\nThe other is in the list, and it is not for the one.\n';
+  const copied = (text: string, stretches: [number, number][]) => renderDocuments([source(english)], 'pt-BR', () => ({ text, english: stretches }))[0]!;
+  const MARK = 'Este trecho ficou em inglês.';
+
+  it('is shown with its original, and says where it stayed in English', () => {
+    const text = '---\nname: a\n---\n# Título\n\nO um.\n\n## Part\n\nThe other is in the list, and it is not for the one.\n';
+    const { title, lang, html: of, original } = copied(text, [[text.indexOf('## Part'), text.length]]);
+    expect([title, lang]).toEqual(['Título', 'pt-BR']);
+    expect(of).toMatch(new RegExp(`O um\\.</p>\\n<p class="english" lang="pt-BR">${MARK}</p>\\n<h2 id="d1-h2">Part`));
+    expect(original).toEqual({ lang: 'en', html: expect.stringContaining('<h1 id="d1-original-h1">Title</h1>') });
+    expect(copied(text, []).html).not.toContain(MARK);
+    expectOnlyAllowed(of);
+  });
+
+  it('is escaped as any document', () => {
+    const { html: of } = copied('# <img src=x onerror=alert(1)>\n\n<script>alert(1)</script>\n', []);
+    expect(of).not.toMatch(/<script|<img/);
+    expectOnlyAllowed(of);
+  });
+
+  it('is not there: the document says why it is in English', () => {
+    expect(renderDocuments([source(english)], 'pt-BR', () => 'changed')[0]).toMatchObject({ title: 'Title', english: 'changed' });
   });
 });
 

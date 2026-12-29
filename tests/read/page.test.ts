@@ -34,6 +34,21 @@ describe('the page of rein read', () => {
     expect(page.split(escapeHtml(bad))).toHaveLength(5);
   });
 
+  it('says that a copy is one, with its original a link away, and why a document is in English', () => {
+    const [doc] = input().documents;
+    const page = readPage(input({
+      lang: 'pt-BR',
+      documents: [{ ...doc!, lang: 'pt-BR', html: '<p>Um.</p>', original: { lang: 'en', html: '<p>One.</p>' } }, { ...doc!, id: 'd2', english: 'new' }, { ...doc!, id: 'd3', english: 'changed' }],
+    }));
+    const article = (id: string) => new RegExp(`<article id="${id}"[^]*?</article>`).exec(page)![0];
+    expect(article('d1')).toMatch(/data-of="d1" lang="pt-BR">[^]*Traduzido por um modelo[^]*<a href="#d1-original">Ver o original<\/a>[^]*<p>Um\.<\/p>/);
+    expect(article('d1-original')).toMatch(/data-of="d1" lang="en">[^]*<a href="#d1">Ver a tradução<\/a>[^]*<p>One\.<\/p>/);
+    expect(article('d2')).toContain('Em inglês: ainda não traduzido.');
+    expect(article('d3')).toContain('Em inglês: mudou depois da tradução.');
+    // The list has the document once.
+    expect(page.match(/<li><a href="#d1/g)).toHaveLength(1);
+  });
+
   it.each(['en', 'pt-BR'] as const)('lists the documents by kind and names what was left out, in %s', (lang) => {
     const page = readPage(input({ lang, leftOut: [{ path: 'notes/a.md', why: 'key' }] }));
     expect(page).toContain(`<html lang="${lang}">`);

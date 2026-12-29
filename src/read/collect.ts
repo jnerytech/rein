@@ -3,17 +3,19 @@
  * them only regular `.md` files with no link in any part of the path below the project's root or its private folder.
  * Nothing else is opened. It writes nothing.
  */
-import { lstatSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { byCode } from '../by-code.js';
+import type { CopyGroup } from '../copies/store.js';
 import { readPlain } from '../fs-util.js';
 import { checkoutRoot } from '../locations.js';
 import { FACTS } from '../memory/facts.js';
 import { keyLine, NOTE_NAME } from '../notes.js';
+import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir, projectPersonaDir } from '../personas.js';
 import { projectKeyDir, projectPaths } from '../project.js';
 import { stateDir } from '../run-paths.js';
 import { REIN_DIR } from '../storage.js';
-import type { LeftOut, ReadGroup } from './page.js';
+import type { LeftOut, ReadGroup, ReadLang } from './page.js';
 
 export const MAX_FILE_BYTES = 1024 * 1024;
 export const MAX_FILES = 500;
@@ -27,6 +29,8 @@ export interface Source {
   /** Where it is, for the links of one document to another. */
   file: string;
   text: string;
+  /** Where its reading copy is kept (ADR 0034); a document of a group with no copies has none. */
+  copies?: CopyGroup;
 }
 
 export interface Collected {
@@ -48,6 +52,7 @@ interface Place extends Folder {
   group: ReadGroup;
   only?: string;
   takes?: (name: string) => boolean;
+  copies?: CopyGroup;
 }
 
 /** A path as the parts below `base`; undefined when it is not below it. */
@@ -107,15 +112,28 @@ function contents(file: string): { bytes: Buffer } | { why: 'size' | 'unreadable
  * Every place rein reads, in the order of the page. `runs` are the ids of the project's recorded runs: only the two places
  * rein gives a run's board are looked at, so no path a record holds is followed.
  */
-function places(cwd: string, env: NodeJS.ProcessEnv, runs: readonly string[]): { root: string; all: Place[] } {
+function places(cwd: string, env: NodeJS.ProcessEnv, runs: readonly string[], lang: ReadLang): { root: string; all: Place[] } {
   const paths = projectPaths(cwd, env, () => {});
   const { root } = paths;
   const checkout = checkoutRoot(cwd);
   // The narrowest first: a worktree of the project can be below its root.
   const bases = [projectKeyDir(paths.key, env), root, checkout].sort((a, b) => b.length - a.length);
-  const folder = (group: ReadGroup, path: string, more: Pick<Place, 'only' | 'takes'> = {}): Place[] => {
+  const folder = (group: ReadGroup, path: string, more: Pick<Place, 'only' | 'takes' | 'copies'> = {}): Place[] => {
     const at = folderIn(path, bases);
     return at ? [{ ...at, ...more, group }] : [];
+  };
+  const builtins = new Set([ALL_COMPLEMENT, ...builtinPersonaNames()]);
+  /** The files of a personas folder: what adds to rein's personas, read from English alone, and the project's own personas. */
+  const instructions = (personas: string, layer: 'private' | 'repo'): Place[] => {
+    const own = (tag: ReadLang) => join(personas, tag);
+    const persona = (name: string): boolean => !builtins.has(name.slice(0, -3));
+    // One that a person wrote in the language of the page is shown in place of the English one.
+    const theirs = (name: string): boolean => lang !== 'en' && existsSync(join(own(lang), name));
+    return [
+      ...folder('instructions', own('en'), { takes: (name) => !persona(name), copies: `context-${layer}` }),
+      ...folder('instructions', own('en'), { takes: (name) => persona(name) && !theirs(name), copies: `persona-${layer}` }),
+      ...(lang === 'en' ? [] : folder('instructions', own(lang), { takes: persona })),
+    ];
   };
   const teams = stateDir(env);
   const runBoards = runs
@@ -128,11 +146,13 @@ function places(cwd: string, env: NodeJS.ProcessEnv, runs: readonly string[]): {
   return {
     root,
     all: [
-      ...folder('specs', paths.specs),
-      ...folder('research', paths.research),
+      ...folder('specs', paths.specs, { copies: 'specs' }),
+      ...folder('research', paths.research, { copies: 'research' }),
       // A session's note is `<run>_<member>`: an index has another name, and a subject at the top awaits its review.
-      ...folder('notes', paths.memory, { takes: (name) => name.includes('_') && NOTE_NAME.test(name.slice(0, -3)) }),
-      ...folder('facts', join(paths.memory, FACTS)),
+      ...folder('notes', paths.memory, { takes: (name) => name.includes('_') && NOTE_NAME.test(name.slice(0, -3)), copies: 'notes' }),
+      ...folder('facts', join(paths.memory, FACTS), { copies: 'facts' }),
+      ...instructions(privatePersonaDir(paths.key, env), 'private'),
+      ...instructions(projectPersonaDir(checkout), 'repo'),
       ...runBoards,
       ...folder('boards', dirname(paths.projectBoard), { only: basename(paths.projectBoard) }),
       ...folder('boards', paths.boards),
@@ -142,15 +162,15 @@ function places(cwd: string, env: NodeJS.ProcessEnv, runs: readonly string[]): {
   };
 }
 
-/** Gathers the project of `cwd`; `runs` as `places` takes them. */
-export function collect(cwd: string, env: NodeJS.ProcessEnv, runs: readonly string[] = []): Collected {
-  const { root, all } = places(cwd, env, runs);
+/** Gathers the project of `cwd` for a page in `lang`; `runs` as `places` takes them. */
+export function collect(cwd: string, env: NodeJS.ProcessEnv, runs: readonly string[] = [], lang: ReadLang = 'en'): Collected {
+  const { root, all } = places(cwd, env, runs, lang);
   const sources: Source[] = [];
   const leftOut = new Map<string, LeftOut['why']>();
   const seen = new Set<string>();
   let total = 0;
 
-  const take = (group: ReadGroup, file: string, shownAs: string[]) => {
+  const take = ({ group, copies }: Place, file: string, shownAs: string[]) => {
     if (seen.has(file)) return;
     seen.add(file);
     const path = nameable(shownAs);
@@ -166,7 +186,7 @@ export function collect(cwd: string, env: NodeJS.ProcessEnv, runs: readonly stri
     if (keyLine(text) !== undefined) return out('key');
     if (total + bytes.length > MAX_TOTAL_BYTES) return out('size');
     total += bytes.length;
-    sources.push({ group, path, file, text });
+    sources.push({ group, path, file, text, ...(copies ? { copies } : {}) });
   };
 
   for (const place of all) {
@@ -180,7 +200,7 @@ export function collect(cwd: string, env: NodeJS.ProcessEnv, runs: readonly stri
       names = undefined;
     }
     if (!names) leftOut.set(nameable(place.shownAs), 'unreadable');
-    else for (const name of names) take(place.group, join(folder, name), [...place.shownAs, name]);
+    else for (const name of names) take(place, join(folder, name), [...place.shownAs, name]);
   }
   return { project: basename(root), sources, leftOut: [...leftOut].map(([path, why]) => ({ path, why })) };
 }
