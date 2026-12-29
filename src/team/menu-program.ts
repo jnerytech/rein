@@ -31,7 +31,7 @@ export const otherPrograms = (def: TeamDef): string[] => def.members.filter((mem
 /** Says why the worktrees stay on, for a team with a member that needs them; false when it has none. */
 export function keepsWorktrees(t: MenuTexts, def: TeamDef): boolean {
   const names = otherPrograms(def);
-  if (names.length > 0) note(t.team.worktreesNeeded(names.join(', ')), t.team.worktrees);
+  if (names.length > 0) note(t.team.worktreesNeeded(names.join(', ')), t.team.workplaceTitle);
   return names.length > 0;
 }
 

@@ -112,6 +112,11 @@ function saveTeamFile(dir: string, name: string, team: object): void {
 const userTeams = () => join(process.env.XDG_CONFIG_HOME!, 'rein', 'teams');
 const projectTeams = () => join(cwd, '.rein', 'teams');
 const developerTeam = { members: [{ name: 'developer', persona: 'developer' }] };
+/** Makes the folder a git repository with a commit: the menu asks where members work only there. */
+function inRepo(): void {
+  sh(cwd, 'init', '-q', '-b', 'main');
+  sh(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'start');
+}
 
 describe('team menu: the first screen', () => {
   it('with nothing to resume or start, offers only building one', async () => {
@@ -643,13 +648,6 @@ describe('team menu: advanced options', () => {
     expect(review()).not.toContain('gateway.example.com');
   });
 
-  it('turn git worktrees off for the team, and leave them on unless asked', async () => {
-    answers = [...upTo, 'open', 'worktrees', false, 'done', 'dynamic', 'user', 'launch'];
-    expect(built(await runTeamMenu(catalog, cwd)).worktrees).toBe(false);
-    answers = [...upTo, 'open', 'worktrees', ESC, 'done', 'dynamic', 'user', 'launch'];
-    expect(built(await runTeamMenu(catalog, cwd)).worktrees).toBeUndefined();
-  });
-
   it('set a quota limit for the team, and leave it off unless asked', async () => {
     answers = [...upTo, 'open', 'quota', '5h=80,7d=60', 'done', 'dynamic', 'user', 'launch'];
     expect(built(await runTeamMenu(catalog, cwd)).quota).toEqual({ limits: { '5h': 80, '7d': 60 } });
@@ -732,7 +730,7 @@ describe('team menu: in pt-BR', () => {
     expect(messages()).not.toContain('Idioma');
     expect(step('Modelo para a líder').options![0]!.label).toBe('padrão (persona: opus)');
     expect(step('Modelo para os recrutas').options![0]!.label).toBe('padrão (o de cada persona)');
-    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Worktrees do git', 'Só este repositório', 'Permissões', 'Limite de cota', 'todos', 'lead', 'developer-01', 'recrutas']);
+    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Só este repositório', 'Permissões', 'Limite de cota', 'todos', 'lead', 'developer-01', 'recrutas']);
     const review = notes.find((n) => n.includes('Idioma: Português (Brasil).'))!;
     expect(review).toMatch(/^nome +persona +modelo·effort +compactação$/m);
     expect(review).toContain('Um limite dinâmico de 10');
@@ -768,7 +766,7 @@ describe('team menu: in pt-BR', () => {
     const result = await run();
     expect(result).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(step('Iniciar uma equipe salva').options![0]!.hint).toContain('inválida: Persona desconhecida "nobody" para o membro "x-01".');
-    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Só este repositório', 'Cancelar']);
+    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Só este repositório', 'Cancelar']);
     expect(notes[0]).toContain('Idioma: Português (Brasil).');
   });
 
@@ -789,7 +787,7 @@ describe('team menu: in pt-BR', () => {
     answers = ['saved', 'mine', 'launch'];
     expect(await runTeamMenu(catalog, cwd, { language: language() })).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(notes.at(-1)).toContain('Idioma: Português (Brasil).');
-    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Só este repositório', 'Cancelar']);
+    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Só este repositório', 'Cancelar']);
   });
 
   it("keeps a saved team's own language, and remembers none", async () => {
@@ -959,11 +957,63 @@ describe("team menu: the team's name", () => {
   });
 });
 
+describe('team menu: where members work', () => {
+  const upTo = ['build', 'fixed', ['developer'], 'en'];
+  const built = (result: unknown) => (result as { def: Record<string, unknown> }).def;
+  const review = () => unfold(notes.findLast((n) => /^name +persona/m.test(n)));
+  const question = 'Where should the members that write code work?';
+
+  it('is asked in a git repository before the cost tier, and the summary says the choice beside the tier', async () => {
+    inRepo();
+    answers = [...upTo, true, 'medium', 'skip', 'idea', 'none', 'cancel'];
+    expect(built(await runTeamMenu(catalog, cwd)).worktrees).toBeUndefined();
+    const at = messages().indexOf(question);
+    expect(messages()[at + 1]).toBe('Cost tier (model and effort of each session)');
+    expect(asked[at]!.initialValue).toBe(true);
+    expect(asked[at]!.options).toMatchObject([
+      { value: true, label: 'Each in a folder of its own (git worktree)', hint: 'recommended; uses more disk' },
+      { value: false, label: 'All in this folder', hint: 'they share its files and its branch' },
+    ]);
+    expect(review()).toMatch(/Cost tier: medium\.?[^\n]* Each member that writes code will work in its own folder \(git worktree\) under \S+/);
+    expect(review()).toContain('made from main.');
+  });
+
+  it('turns them off, is changed from the list under Launch, and is not in the advanced options', async () => {
+    inRepo();
+    answers = [...upTo, false, 'medium', 'open', 'done', 'idea', 'none', 'workplace', true, 'workplace', ESC, 'cancel'];
+    const result = await runTeamMenu(catalog, cwd);
+    expect(built(result).worktrees).toBeUndefined();
+    expect(asked.find((a) => a.message === 'Set which?')!.options!.map((o) => o.value)).not.toContain('worktrees');
+    expect(labels(asked.findLast((a) => a.message === 'Launch?')!)).toContain('Change where members work');
+    expect(unfold(notes.find((n) => /^name +persona/m.test(n)))).toContain('All members will work in ');
+    expect(review()).toContain('Each member that writes code will work in its own folder');
+  });
+
+  it('is not asked outside git, where the summary says why and nothing offers the change', async () => {
+    answers = [...upTo, 'medium', 'skip', 'idea', 'none', 'cancel'];
+    await runTeamMenu(catalog, cwd);
+    expect(messages()).not.toContain(question);
+    expect(review()).toContain('This folder is not a git repository, so there are no git worktrees.');
+    expect(labels(asked.findLast((a) => a.message === 'Launch?')!)).not.toContain('Change where members work');
+  });
+
+  it('shows in a saved team what it has and how to change it', async () => {
+    inRepo();
+    saveTeamFile(userTeams(), 'mine', { ...developerTeam, worktrees: false });
+    answers = ['saved', 'mine', 'launch'];
+    await runTeamMenu(catalog, cwd);
+    expect(messages()).not.toContain(question);
+    expect(review()).toContain('All members will work in ');
+    expect(review()).toContain('To change where members work, choose "Change where members work".');
+  });
+});
+
 describe('team menu: changing a saved team (ADR 0010)', () => {
   const file = () => join(userTeams(), 'mine.json');
   const written = () => JSON.parse(readFileSync(file(), 'utf8'));
   const question = () => asked.find((a) => a.message.startsWith('Save these changes'));
   const team = { members: [{ name: 'developer', persona: 'developer' }] };
+  beforeEach(inRepo);
 
   it('offers the tier and the worktrees, and asks nothing when they are left as they were', async () => {
     saveTeamFile(userTeams(), 'mine', team);
@@ -983,7 +1033,7 @@ describe('team menu: changing a saved team (ADR 0010)', () => {
     expect(written()).toEqual({ ...team, tier: 'low', worktrees: false });
     // The second look at the screen marks the worktrees as off.
     const again = asked.filter((a) => a.message === 'Launch?').at(-1)!;
-    expect(again.options!.find((o) => o.value === 'worktrees')!.hint).toBe('No: members share the folder');
+    expect(again.options!.find((o) => o.value === 'worktrees')).toMatchObject({ label: 'Change where members work', hint: 'All in this folder' });
   });
 
   it('starts without saving, and can save without starting', async () => {
@@ -1166,15 +1216,19 @@ describe('team menu: a member on opencode', () => {
 
   it('keeps the worktrees on while it is in the team, and is not offered without them', async () => {
     inUse();
+    inRepo();
     answers = [
-      ...upTo, 'open', 'reviewer-01', 'opencode', 'fake/m1', '', 'worktrees', 'done', 'mine', 'none',
+      'build', 'fixed', ['developer', 'reviewer'], 'en', true, 'medium', 'open', 'reviewer-01', 'opencode', 'fake/m1', '', 'done', 'mine', 'none',
+      'workplace',
       // Out of the team, the worktrees can go, and it comes back on Claude Code.
-      'members', ['developer'], 'advanced', 'worktrees', false, 'done', 'members', ['developer', 'reviewer'],
+      'members', ['developer'], 'workplace', false, 'members', ['developer', 'reviewer'],
       'advanced', 'reviewer-01', 'claude', NONE, NONE, NONE, 'done', 'cancel',
     ];
     const def = defOf(await runTeamMenu(catalog, cwd));
     expect(unfold(notes.find((n) => n.startsWith('Worktrees stay on')))).toContain('On opencode: reviewer-01.');
-    expect(messages().filter((m) => m.startsWith('Does each member'))).toHaveLength(1);
+    // Asked when the team is built and when changed; not while a member needs a folder of its own.
+    expect(messages().filter((m) => m.startsWith('Where should'))).toHaveLength(2);
+    expect(notes.map(unfold).join('\n')).toContain('A folder each is needed: on opencode, reviewer-01.');
     expect(def).toMatchObject({ worktrees: false, members: [{ name: 'developer-01' }, { name: 'reviewer-01', persona: 'reviewer' }] });
     expect(JSON.stringify(def)).not.toContain('opencode');
     expect(asked.findLast((a) => a.message === 'Program for reviewer-01')!.options![1]).toMatchObject({ value: 'opencode', disabled: true });
@@ -1183,6 +1237,7 @@ describe('team menu: a member on opencode', () => {
   it('shows in a saved team, with the tier table, and keeps its worktrees and its fields when the tier changes', async () => {
     const member = { name: 'reviewer-01', persona: 'reviewer', program: 'opencode', model: 'fake/m1' };
     saveTeamFile(userTeams(), 'mixed', { members: [member], effort: 'max' });
+    inRepo();
     answers = ['saved', 'mixed', 'worktrees', 'tier', 'low', 'cancel', 'saveOnly'];
     const result = await runTeamMenu(catalog, cwd);
     expect(notes.some((n) => n.startsWith('Worktrees stay on'))).toBe(true);

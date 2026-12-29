@@ -136,6 +136,16 @@ export const menuEn = {
     claudeWindow: "claude's",
     tier: (tier: string): string => `Cost tier: ${tier}.`,
     personaMark: "* the persona's value in this tier",
+    /** Why the folder cannot give members a folder each. */
+    noWorktrees: {
+      'not-git': 'This folder is not a git repository, so there are no git worktrees.',
+      bare: 'The repository is bare, so there are no git worktrees.',
+      detached: 'The repository is on no branch, so there are no git worktrees.',
+      unborn: 'The repository has no commit yet, so there are no git worktrees.',
+      linked: 'This folder is itself a git worktree, so no others are made from it.',
+    },
+    worktreesNeeded: (members: string): string => `A folder each is needed: on opencode, ${members}.`,
+    changeWorkplaceHow: (choice: string): string => `To change where members work, choose "${choice}".`,
     onOpencode: (member: string, model: string): string => `${member} runs on opencode, with ${model}.`,
     sessions: (pattern: string): string => `Sessions: ${pattern}`,
     /** Stands for the member's name in the session name pattern. */
@@ -287,6 +297,15 @@ export const menuPt: typeof menuEn = {
     claudeWindow: 'do claude',
     tier: (tier) => `Tier de custo: ${tier}.`,
     personaMark: '* valor da persona neste tier',
+    noWorktrees: {
+      'not-git': 'Esta pasta não é um repositório git, então não há git worktrees.',
+      bare: 'O repositório é bare, então não há git worktrees.',
+      detached: 'O repositório não está em nenhuma branch, então não há git worktrees.',
+      unborn: 'O repositório ainda não tem commit, então não há git worktrees.',
+      linked: 'Esta pasta já é uma git worktree, então não se criam outras a partir dela.',
+    },
+    worktreesNeeded: (members) => `Uma pasta para cada um é necessária: no opencode, ${members}.`,
+    changeWorkplaceHow: (choice) => `Para mudar onde os membros trabalham, escolha "${choice}".`,
     onOpencode: (member, model) => `${member} roda no opencode, com ${model}.`,
     sessions: (pattern) => `Sessões: ${pattern}`,
     namePlaceholder: '<nome>',

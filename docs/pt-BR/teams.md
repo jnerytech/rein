@@ -95,13 +95,15 @@ só as escolhas que existem:
 - **Montar uma equipe nova**: **Membros fixos** (você escolhe os membros agora) ou **Dinâmica** (a líder
   recruta conforme precisar; veja [Equipes dinâmicas](team-lifecycle.md#equipes-dinâmicas)).
 
-Uma equipe nova pergunta os membros (a líder sempre está lá), o idioma e o
+Uma equipe nova pergunta os membros (a líder sempre está lá) e o idioma. Num repositório git, pergunta depois onde os
+membros que escrevem código trabalham: **Cada um numa pasta própria (git worktree)**, a resposta já marcada, que ocupa
+mais disco, ou **Todos nesta pasta**, onde dividem os arquivos e a branch
+([worktrees](worktrees.md#onde-os-membros-trabalham-git-worktrees)). Então vem o
 [tier de custo](usage.md#tiers-de-custo) (`medium`, a menos que você mude), sob uma tabela do modelo·effort que cada tier dá a
 cada sessão. Em seguida vêm as **Opções avançadas**, fechadas por padrão (**Pular**). **Abrir** lista o que você pode ajustar,
 até **Pronto**: o [modo de permissão](usage.md#modos-de-permissão) das sessões do Claude Code; modelo, effort e [janela de compactação](#janela-de-compactação-por-sessão) de todos, da
 líder, de cada membro (por exemplo, opus para a líder, sonnet ou haiku para os membros) e, numa equipe dinâmica, dos
-recrutas; o [limite de cota](limits.md#o-limite-de-cota); e **Worktrees do git**, que diz se cada membro que escreve código ganha o seu próprio
-[worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees) (sim por padrão, num repositório git). O que você ajusta ali vale mais que o tier. Num projeto que já usa o
+recrutas; e o [limite de cota](limits.md#o-limite-de-cota). O que você ajusta ali vale mais que o tier. Num projeto que já usa o
 [opencode](opencode.md#iniciar-uma-equipe-com-um), cada membro também tem a pergunta do programa.
 Uma equipe dinâmica faz perguntas próprias antes disso, depois que os membros são escolhidos: quantos membros ativos de uma
 vez no máximo (2 a 12, padrão 8), se a líder pode recrutar qualquer persona ou só as que você escolher, e quais. Depois pergunta o **nome da equipe**. Um nome aleatório de duas palavras, como `calm-otter`, vem primeiro e já
@@ -116,18 +118,20 @@ Antes de a equipe abrir, o rein pode pedir que você aceite preferências e fato
 
 Antes de iniciar, o rein mostra um resumo: uma tabela com a persona, o modelo·effort (`*` marca o valor da
 persona no tier da equipe) e a janela de compactação (`400k`; `do claude` quando o rein não passa nenhuma) de cada sessão, o
-tier (`Tier de custo: medium.`), como os nomes de sessão são formados, as escolhas dos recrutas (equipe dinâmica), o modo de permissão, o idioma (`Idioma: Português (Brasil).`) e, para uma equipe que você escolheu salvar, `Será
+tier (`Tier de custo: medium.`), onde os membros trabalham e, com worktrees, a pasta em que são criadas (ou por que
+não há), como os nomes de sessão são formados, as escolhas dos recrutas (equipe dinâmica), o modo de permissão, o idioma (`Idioma: Português (Brasil).`) e, para uma equipe que você escolheu salvar, `Será
 salva como "<name>" … ao Iniciar ou Cancelar (Ctrl+C não salva).` Depois pergunta:
 
 | Escolha | O que faz |
 | --- | --- |
 | **Iniciar** | Inicia a equipe. |
-| **Mudar o tipo (fixa ou dinâmica)**, **Mudar os membros** (**Mudar os membros iniciais** numa equipe dinâmica), **Mudar o recrutamento** (equipe dinâmica), **Mudar o idioma**, **Mudar o tier de custo**, **Mudar as opções avançadas**, **Mudar os perfis** (num projeto com perfis), **Mudar o nome ou onde salvar** | Pergunta de novo só essa parte e volta ao resumo. Só para equipes novas, exceto **Mudar o idioma**, **Mudar o tier de custo** e **Mudar os perfis**, que as equipes salvas também oferecem. |
+| **Mudar o tipo (fixa ou dinâmica)**, **Mudar os membros** (**Mudar os membros iniciais** numa equipe dinâmica), **Mudar o recrutamento** (equipe dinâmica), **Mudar o idioma**, **Mudar o tier de custo**, **Mudar onde os membros trabalham** (num repositório git), **Mudar as opções avançadas**, **Mudar os perfis** (num projeto com perfis), **Mudar o nome ou onde salvar** | Pergunta de novo só essa parte e volta ao resumo. Só para equipes novas, exceto **Mudar o idioma**, **Mudar o tier de custo**, **Mudar onde os membros trabalham** e **Mudar os perfis**, que as equipes salvas também oferecem. |
 | **Cancelar** | Sai sem iniciar nada. |
 
 Uma equipe nova é salva quando você sai do resumo, com **Iniciar** ou **Cancelar**. Ctrl+C não salva nada.
 
-O resumo de uma equipe salva oferece **Iniciar**, **Mudar o idioma**, **Mudar o tier de custo**, **Worktrees do git**, **Mudar os
+O resumo de uma equipe salva diz onde os membros trabalham e oferece **Iniciar**, **Mudar o idioma**, **Mudar o tier de
+custo**, **Mudar onde os membros trabalham** (num repositório git), **Só este repositório**, **Mudar os
 perfis** (num projeto com perfis) e **Cancelar**. As mudanças ali valem para esta partida até você dizer o contrário: em **Iniciar** ou **Cancelar**, o rein pergunta
 uma vez se deve salvá-las no arquivo da equipe.
 

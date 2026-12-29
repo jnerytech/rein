@@ -56,6 +56,10 @@ import { clackScreen, sessionProfiles, teamPickChoice, teamPickFlags, teamPickOf
 import { saveTeamProfileChoice } from '../project-answers.js';
 import { ideasProfile, type ProfileFlags } from './profiles.js';
 import { runFolderName } from '../place-rules.js';
+import { worktreesFolder } from '../project-worktrees.js';
+import { RefusedError } from '../errors.js';
+import { homePath } from '../terminal.js';
+import { worktreeBase, type WorktreeBase } from './workspace.js';
 import { randomTeamName, takenTeamNames } from './random-name.js';
 import { activeMembers, sessionNameFor, type TeamRun } from './registry.js';
 
@@ -287,10 +291,12 @@ function editedTeam({ team, def, shownLang }: SavedScreen): TeamDef | undefined 
 function askSavedChoice({ t, catalog, cwd, team, def, langs, pick, hasProfiles }: SavedScreen): Promise<SavedChoice | typeof BACK> {
   const words = t.team;
   const warnings = validateTeam(def, new Set(catalog.keys()), t.problems).concat(autoLines(t, def, { team: team.name, cwd, profile: teamPickFlags(pick) }));
-  const shown = summary(t, def, `${runFolderName(cwd)}-${team.name}-NN`, warnings, catalog);
+  const shown = summary(t, def, cwd, `${runFolderName(cwd)}-${team.name}-NN`, warnings, catalog);
   const spoken = langs.length > 1 ? `\n${t.summary.language(LANG_LABELS[def.lang!] ?? def.lang!)}` : '';
   const profiles = hasProfiles ? `\n${teamPickState(t, pick, sessionProfiles(cwd, process.env).first)}` : '';
-  note(fold(`${shown}${spoken}${profiles}`), t.summary.title);
+  const inGit = 'base' in gitBase(cwd);
+  const change = inGit ? `\n${t.summary.changeWorkplaceHow(words.changeWorkplace)}` : '';
+  note(fold(`${shown}${spoken}${profiles}${change}`), t.summary.title);
   return choose<SavedChoice>(
     t,
     words.launch,
@@ -298,7 +304,7 @@ function askSavedChoice({ t, catalog, cwd, team, def, langs, pick, hasProfiles }
       { value: 'launch', label: words.launchChoice },
       ...(langs.length > 1 ? [{ value: 'language' as const, label: words.changeLanguage }] : []),
       { value: 'tier', label: words.changeTier },
-      { value: 'worktrees', label: words.worktrees, hint: def.worktrees === false ? words.worktreesOff : undefined },
+      ...(inGit ? [{ value: 'worktrees' as const, label: words.changeWorkplace, hint: def.worktrees === false ? words.worktreesOff : undefined }] : []),
       { value: 'repoOnly', label: words.repoOnly, hint: def.repoOnly ? words.repoOnlyOn : undefined },
       ...(hasProfiles ? [{ value: 'profiles' as const, label: t.profileMenu.changeProfiles }] : []),
       { value: 'cancel', label: words.cancel, hint: words.cancelHint },
@@ -529,8 +535,8 @@ async function askWorktrees(t: MenuTexts, current: boolean): Promise<boolean | t
     t,
     t.team.worktreesFor,
     [
-      { value: true, label: t.team.worktreesOn },
-      { value: false, label: t.team.worktreesOff },
+      { value: true, label: t.team.worktreesOn, hint: t.team.worktreesOnHint },
+      { value: false, label: t.team.worktreesOff, hint: t.team.worktreesOffHint },
     ],
     current,
   );
@@ -576,8 +582,27 @@ function autoLines(t: MenuTexts, def: TeamDef, place: Parameters<typeof startNot
   }
 }
 
+/** The branch worktrees would be made from, or why the folder cannot have them. */
+const gitBase = (cwd: string): WorktreeBase => worktreeBase(cwd, true, realPorts().git);
+
+/** Where the members would work, in the words `rein team status` says it with, and why it cannot be chosen. */
+function workplaceLines(t: MenuTexts, def: TeamDef, cwd: string): string[] {
+  const base = gitBase(cwd);
+  if (!('base' in base)) return [t.workplace.together(homePath(cwd), true), t.summary.noWorktrees[base.reason as Exclude<typeof base.reason, 'off'>]];
+  if (def.worktrees === false) return [t.workplace.together(homePath(cwd), true)];
+  let place: string;
+  try {
+    place = homePath(worktreesFolder(cwd, process.env).place);
+  } catch (err) {
+    if (!(err instanceof RefusedError)) throw err;
+    return [err.message];
+  }
+  const needing = otherPrograms(def);
+  return [t.workplace.apart(place, base.base, true), ...(needing.length ? [t.summary.worktreesNeeded(needing.join(', '))] : [])];
+}
+
 /** The team before it starts. The table's rows stay short enough for an 80-column terminal. */
-function summary(t: MenuTexts, def: TeamDef, runPreview: string, warnings: string[], catalog: PersonaCatalog): string {
+function summary(t: MenuTexts, def: TeamDef, cwd: string, runPreview: string, warnings: string[], catalog: PersonaCatalog): string {
   const words = t.summary;
   let marked = false;
   // As createRun resolves it: the session's value, the team's, then the persona's (marked with *).
@@ -604,6 +629,7 @@ function summary(t: MenuTexts, def: TeamDef, runPreview: string, warnings: strin
     ...rows.map((r) => [r.name.padEnd(width('name')), r.persona.padEnd(width('persona')), r.tuning.padEnd(width('tuning')), r.window].join('  ')),
     '',
     words.tier(def.tier ?? DEFAULT_TIER),
+    ...workplaceLines(t, def, cwd),
     ...(marked ? [words.personaMark] : []),
     ...def.members.filter((m) => m.program !== undefined).map((m) => words.onOpencode(m.name, [m.model, m.effort].filter(Boolean).join(' · '))),
     words.sessions(sessionNameFor(runPreview, words.namePlaceholder)),
@@ -685,7 +711,7 @@ function draftDef(d: Draft): TeamDef {
   return def;
 }
 
-type Review = 'launch' | 'cancel' | 'kind' | 'members' | 'recruiting' | 'language' | 'tier' | 'advanced' | 'profiles' | 'name';
+type Review = 'launch' | 'cancel' | 'kind' | 'members' | 'recruiting' | 'language' | 'tier' | 'workplace' | 'advanced' | 'profiles' | 'name';
 
 /**
  * Builds a new team step by step, then shows it for review: launch, change one part (only that
@@ -938,6 +964,18 @@ async function buildTeam(
     }
   };
 
+  /** Asked in a git repository, unless a member needs worktrees: the summary says where they work either way. */
+  const workplaceStep: Step = async () => {
+    const def = draftDef(d);
+    if (!('base' in gitBase(cwd)) || otherPrograms(def).length > 0) return 'skip';
+    const on = await askWorktrees(t, d.worktrees);
+    if (on === BACK) return 'back';
+    d.worktrees = on;
+    // What was chosen for a member no longer in the team would come back with it.
+    if (!on) d.chosen = Object.fromEntries(Object.entries(d.chosen).filter(([, choice]) => choice.program === undefined));
+    return 'next';
+  };
+
   const tierStep: Step = async () => {
     const tier = await askTier(t, draftDef(d), catalog, d.tier);
     if (tier === BACK) return 'back';
@@ -967,7 +1005,6 @@ async function buildTeam(
         words.setWhich,
         [
           { value: 'done', label: words.done },
-          { value: 'worktrees', label: words.worktrees, hint: d.worktrees ? undefined : words.worktreesOff },
           { value: 'repoOnly', label: words.repoOnly, hint: d.repoOnly ? words.repoOnlyOn : undefined },
           { value: 'permission', label: t.session.permissions, hint: d.permission },
           { value: 'quota', label: words.quotaEntry, hint: d.quota ? quotaText(d.quota) : undefined },
@@ -986,16 +1023,6 @@ async function buildTeam(
     }
   };
 
-  /** Whether members that write code get a worktree: a member on another program needs them. */
-  const editWorktrees = async (): Promise<void> => {
-    if (keepsWorktrees(t, draftDef(d))) return;
-    const on = await askWorktrees(t, d.worktrees);
-    if (on === BACK) return;
-    d.worktrees = on;
-    // What was chosen for a member no longer in the team would come back with it.
-    if (!on) d.chosen = Object.fromEntries(Object.entries(d.chosen).filter(([, choice]) => choice.program === undefined));
-  };
-
   /** The questions of one session or group: a member's program first, where the project uses another. */
   const questionsOf = ({ key, who, persona }: { key: string; who: string; persona: Tuning }): Step[] => {
     const usual = [
@@ -1010,9 +1037,8 @@ async function buildTeam(
     return memberQuestions(t, { who, get: () => d.chosen[key] ?? {}, set }, d.worktrees, usual);
   };
 
-  /** One line of that list: the worktrees, the permission mode, the quota limit, or the program, model, effort and window of who it names. */
+  /** One line of that list: the repository only, the permission mode, the quota limit, or the program, model, effort and window of who it names. */
   const editSetting = async (picked: string, entries: { key: string; who: string; persona: Tuning }[]): Promise<void> => {
-    if (picked === 'worktrees') return editWorktrees();
     if (picked === 'repoOnly') {
       const on = await askRepoOnly(t, d.repoOnly);
       if (on !== BACK) d.repoOnly = on;
@@ -1096,6 +1122,9 @@ async function buildTeam(
     ...(d.dynamic ? [{ value: 'recruiting' as const, label: words.changeRecruiting, steps: [maxStep, recruitsStep, allowStep] }] : []),
     ...(langsOf().length > 1 ? [{ value: 'language' as const, label: words.changeLanguage, steps: [langQuestion] }] : []),
     { value: 'tier', label: words.changeTier, steps: [tierStep] },
+    ...('base' in gitBase(cwd)
+      ? [{ value: 'workplace' as const, label: words.changeWorkplace, steps: [async (returning: boolean) => (keepsWorktrees(t, draftDef(d)) ? 'next' : workplaceStep(returning))] }]
+      : []),
     {
       value: 'advanced',
       label: words.changeAdvanced,
@@ -1115,7 +1144,7 @@ async function buildTeam(
     let saving: string = words.notSaved;
     if (d.save !== 'none') saving = d.save === 'project' ? words.willSaveProject(d.name!) : words.willSaveUser(d.name!, sourceDir('user'));
     const warnings = validateTeam(def, new Set(catalog.keys()), t.problems).concat(autoLines(t, def, { team: d.name!, cwd, profile: teamPickFlags(pick) }));
-    const shown = summary(t, def, `${runFolderName(cwd)}-${d.name}-NN`, warnings, catalog);
+    const shown = summary(t, def, cwd, `${runFolderName(cwd)}-${d.name}-NN`, warnings, catalog);
     const profiles = hasProfiles ? `\n${teamPickState(t, pick, sessionProfiles(cwd, process.env).first)}` : '';
     note(fold(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}${profiles}\n${saving}`), t.summary.title);
   };
@@ -1145,7 +1174,7 @@ async function buildTeam(
     }
   };
 
-  const steps = [kindStep, membersStep, maxStep, recruitsStep, allowStep, langStep, tierStep, advancedStep, ...profileSteps, nameStep, saveStep, reviewStep];
+  const steps = [kindStep, membersStep, maxStep, recruitsStep, allowStep, langStep, workplaceStep, tierStep, advancedStep, ...profileSteps, nameStep, saveStep, reviewStep];
   if ((await walk(steps)) === 'back') return BACK;
 
   const def = draftDef(d);
