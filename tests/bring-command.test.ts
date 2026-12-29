@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readBringList } from '../src/bring.js';
-import { listMessages, runBring } from '../src/bring-command.js';
+import { listMessages, pickOptions, runBring } from '../src/bring-command.js';
 import { foundFor } from '../src/bring-found.js';
 import { contextFolder } from '../src/context.js';
 import { reinConfigDir } from '../src/locations.js';
@@ -116,6 +116,17 @@ describe('rein bring', () => {
     write(join(env.HOME!, '.claude.json'), JSON.stringify({ claudeAiMcpEverConnected: ['claude.ai One', 'claude.ai Two'] }));
     expect(run().split(line)).toHaveLength(2);
     expect(() => run('add', 'connectors', 'claude.ai')).toThrow('is no kind of thing to bring');
+  });
+
+  it('says in the menu which of the two a pick does', () => {
+    const { repo, env, run } = world();
+    run('add', 'server', 'postgres');
+    const rows = pickOptions(foundFor(repo, env).things, MENU_TEXTS.en);
+    const hint = (label: string) => rows.find((row) => row.label === label)!.hint;
+    expect(hint('server postgres')).toMatch(/^Enter takes it out; /);
+    expect(hint('instructions all.md')).toMatch(/^Enter brings it in; /);
+    // On until the person decides: the pick keeps it.
+    expect(hint(`hook ${HOOK}`)).toMatch(/^Enter brings it in; a guard, on until you decide/);
   });
 
   it('copies no text yet', () => {

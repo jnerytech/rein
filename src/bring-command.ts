@@ -119,6 +119,13 @@ function asked(found: ToBring, [kind, ...words]: readonly string[], t: Texts): F
 
 const projectOf = (cwd: string): string => plain(tildePath(repositoryRoot(cwd) ?? cwd, homedir()));
 
+/** A pick takes out what the list has in; a guard with no answer is brought in, which says so for good. */
+const picking = (thing: Found): 'add' | 'remove' => (isIn(thing) && thing.decision === 'in' ? 'remove' : 'add');
+
+/** The rows of the menu's list, each saying what picking it does. */
+export const pickOptions = (things: readonly Found[], texts: MenuTexts, opencode = false): { value: Found; label: string; hint: string }[] =>
+  things.map((thing) => ({ value: thing, label: `${thing.kind} ${thing.name}`, hint: [texts.bring.does[picking(thing)], said(thing, texts, opencode)].filter(Boolean).join('; ') }));
+
 /** The menu's screen: the list, then one thing at a time to bring in or take out, until Esc. */
 export async function bringMenu({ cwd, env, texts, terminal = true, opencode = false }: BringContext): Promise<void> {
   const [{ note, select }, { askStep, BACK, wordKeyHints }] = await Promise.all([import('./clack.js'), import('./prompts.js')]);
@@ -135,9 +142,9 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
     // A session reads the list, and changes nothing.
     if (named.length === 0 || insideSession(env)) return;
     wordKeyHints(texts, true);
-    const picked = await askStep(select<Found>({ message: t.pick, options: named.map((thing) => ({ value: thing, label: `${thing.kind} ${thing.name}`, hint: said(thing, texts, opencode) })) }), texts);
+    const picked = await askStep(select<Found>({ message: t.pick, options: pickOptions(named, texts, opencode) }), texts);
     if (picked === BACK) return;
-    note(lines([change(isIn(picked) && picked.decision === 'in' ? 'remove' : 'add', picked, found, context)]), t.menu);
+    note(lines([change(picking(picked), picked, found, context)]), t.menu);
   }
 }
 

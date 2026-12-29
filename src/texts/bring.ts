@@ -38,6 +38,7 @@ export const bringEn = {
     connectors: 'The connectors of your claude.ai account stay out; a session started with --with-my-setup has them.',
     notKept: (folder: string): Message => ({ mark: 'failed', title: 'rein could not keep the list, so nothing was changed.', text: [`It belongs in ${folder}, which has to be yours, with no link and outside the repository.`] }),
     pick: 'Bring one in, or take one out',
+    does: { add: 'Enter brings it in', remove: 'Enter takes it out' },
   },
 };
 
@@ -76,5 +77,6 @@ export const bringPt: typeof bringEn = {
     connectors: 'Os conectores da sua conta do claude.ai ficam de fora; uma sessão aberta com --with-my-setup os tem.',
     notKept: (folder) => ({ mark: 'failed', title: 'O rein não conseguiu guardar a lista, então nada foi mudado.', text: [`Ela fica em ${folder}, que precisa ser sua, sem link e fora do repositório.`] }),
     pick: 'Traga um, ou tire um',
+    does: { add: 'Enter traz', remove: 'Enter tira' },
   },
 };
