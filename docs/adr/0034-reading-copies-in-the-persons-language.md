@@ -61,7 +61,7 @@ That agents work better from English is the user's premise and ADR 0016's. Nobod
 
 ### 2. Where
 
-`projects/<key>/copies/<lang>/<group>/<path>.md`, in both storage modes, where `<group>` is `specs`, `research`, `notes`, `facts`, `context` or `persona`, and later `boards` and `adr`. Context copies already live there, and personas keep their `copies/<lang>/personas/`.
+`projects/<key>/copies/<lang>/<group>/<path>.md`, in both storage modes, where `<group>` is `specs`, `research`, `notes`, `facts`, `context-private`, `context-repo`, `persona-private` or `persona-repo`, and later `boards` and `adr`. The private folder and the repository may each have an `all.md`, so each has its folder. Context copies of the persona-creator's sessions are in `context/`: rein reads one there when its hash matches, and writes none. Built-in personas keep their `copies/<lang>/personas/`. What the user keeps for every project is no document of this one.
 
 - Outside the repository, so no agent's search, index or `git status` shows them. Where a project keeps its documents in the private folder, `copies/` is beside them and not inside: no index lists it.
 - **Every session rein starts is denied `Read` and `Edit`** on `<config>/copies`, `projects/*/copies` and `projects/<key>/copies`, with the pieces and the record of hashes in them. The persona-creator's joins them in step 6: until then it writes copies, and its guard lets it write no other file. Without the second, a session could write a text that the person reads as rein's. This stops a mistake, not a shell.
@@ -115,7 +115,7 @@ Before the call, rein takes out each fenced code block and leaves a marker with 
 
 **Then the whole document.** A piece that is right alone can still break it: a comment it leaves open takes the pieces after it, a link has its address in another piece, a paragraph falls out of its list. So rein reads the source and the joined copy whole, as the page does, and compares the shape, the code and where each link leads. A piece that breaks this goes back to English (`src/copies/join.ts`).
 
-A "not" that was added, a last sentence that was dropped and a word taken in the wrong sense mostly pass all of this. One that fails is asked again once. If it fails again, that piece stays in English and says so. rein also puts back the empty lines at the borders, which the model drops.
+A "not" that was added, a last sentence that was dropped and a word taken in the wrong sense mostly pass all of this. One that fails is asked again once. If it fails again, that piece stays in English and says so. A call that fails twice holds back its own document and no other; two in a row, as when a limit is reached, end the run. rein also puts back the empty lines at the borders, which the model drops.
 
 - **Keys:** a file in which `keyLine` finds one is left out of the page already, and is not sent. rein looks at the whole file, before it is cut and before the code is taken out, as it is and again after `clean`: an invisible character would split a key. It knows the forms of well-known keys, not every password.
 - **Personal data** that a document holds goes to the account or gateway this project uses. That may not be the one that wrote the document: a member can have a profile of its own, or run on another program. So rein names the place.

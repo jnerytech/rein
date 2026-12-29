@@ -10,7 +10,7 @@ import { copyNewFile, safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-u
 import { assertCopyPath, copyFirstLine, readMark, sourceHash } from '../prompt-copy.js';
 
 /** The groups of documents that have copies, each a folder. */
-export type CopyGroup = 'specs' | 'research' | 'notes' | 'facts' | 'context' | 'persona';
+export type CopyGroup = 'specs' | 'research' | 'notes' | 'facts' | 'context' | 'context-private' | 'context-repo' | 'persona-private' | 'persona-repo';
 
 export interface CopySource {
   group: CopyGroup;
@@ -40,6 +40,8 @@ interface Written {
   hash: string;
   /** The pieces that stayed in English, by their place. */
   english: number[];
+  /** The hash of the copy this one took the place of: the record is written first, and rein may be stopped in between. */
+  was?: string;
 }
 
 /** Where the copy of `source` is. The name comes from a folder of the project's, and is one name. */
@@ -65,7 +67,7 @@ const entryOf = ({ group, name }: Pick<CopySource, 'group' | 'name'>): string =>
 function writtenFor(store: CopyStore, source: CopySource): Written | undefined {
   const all = readJson(store, join(store.folder, RECORD));
   const one = (Object.hasOwn(all, entryOf(source)) ? all[entryOf(source)] : undefined) as Partial<Written> | undefined;
-  return typeof one?.hash === 'string' && Array.isArray(one.english) && one.english.every((at) => Number.isInteger(at)) ? { hash: one.hash, english: one.english } : undefined;
+  return typeof one?.hash === 'string' && Array.isArray(one.english) && one.english.every((at) => Number.isInteger(at)) ? { hash: one.hash, english: one.english, ...(typeof one.was === 'string' ? { was: one.was } : {}) } : undefined;
 }
 
 /** Whether rein would write the copy of `source`: not under a name it does not take, nor through a link. */
@@ -113,28 +115,30 @@ function moveAside(file: string): string {
   throw new Error(`${file} was changed ${MOST_EDITED} times, and rein keeps no more of them`);
 }
 
-/** Whether what is at `file` is as rein wrote it, or is nothing. */
-function isOwn(store: CopyStore, source: CopySource, file: string): boolean {
+/** What is at `file`: nothing, a copy as rein wrote it with its hash, or something else. */
+function stateAt(store: CopyStore, source: CopySource, file: string): { own: boolean; hash?: string } {
   const read = safeRead(file, MAX_COPY_BYTES);
-  if ('unreadable' in read) return read.unreadable === 'missing';
-  return writtenFor(store, source)?.hash === sha256(read.text);
+  if ('unreadable' in read) return { own: read.unreadable === 'missing' };
+  const written = writtenFor(store, source);
+  const hash = sha256(read.text);
+  return written?.hash === hash || written?.was === hash ? { own: true, hash } : { own: false };
 }
 
 /** A name in the first line, which is a comment: no space, and nothing that would end it. */
 const labelOf = (label: string): string => label.replaceAll(/[\s<>\p{C}]/gu, (char) => encodeURIComponent(char));
 
-/** Writes the copy of `source`, with the places of its pieces that stayed in English. Returns where a copy that somebody had changed went, when there was one. */
-export function writeCopy(store: CopyStore, source: CopySource, { text, english }: CopyText, date: string): string | undefined {
+/** Writes the copy of `source`, with the places of its pieces that stayed in English. `moved` is told where a copy that somebody had changed went. */
+export function writeCopy(store: CopyStore, source: CopySource, { text, english }: CopyText, date: string, moved: (aside: string) => void = () => {}): void {
   const file = copyFile(store, source);
   assertCopyPath(file, store.env);
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const aside = isOwn(store, source, file) ? undefined : moveAside(file);
+  const { own, hash: was } = stateAt(store, source, file);
+  if (!own) moved(moveAside(file));
   const whole = `${copyFirstLine(labelOf(source.label), source.text, date)}\n${text}`;
+  const record = join(store.folder, RECORD);
+  writeJsonAtomic(record, { ...readJson(store, record), [entryOf(source)]: { hash: sha256(whole), english, ...(was ? { was } : {}) } satisfies Written });
   // Not to be edited: the next change of the source writes it again. Windows would not let rein do that.
   writeFileAtomic(file, whole, process.platform === 'win32' ? 0o600 : 0o400);
-  const record = join(store.folder, RECORD);
-  writeJsonAtomic(record, { ...readJson(store, record), [entryOf(source)]: { hash: sha256(whole), english } satisfies Written });
-  return aside;
 }
 
 /** A piece as it is kept: its translation, or that two answers were refused, so that the same text is not paid for again. */

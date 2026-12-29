@@ -110,6 +110,34 @@ describe('translateCopies', () => {
     expect(calls).toBe(2);
   });
 
+  it('goes on past one piece whose call fails, and says which document waits for it', async () => {
+    const { store, model, translate } = place();
+    const ask = model();
+    const bad = source('The words of this one are new.\n', 'bad.md');
+    const good = ['The team works here.\n', 'The lead waits for all of them.\n'].map((text, at) => source(text, `good-${at}.md`));
+    const result = await translate([bad, ...good], { ask: (caller, call) => (call.input.includes('words of this') ? Promise.reject(new Error('refused there')) : ask(caller, call)) });
+    expect(result).toEqual({ copied: good, aside: [], failed: [{ source: bad, why: 'refused there' }] });
+    expect(readCopy(store, bad)).toBeUndefined();
+  });
+
+  it('ends when no call works any more', async () => {
+    const { translate } = place();
+    let calls = 0;
+    const many = Array.from({ length: 12 }, (_one, at) => source(`The team works here.\n\nThe ${at}.\n`, `${at}.md`));
+    const result = await translate(many, { ask: () => (calls++, Promise.reject(new Error('the limit was reached'))) });
+    expect(result.ended).toEqual({ by: 'call', why: 'the limit was reached' });
+    // Three at once, each tried twice.
+    expect(calls).toBeLessThanOrEqual(8);
+  });
+
+  it('asks for nothing that another terminal asked for after the plan', async () => {
+    const { store, asked, model, translate } = place();
+    const plans = [planCopy(store, source(), 'pt-BR')!];
+    await translate([source()]);
+    await translateCopies(plans, { store, lang: 'pt-BR', caller: { program: 'claude', env: {} }, stop: new AbortController().signal, ask: model() });
+    expect(asked).toHaveLength(2);
+  });
+
   it('refuses a second one at the same time', async () => {
     const { store, translate } = place();
     mkdirSync(store.folder, { recursive: true });
@@ -170,6 +198,33 @@ describe('the store', () => {
     expect(readFileSync(file.replace('.md', '.edited.md'), 'utf8')).toBe('mine');
   });
 
+  it.runIf(POSIX_MODES)('says where the changed copy went also when the new one cannot be written', async () => {
+    const { store, translate } = place();
+    const file = copyFile(store, source());
+    await translate([source()]);
+    rmSync(file, { force: true });
+    writeFileSync(file, 'mine');
+    rmSync(join(store.folder, 'record.json'));
+    mkdirSync(join(store.folder, 'record.json', 'x'), { recursive: true });
+    const result = await translate([source()]);
+    expect(result).toMatchObject({ copied: [], aside: [file.replace('.md', '.edited.md')], failed: [{ source: source() }] });
+    expect(readFileSync(result.aside[0]!, 'utf8')).toBe('mine');
+  });
+
+  it('takes a copy as its own when it was stopped between the record and the copy', async () => {
+    const { store, translate } = place();
+    const file = copyFile(store, source());
+    await translate([source()]);
+    const before = readFileSync(file, 'utf8');
+    const changed = source(TEXT.replace('The lead waits for all of them.', 'The words of this one are new.'));
+    await translate([changed]);
+    rmSync(file, { force: true });
+    writeFileSync(file, before);
+    expect(readCopy(store, changed)).toBeUndefined();
+    expect(await translate([changed])).toMatchObject({ copied: [changed], aside: [] });
+    expect(readdirSync(dirname(file))).toEqual(['plan.md']);
+  });
+
   it.each(['copy', 'folder', 'pieces'])('goes through no link in the place of the %s', async (what) => {
     const { base, store, asked, translate } = place();
     const file = copyFile(store, source());
@@ -218,6 +273,18 @@ describe('the store', () => {
     await translate([odd]);
     expect(readCopy(store, odd)?.text).toBe('A equipe trabalha aqui.\n');
     for (const name of ['../x.md', '.md', 'a/b.md', 'x.txt', String.raw`a\b.md`]) expect(() => copyFile(store, source('', name))).toThrow('no copy');
+  });
+
+  it('keeps the pieces of a document that did not change, for its next change', async () => {
+    const { store, asked, translate } = place();
+    await translate([source()]);
+    const pieces = join(store.folder, 'pieces');
+    const long = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+    for (const name of readdirSync(pieces)) utimesSync(join(pieces, name), long, long);
+    expect(planCopy(store, source(), 'pt-BR')).toBeUndefined();
+    forgetPieces(store);
+    await translate([source(TEXT.replace('The lead waits for all of them.', 'The words of this one are new.'))]);
+    expect(asked).toHaveLength(3);
   });
 
   it('forgets the pieces that nothing used for 30 days', async () => {

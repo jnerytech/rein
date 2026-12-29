@@ -87,9 +87,14 @@ export function notSent(store: CopyStore, source: CopySource, lang: CopyLang): N
 
 /** What the copy of `source` needs; undefined when there is one of its text, or it is never sent. */
 export function planCopy(store: CopyStore, source: CopySource, lang: CopyLang): PlannedCopy | undefined {
-  if (notSent(store, source, lang) !== undefined || readCopy(store, source)) return undefined;
+  if (notSent(store, source, lang) !== undefined) return undefined;
   const prompt = promptText(lang);
   const pieces = piecesOf(source.text).map((piece) => placed(piece, lang, prompt));
+  if (readCopy(store, source)) {
+    // In use: without this they would be forgotten, and paid for again at the next change.
+    for (const { key } of pieces.filter(isPlaced)) readPiece(store, key);
+    return undefined;
+  }
   const jobs = pieces.filter(isPlaced).filter((piece) => goodPiece(store, piece) === undefined);
   return { source, pieces, jobs };
 }
@@ -123,9 +128,9 @@ export interface Translated {
   copied: CopySource[];
   /** The copies somebody had changed, where they are now. */
   aside: string[];
-  /** The sources whose copy could not be written, and why. */
+  /** The sources with no new copy because a call failed or it could not be written, and why. */
   failed: { source: CopySource; why: string }[];
-  /** Why it ended before the end: it was told to, or a call failed twice. */
+  /** Why it ended before the end: it was told to, or no call works any more. */
   ended?: { by: 'stop' } | { by: 'call'; why: string };
 }
 
@@ -156,11 +161,19 @@ async function askPiece({ sent }: Job, ports: TranslatePorts, prompt: string): P
   return { refused: true };
 }
 
-/** Asks for `jobs`, some at once. Stops at the first call that fails twice. */
-async function askAll(jobs: readonly Job[], ports: TranslatePorts): Promise<Translated['ended']> {
+interface Asked {
+  ended?: NonNullable<Translated['ended']>;
+  /** Why there is no answer for a piece, by its key. */
+  failures: ReadonlyMap<string, string>;
+}
+
+/** Asks for `jobs`, some at once. One piece that fails twice holds back no other; two in a row, or the only one, end it. */
+async function askAll(jobs: readonly Job[], ports: TranslatePorts): Promise<Asked> {
   const prompt = promptText(ports.lang);
   const waiting = [...jobs];
+  const failures = new Map<string, string>();
   let done = 0;
+  let inARow = 0;
   let ended: Translated['ended'];
   const work = async (): Promise<void> => {
     for (let job = waiting.shift(); job && !ended && !ports.stop.aborted; job = waiting.shift()) {
@@ -170,14 +183,21 @@ async function askAll(jobs: readonly Job[], ports: TranslatePorts): Promise<Tran
           return askPiece(job!, ports, prompt);
         });
         keepPiece(ports.store, job.key, piece);
-        ports.onPiece?.(++done, jobs.length);
+        inARow = 0;
+        done++;
+        ports.onPiece?.(done, jobs.length);
       } catch (err) {
-        ended ??= { by: 'call', why: whyOf(err) };
+        const why = whyOf(err);
+        failures.set(job.key, why);
+        if (++inARow > 1) ended ??= { by: 'call', why };
       }
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, work));
-  return ports.stop.aborted ? { by: 'stop' } : ended;
+  if (ports.stop.aborted) return { ended: { by: 'stop' }, failures: new Map() };
+  const [why] = failures.values();
+  if (done === 0 && why !== undefined) ended ??= { by: 'call', why };
+  return { ...(ended ? { ended } : {}), failures };
 }
 
 /** Why a call failed, in one line: what `claude` said where it said something, such as that a limit was reached. */
@@ -208,12 +228,18 @@ export async function translateCopies(plans: readonly PlannedCopy[], ports: Tran
 
 async function translateLocked(plans: readonly PlannedCopy[], ports: TranslatePorts): Promise<Translated> {
   const { store, now = new Date() } = ports;
-  const jobs = [...new Map(plans.flatMap((plan) => plan.jobs).map((job) => [job.key, job])).values()];
-  const ended = await askAll(jobs, ports);
+  // What another terminal asked for between the plan and the lock is here already.
+  const jobs = [...new Map(plans.flatMap((plan) => plan.jobs).map((job) => [job.key, job])).values()].filter((job) => goodPiece(store, job) === undefined);
+  const { ended, failures } = await askAll(jobs, ports);
   const result: Translated = { copied: [], aside: [], failed: [], ...(ended ? { ended } : {}) };
   for (const { source, pieces } of plans) {
     const kept = pieces.map((piece) => (isPlaced(piece) ? goodPiece(store, piece) : undefined));
-    if (pieces.some((piece, at) => isPlaced(piece) && kept[at] === undefined)) continue;
+    const missing = pieces.filter((piece, at): piece is Placed => isPlaced(piece) && kept[at] === undefined);
+    if (missing.length) {
+      const why = missing.map(({ key }) => failures.get(key)).find((one) => one !== undefined);
+      if (why !== undefined) result.failed.push({ source, why });
+      continue;
+    }
     const translations = pieces.map((piece, at) => {
       const answer = kept[at];
       return isPlaced(piece) && answer && 'back' in answer ? piece.put(answer.back) : undefined;
@@ -221,8 +247,7 @@ async function translateLocked(plans: readonly PlannedCopy[], ports: TranslatePo
     try {
       const { text, translated } = joinPieces(pieces.map((piece) => (isPlaced(piece) ? piece.piece : piece)), translations);
       const english = pieces.flatMap((piece, at) => (translated[at] || (!isPlaced(piece) && piece.kept) ? [] : [at]));
-      const aside = writeCopy(store, source, { text, english }, now.toISOString().slice(0, 10));
-      if (aside) result.aside.push(aside);
+      writeCopy(store, source, { text, english }, now.toISOString().slice(0, 10), (aside) => result.aside.push(aside));
       result.copied.push(source);
     } catch (err) {
       result.failed.push({ source, why: (err as Error).message });
