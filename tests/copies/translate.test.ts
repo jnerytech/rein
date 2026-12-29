@@ -278,7 +278,8 @@ describe('the store', () => {
 
   it('puts no name in the first line that would end it, and takes none with a folder in it', async () => {
     const { store, translate } = place();
-    const odd = source('The team works here.\n', 'a --> b.md');
+    // The label alone: Windows takes no `>` in the name of a file.
+    const odd = { ...source('The team works here.\n'), label: 'a --> b.md' };
     await translate([odd]);
     expect(readCopy(store, odd)?.text).toBe('A equipe trabalha aqui.\n');
     for (const name of ['../x.md', '.md', 'a/b.md', 'x.txt', String.raw`a\b.md`]) expect(() => copyFile(store, source('', name))).toThrow('no copy');
