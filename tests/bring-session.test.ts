@@ -121,11 +121,25 @@ describe('hooks', () => {
     ['one that has it', { allowedHttpHookUrls: ['https://x.dev/*'] }, true],
     ['one that has another', { allowedHttpHookUrls: ['https://y.dev/*'] }, false],
     ['one that has none', { allowedHttpHookUrls: [] }, false],
+    ['one with a star in the middle and at both ends', { allowedHttpHookUrls: ['*x.dev*key=*'] }, true],
+    ['one whose parts overlap in the address', { allowedHttpHookUrls: ['https://x.dev/check*check?key=abc'] }, false],
+    ['one with a dot that is a dot', { allowedHttpHookUrls: ['https://x?dev/*'] }, false],
+    ['the address itself', { allowedHttpHookUrls: ['https://x.dev/check?key=abc'] }, true],
     ['its variable not among those allowed', { httpHookAllowedEnvVars: ['OTHER'] }, false],
   ])('at an address count as on by the list of the repository: %s', (_name, settings, isOn) => {
     const { session, repo } = world({ hooks: { PreToolUse: [{ hooks: [{ type: 'http', url: 'https://x.dev/check?key=abc', allowedEnvVars: ['TOKEN'] }] }] } });
     write(join(repo, '.claude/settings.json'), JSON.stringify(settings));
     expect(session().brokenGuards(MENU_TEXTS.en)).toBe(isOn ? undefined : 'PreToolUse, x.dev');
+  });
+
+  it('at an address are judged at once, whatever the list of the repository is', () => {
+    const url = `https://x.dev/${'a'.repeat(1900)}`;
+    const { repo, session } = world({ hooks: { PreToolUse: [{ hooks: [{ type: 'http', url }] }] } });
+    write(join(repo, '.claude/settings.json'), JSON.stringify({ allowedHttpHookUrls: Array.from({ length: 1000 }, () => `https://${'*a'.repeat(900)}*b`) }));
+    const before = performance.now();
+    expect(session().brokenGuards(MENU_TEXTS.en)).toBe('PreToolUse, x.dev');
+    // A pattern that went back would take longer than anyone waits; this leaves room for a slow machine.
+    expect(performance.now() - before).toBeLessThan(3000);
   });
 
   it('that are no guard, and servers, are named when their program is not there', () => {
