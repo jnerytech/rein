@@ -6,13 +6,14 @@
 import { linkToOwnSetup } from './project-links.js';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep, win32 } from 'node:path';
 import { type BringList, bringDir, guardDecision, isNamed, isSame, readBringList, type Thing } from './bring.js';
 import { claudeConfigDir, CONVERSATION_ID, transcriptFiles } from './claude-store.js';
 import { anchorSettings, managedMcpFile, managedSettingsFile, PATH_TOOLS } from './claude-settings.js';
 import { HARMLESS_SWITCHES, hasSecret, insideSession, isAccountVar, isModelVar, NETWORK_ENV, PROVIDER_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
 import { contextFolder } from './context.js';
-import { isUnder, upFrom } from './file-place.js';
+import { isUnder, tildePath, upFrom } from './file-place.js';
 import { type BrokenGuard, type Guards, guardsOf, NO_SAY, type OwnThing, variableNames, withoutReinPlugin } from './guards.js';
 import { checkoutRoot, physical, reinConfigDir, reinStateDir, repositoryRoot, runGit } from './locations.js';
 import { withoutMemoryEntry } from './memory/install.js';
@@ -32,6 +33,9 @@ const isRecord = (value: unknown): value is Json => typeof value === 'object' &&
 /** A path as `claudeMdExcludes` takes it: these characters would be read as a pattern, and a backslash does not stop that (tried with 2.1.358). */
 const asPattern = (path: string): string => (process.platform === 'win32' ? path.replaceAll(win32.sep, '/') : path).replaceAll(/[()[\]{}]/g, '?');
 
+/** The texts that Claude Code reads in each folder above a project. */
+const TEXTS_ABOVE = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md'];
+
 /**
  * The `claudeMdExcludes` of a session in `checkout` (ADR 0028, section 2). The first pattern keeps out every memory file that
  * is not in the checkout, imports included; Claude Code takes one such `!` pattern only. The others name the files of the
@@ -46,7 +50,7 @@ export function claudeMdExcludes(checkout: string, claudeDir: string): string[] 
   const patterns = [
     `!${asPattern(join(own, '**'))}`,
     ...above.flatMap((folder) => [
-      ...['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md'].map((name) => asPattern(join(folder, name))),
+      ...TEXTS_ABOVE.map((name) => asPattern(join(folder, name))),
       ...inside(join(folder, '.claude')),
     ]),
     ...inside(physical(claudeDir)),
@@ -570,6 +574,14 @@ export interface RepoOnlySession {
   said: (t: MenuTexts, typed: readonly string[], flag?: Json, ofRein?: readonly string[], more?: readonly string[]) => Message | undefined;
 }
 
+/** What `claudeMdExcludes` keeps out of the folders above `checkout`, as a line names it. The person's own `.claude` is not one of these. */
+function textsAbove(checkout: string, claudeDir: string): string[] {
+  const own = physical(claudeDir);
+  const inClaude = (folder: string): string[] => (physical(join(folder, '.claude')) === own ? [] : [join('.claude', 'CLAUDE.md'), join('.claude', 'rules')]);
+  const paths = upFrom(physical(checkout)).slice(1).flatMap((folder) => [...TEXTS_ABOVE, ...inClaude(folder)].map((name) => join(folder, name)));
+  return paths.filter((path) => existsSync(path)).map((path) => tildePath(path, physical(homedir())));
+}
+
 /** What the person writes for Claude Code in folders of their own. */
 const OWN_FOLDERS = ['skills', 'commands', 'agents', 'rules', 'output-styles'];
 
@@ -711,7 +723,9 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
   const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
   const leftOutServers = (t: MenuTexts): string[] => (company ? [] : serverLines(t, false, servers.filter((server) => server.state !== 'pass')));
   const said: RepoOnlySession['said'] = (t, typed, flag = {}, ofRein = [], more = []) => {
+    const above = namedSome(t, textsAbove(checkout, claudeConfigDir(env)));
     const lines = [
+      ...(above === undefined ? [] : [t.repoOnly.above(above)]),
       ...leftOutLines(passed, guards, t),
       ...guardLines(guards, t),
       ...broughtLines(brought, sorted.replaced, t),

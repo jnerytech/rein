@@ -369,6 +369,26 @@ describe('what the start of an isolated session says', () => {
     expect(started(repo).said).toContain('Your own setup is left out.');
   });
 
+  it('names a text above the project, which it does not read, though they have nothing else', () => {
+    const { home, repo, above } = world();
+    write(join(above, 'AGENTS.md'), 'x');
+    write(join(above, '.claude', 'rules', 'a.md'), 'x');
+    const { said } = started(repo);
+    expect(said).toContain('Not read, since it is above this project: ');
+    expect(said).toContain('AGENTS.md, ');
+    expect(said).toContain(join('.claude', 'rules'));
+    // Their own Claude Code folder is above a project in their home, and is not named so.
+    vi.restoreAllMocks();
+    const inHome = join(home, 'w', 'repo');
+    mkdirSync(inHome, { recursive: true });
+    sh(inHome, 'init', '-q');
+    write(join(home, 'w', 'CLAUDE.md'), 'x');
+    write(join(home, '.claude', 'CLAUDE.md'), 'x');
+    const line = started(inHome).said.split('\n').find((one) => one.includes('Not read'));
+    expect(line).toContain(join('~', 'w', 'CLAUDE.md'));
+    expect(line).not.toContain(join('~', '.claude'));
+  });
+
   it('speaks to them where a server of the repository needs their yes', () => {
     expect(started(world({}, { '.mcp.json': servers('tools') }).repo).said).toContain('"tools"');
   });
