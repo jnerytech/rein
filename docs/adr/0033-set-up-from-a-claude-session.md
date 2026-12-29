@@ -108,8 +108,8 @@ A new plugin, `mods/rein`, with one skill, `setup`; its description starts with 
 The skill holds the conversation, not the rules. The rules are rein's, in three commands:
 
 - **`rein setup facts`** prints as JSON what rein knows: whether this is a git repository, the system, whether tmux is there, context files that exist, saved teams, personas with a line each, languages, tiers, permission modes, where files may live, and the default and reason of each choice. It never prints a key, an address or an account. It writes nothing.
-- **`rein setup save`** reads a plan as text on its input, checks it, and keeps it as the project's draft. The text is `key: value` lines, then one `## <name>` section for each file of instructions: it runs with no prompt, and a person can read it in the conversation. A plan with a mistake is refused with the line and what is wrong, so Claude corrects it. It changes nothing else, and says so. Its last line is the next step for the way this session was opened: `/exit`, then `rein`; only `/exit` when rein opened it; `/restart` in a lead.
-- **`rein setup show <name>`** prints the present text of one file of instructions, so a change starts from it.
+- **`rein setup save`** reads a plan as text on its input, checks it, and keeps it as the project's draft. The text is `key: value` lines, then a `=== <name> ===` line before the whole text of each file of instructions: it runs with no prompt, and a person can read it in the conversation. A plan with a mistake is refused with the line and what is wrong, so Claude corrects it. It changes nothing else, and says so. Its last line is the next step for the way this session was opened: `/exit`, then `rein`; only `/exit` when rein opened it; `/restart` in a lead.
+- **`rein setup show <name>`** prints the present text of one file of instructions, so a change starts from it. It takes the name of a file of this project and never a path, reads through no link, and refuses a file that holds what looks like a key, because it runs with no prompt.
 
 What `facts` prints from the repository (file names, a persona's line) goes through `clean`, and is data. The texts of the skill never build a command from it.
 
@@ -143,17 +143,20 @@ language: pt-BR
 files: repo
 git: yes
 members: developer, reviewer
+recruit: no
 tier: medium
 permission: yolo
 worktrees: yes
 limit: 5h=80
 
-## all
+=== all ===
 The whole new text of the file.
 
-## persona maintainer
+=== persona maintainer ===
 The whole persona file.
 ```
+
+A section does not start with `##`, because a persona file has headings of its own. `permission` is always there: its default is to act without asking. Without `kind` a plan has only the language, the place of the files and texts: the tier, the members and the limit of a team that runs keep their own commands.
 
 A second `save` replaces the draft. A draft is never read by a session as instructions, never committed, and is deleted once applied or refused.
 
@@ -256,7 +259,7 @@ The skill's first step needs no rein. It runs one script of its own, `check.sh`,
 ```
 
 - **`check.sh` starts from the home folder,** because version managers read files of the project they are in. The project's pin (`.nvmrc`) is read as text: only `[0-9A-Za-z.*/-]`, at most 40 characters.
-- **The commands are rein's, not the model's.** A second script, `install.sh`, holds the table: what is missing, by system and by manager. `install.sh --show <row>` prints the exact command and one sentence on what it changes, and `install.sh <row>` runs it, from the home folder. So the model gives the name of a row and never writes the command. With no row for a system, it gives the page of the maker and waits. No row runs a script piped from the network.
+- **The commands are rein's, not the model's.** A second script, `install.sh`, holds the table: what is missing, by system and by manager. `install.sh --show <row>` prints the exact command and one sentence on what it changes, and `install.sh <row>` prints the command again, then runs it, from the home folder. The prompt of Claude Code shows only the name of the row, and the question before it comes through the model, so this line is what the person can trust. A row that is not in the table is refused. So the model gives the name of a row and never writes the command. With no row for a system, it gives the page of the maker and waits. No row runs a script piped from the network.
 - **One yes for each thing,** in the question box, with the command in it. In `default` mode Claude Code asks again before running it: these commands are not in `allowed-tools`.
 - **Nothing with `sudo`.** For what needs it (tmux or git from the distribution) the person gets the line for a terminal of theirs. It is the one case left where another terminal is needed. On a machine with no tmux and no `sudo`, a single session works at once.
 - **The Node of other projects is not touched.**
@@ -311,9 +314,9 @@ What this protects from, said plainly: rows called by name make it less likely t
 Each step ships alone, with both languages and the docs. Tests use a stand-in `claude`.
 
 1. **Try first.** Done on 2026-12-28, see Context. Left for step 4: the small `rein` starter with each manager.
-2. **The plan.** New `src/setup/plan.ts` (read, check, keep, delete), `src/setup/facts.ts`, `src/setup/command.ts`, `src/cli-commands.ts`, texts. Tests: every refused field, `layer: global`, a hidden character, a link in the way, a plan of another version, nothing else on disk changed by `save`.
+2. **The plan.** New `src/setup/plan.ts` (check, keep, read, delete), `src/setup/plan-text.ts` (the text a session writes), `src/setup/facts.ts`, `src/setup/command.ts`, `src/cli-commands.ts`, texts. Tests: every refused field, `layer: global`, a hidden character, a link in the way, a plan of another version, nothing else on disk changed by `save`.
 3. **The review and the applying.** New `src/setup/review.ts` and `apply.ts`, on `src/context-review.ts`, `src/project-storage.ts` and `saveTeam`. Tests: each answer; a draft written without `save`; a text that imitates a line of rein; a field with no line; a file changed while reading; a failure at each write; a session and a pipe are refused; screens at 80 and 50 columns. **security-01 verifies.**
-4. **The skill and the first row.** `mods/rein/` with the skill, `scripts/check.sh` and `scripts/install.sh`, `package.json` (files), `src/interactive.ts`, `src/launch.ts`. The menu asks nothing that the skill asks. By hand: three real projects (empty, small, large), counting questions and minutes. The table is tried in containers: Debian and Fedora with nothing, one with nvm and a project on Node 20, one with volta. **security-01 verifies the table and the script.**
+4. **The skill and the first row.** `mods/rein/` with the skill, `scripts/check.sh` and `scripts/install.sh`, `package.json` (files), `src/interactive.ts`, `src/launch.ts`. The menu asks nothing that the skill asks. By hand: three real projects (empty, small, large), counting questions and minutes. The table is tried in containers: Debian and Fedora with nothing, one with nvm and a project on Node 20, one with volta. A test holds that allowing `--show` does not let a run through. **security-01 verifies the table and the script.**
 5. **Login and warning without the loop.** `src/team/start-checks.ts`: open Claude Code, then go on. Tests: accepted, refused, closed.
 6. **`/restart`.** After steps 2 and 3 of lead-background. New `mods/rein-hub/hooks/restart.ts`; `src/team/lead-open.ts`; the lead's prompt in `personas/*/lead.md` and `blocks/*/team-context.md`. Tests: a lead in its own tmux session and one in a plain terminal, the whole way each; `/exit` alone with a draft; no rein waiting; two terminals; a request with nothing to ask, an old one and one through a link; a context file edited outside a review; a lead that is answering. The plain terminal runs on the Windows job too. **security-01 verifies.**
 7. **The marketplace file, the offer after npm, and the docs.** `.claude-plugin/marketplace.json`; `.github/workflows/release.yml` and a test keep the plugin's version and `ref` equal to the release's. The `sha` of a release exists only after its commit, so a second commit on `main`, after the tag, moves the entry (devops-01 says how); the offer in `src/interactive.ts`. README and "Get started", both languages, open with the two lines; npm comes second. Last, the whole path in a clean container with a stand-in model, and once with a real one. **security-01 verifies the offer.**
