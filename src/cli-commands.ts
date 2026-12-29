@@ -158,7 +158,8 @@ export async function runCommand(entry: string): Promise<void> {
       return;
     case 'secret': {
       const { runSecret } = await import('./secret-command.js');
-      await runSecret(parsed.argv, { cwd: process.cwd(), env: process.env, texts: menuLanguage(parsed.lang).texts });
+      const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+      await runSecret(parsed.argv, { cwd: process.cwd(), env: process.env, texts: menuLanguage(parsed.lang).texts, terminal });
       return;
     }
     case 'setup':

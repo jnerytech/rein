@@ -87,14 +87,20 @@ export function parseEnv(text: string): EnvEntry[] {
   return entries;
 }
 
-/** The line that names `name` in any form a reader may take, so that it is never written a second time; 0 with none. */
+/**
+ * The line that names `name` in any form a reader may take, so that it is never written a second time; 0 with none.
+ * `name` goes into a pattern as it is: it holds capital letters, digits and `_` only.
+ */
 export function lineNaming(text: string, name: string): number {
   const named = new RegExp(String.raw`^\s*(?:export\s+)?${name}\s*(?:[=:]|$)`);
   return text.replace(/^\uFEFF/, '').split(/\r?\n/).findIndex((line) => named.test(line)) + 1;
 }
 
+/** Names that say their value is a secret. */
+export const SECRET_WORD = /pass|pwd|secret|token|key|cred|auth|private|salt|dsn|conn|(?:^|_)pw(?:_|$)/i;
+
 /** The password of an address such as `postgres://user:password@host`, as it is written there. */
-function addressPassword(value: string): string | undefined {
+export function addressPassword(value: string): string | undefined {
   const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?#\s]*)/i.exec(value)?.[1] ?? '';
   const at = authority.lastIndexOf('@');
   const colon = authority.indexOf(':');

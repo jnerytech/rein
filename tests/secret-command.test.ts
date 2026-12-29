@@ -7,6 +7,7 @@ import { MENU_TEXTS } from '../src/menu-texts.js';
 import { saidIn } from '../src/say.js';
 import { runSecret } from '../src/secret-command.js';
 import { startOf } from '../src/secret-run.js';
+import { secretsOn } from '../src/secret-switch.js';
 import { POSIX_MODES } from './fakes/machine.js';
 import { GIT_ENV, sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -70,8 +71,9 @@ describe('rein secret, as it is typed', () => {
     expect(parse('--pt', 'secret', 'list')).toEqual({ action: 'secret', argv: ['list'], lang: 'pt-BR' });
   });
 
-  it('shows its help alone and with -h', () => {
-    for (const argv of [['secret'], ['secret', '--help'], ['secret', 'add', '-h']]) expect(parse(...argv)).toEqual({ action: 'help', topic: 'secret' });
+  it('shows its help with -h, and its state alone', () => {
+    expect(parse('secret')).toEqual({ action: 'secret', argv: [] });
+    for (const argv of [['secret', '--help'], ['secret', 'add', '-h']]) expect(parse(...argv)).toEqual({ action: 'help', topic: 'secret' });
     expect(parse('help', 'secret')).toEqual({ action: 'help', topic: 'secret' });
   });
 
@@ -82,6 +84,41 @@ describe('rein secret, as it is typed', () => {
       expect(await refused(root, ...argv)).toContain('Usage: rein secret run');
     }
     for (const argv of [['add'], ['add', 'A', 'B'], ['list', 'A']]) expect(await refused(root, ...argv)).toContain('Usage: rein secret');
+  });
+});
+
+describe('rein secret, on and off', () => {
+  /** The command as a person at a terminal of theirs runs it, or as a session does. */
+  async function typed(cwd: string, env: NodeJS.ProcessEnv, terminal: boolean, ...argv: string[]): Promise<string> {
+    said = [];
+    await runSecret(argv, { cwd, env: { ...GIT_ENV, ...env }, texts: MENU_TEXTS.en, terminal });
+    return said.join('\n');
+  }
+
+  it('is on by default, and a person alone turns it off, for every project', async () => {
+    const root = project();
+    const env = { XDG_CONFIG_HOME: tmpDir('rein-config-') };
+    expect(await typed(root, env, false)).toContain('kept from reading');
+    expect(secretsOn(env)).toBe(true);
+    for (const [more, terminal] of [[{}, false], [{ CLAUDECODE: '1' }, true], [{ REIN_TEAM_RUN: 'shop-01' }, true]] as const) {
+      await expect(typed(root, { ...env, ...more }, terminal, 'off')).rejects.toThrow('Only a person turns this off.');
+      expect(secretsOn(env)).toBe(true);
+    }
+    expect(await typed(root, env, true, 'off')).toContain('like any other file');
+    expect(secretsOn(env)).toBe(false);
+    expect(await typed(root, env, false, 'on')).toContain('kept from reading');
+    expect(secretsOn(env)).toBe(true);
+  });
+
+  it('keeps the other choices of config.json, and says a setting that turns hooks off', async () => {
+    const root = project();
+    const env = { XDG_CONFIG_HOME: tmpDir('rein-config-'), CLAUDE_CONFIG_DIR: tmpDir('rein-claude-') };
+    write(join(env.XDG_CONFIG_HOME, 'rein', 'config.json'), '{"log": false}\n');
+    await typed(root, env, true, 'off');
+    expect(JSON.parse(readFileSync(join(env.XDG_CONFIG_HOME, 'rein', 'config.json'), 'utf8'))).toEqual({ log: false, secrets: false });
+    await typed(root, env, true, 'on');
+    write(join(root, '.claude', 'settings.json'), '{"disableAllHooks": true}');
+    expect(await typed(root, env, true)).toContain('Hooks are turned off by disableAllHooks');
   });
 });
 
@@ -183,6 +220,13 @@ describe('rein secret run', () => {
     expect(printed).toEqual({ out: '[secret DB_PASSWORD] [secret DB_PASSWORD]\n', err: 'url pw=[secret DB_PASSWORD]\n' });
     expect(process.exitCode).toBe(0);
     expect(said).toEqual([]);
+  });
+
+  it('says which short passwords --all leaves unhidden, and nothing of a port', async () => {
+    const root = project('DB_PASSWORD=abc123\nPORT=3000\nAPI_KEY=abc\n');
+    const out = await secret(root, 'run', '--all', ...node('0'));
+    expect(out).toContain('under 8 characters: DB_PASSWORD.');
+    expect(out).not.toContain('abc123');
   });
 
   it('gives the command only the names asked for, and hides the others too', async () => {

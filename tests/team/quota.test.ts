@@ -24,6 +24,7 @@ import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS, NAMED_PIPES, SH, hookLine } from '../fakes/machine.js';
 import { absoluteRulePath, shWord } from '../../src/claude-settings.js';
+import { withoutSecretGuard } from '../fakes/secret-hooks.js';
 
 // ADR 0013, delivery 1a: measuring and showing the quota limit, and the one place that writes it.
 // The host and Claude Code are fakes; the run files and the meter folder are real.
@@ -104,8 +105,10 @@ describe('the meter in the sessions', () => {
       expect(`${hookLine(hooks[0])} `).toContain(` ${shWord(flag)} ${name} `);
       expect(settings.env).toMatchObject({ REIN_QUOTA_FLAG: flag, REIN_QUOTA_MEMBER: name });
     }
+    // Both are kept from the passwords of `.env` (ADR 0037).
+    for (const settings of [lead, member]) expect(JSON.stringify(settings.hooks)).toContain('secret-guard.js');
     // The lead has no hook on its edits (ADR 0004); its deny rules are joined with ours.
-    expect(lead.hooks.PreToolUse).toBeUndefined();
+    expect(withoutSecretGuard(lead.hooks.PreToolUse)).toEqual([]);
     expect(lead.permissions.deny).toContain('Bash(git push:*)');
     const dir = absoluteRulePath(quotaDir(RUN, t.env));
     // Without the rules that keep its file tools off the team's notes (ADR 0023) and the persona files (ADR 0017), off what runs at a start (ADR 0026), off the draft of a setup (ADR 0033), off rein's log (ADR 0035), and off the reading copies (ADR 0034), which every member has.

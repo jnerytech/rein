@@ -105,6 +105,8 @@ Usage:
                               Say whether rein's log and Claude Code's debug log are kept, where and
                               how large; on and off change one or both for every project.
                               REIN_LOG=0 turns both off for one command
+  rein secret                 Say whether sessions are kept from reading the passwords of .env
+  rein secret on|off          Change that, for every project; off only at your own terminal
   rein secret list            The names in the project's .env and .env.local, each set or empty;
                               never a value
   rein secret add <NAME> [--for "<why>"]
@@ -286,6 +288,8 @@ Uso:
                               Diz se o log do rein e o de depuração do Claude Code são guardados,
                               onde e o tamanho; on e off mudam um ou os dois para todos os projetos.
                               REIN_LOG=0 desliga os dois para um comando
+  rein secret                 Diz se as sessões são impedidas de ler as senhas do .env
+  rein secret on|off          Muda isso, para todos os projetos; off só no seu próprio terminal
   rein secret list            Os nomes no .env e no .env.local do projeto, cada um preenchido ou
                               vazio; nunca um valor
   rein secret add <NAME> [--for "<why>"]

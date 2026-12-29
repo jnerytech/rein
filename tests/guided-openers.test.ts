@@ -100,7 +100,8 @@ function opened(root: string) {
 /** What every opener asks of `claude`. */
 const SESSION = {
   flags: ['--append-system-prompt-file', '--model', '--effort', '--autocompact', '--name', '--settings', '--plugin-dir', '--permission-mode', '--setting-sources'],
-  guarded: ['Edit|Write|NotebookEdit'],
+  // The creator's on what it may write, and the guard of `.env` (ADR 0037).
+  guarded: ['Edit|Write|NotebookEdit', 'Read|Edit|Write|NotebookEdit|Grep|Glob|Bash|PowerShell|Monitor'],
 };
 
 const builtins = async () => (await import('../src/personas.js')).loadPersonas((await import('../src/personas.js')).builtinPersonaDir(), '/nonexistent');

@@ -25,7 +25,7 @@ export type ParsedArgs =
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
   | { action: 'read'; lang?: string; translate?: boolean }
-  /** `rein secret list`, `add` and `run` (ADR 0037). `lang` is taken out of `argv`, up to any `--`. */
+  /** `rein secret` and its words (ADR 0037). `lang` is taken out of `argv`, up to any `--`. */
   | { action: 'secret'; argv: string[]; lang?: string }
   /** `rein report` and `rein log` (ADR 0035). */
   | { action: 'report'; days?: number; claude?: boolean; lang?: string }
@@ -289,16 +289,13 @@ function parseSetup(after: string[], lang: string | undefined): ParsedArgs | und
   return first === undefined || first.startsWith('-') || COMMANDS.setup!.includes(first) ? { action: 'setup', ...taken } : undefined;
 }
 
-/**
- * `rein secret`: what follows `--` is the command `run` starts, so neither a language flag nor `-h` is looked for there.
- * Alone, it shows its help.
- */
+/** `rein secret`: what follows `--` is the command `run` starts, so neither a language flag nor `-h` is looked for there. */
 function parseSecret(after: string[], lang: string | undefined): ParsedArgs {
   const dashes = after.indexOf('--');
   const end = dashes < 0 ? after.length : dashes;
   const taken = takeLanguage(after.slice(0, end), lang);
   const argv = [...taken.argv, ...after.slice(end)];
-  if (!argv.length || taken.argv.includes('-h') || taken.argv.includes('--help')) return { action: 'help', topic: 'secret' };
+  if (taken.argv.includes('-h') || taken.argv.includes('--help')) return { action: 'help', topic: 'secret' };
   return { action: 'secret', ...taken, argv };
 }
 
@@ -509,7 +506,7 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
   read: [],
   report: [],
   log: ['on', 'off', 'status'],
-  secret: ['list', 'add', 'run'],
+  secret: ['list', 'add', 'run', 'on', 'off'],
   memory: ['status', 'review', 'undo', 'install', 'uninstall'],
   note: [],
   opencode: ['login', 'logout', 'allow'],

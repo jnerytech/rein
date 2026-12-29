@@ -46,8 +46,9 @@ import { printErr, showMessage, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
 import { preferencesBlock } from './memory/preferences.js';
+import { secretsNote, secretsOn } from './secret-switch.js';
 import { memorySettings, notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
-import { anchorSettings, managedMcpFile, mergeSettings, personaSettings } from './claude-settings.js';
+import { anchorSettings, managedMcpFile, mergeSettings, personaSettings, secretSettings } from './claude-settings.js';
 import { added, repoOnlySession, type RepoOnlySession } from './repo-only.js';
 import { withRepositoryServers } from './repo-servers.js';
 import { prepareSelfIgnored, REIN_DIR } from './storage.js';
@@ -486,7 +487,7 @@ function personaPrompt(catalog: PersonaCatalog, id: string, options: LaunchOptio
     tier: extras.tier,
     lang: options.lang,
   });
-  const text = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
+  const text = [rendered, readBlock('writing', DEFAULT_LANG), secretsNote(extras.env ?? process.env)].filter(Boolean).join('\n\n');
   return withProjectContext(text, persona.name, options, paths.key, extras, replyInstruction(options.lang, options.langChosen === true));
 }
 
@@ -599,6 +600,11 @@ function askTeamCache(settings: Record<string, unknown>, cwd: string, user: Reco
   if (ttl) settings.promptCacheTtl = ttl;
 }
 
+/** `settings`, with the guard of the passwords of `.env` in every session with a persona, a lead's and a member's too (ADR 0037). */
+function guarded(settings: ReturnType<typeof mergeSettings>, options: LaunchOptions, env: NodeJS.ProcessEnv): ReturnType<typeof mergeSettings> {
+  return options.persona && secretsOn(env) ? mergeSettings(settings, secretSettings(options.lang)) : settings;
+}
+
 /**
  * The one `--settings` of the session (ADR 0012, section 10), and the forwarded arguments without the user's own,
  * which is taken into it.
@@ -626,7 +632,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   // A persona's session has the project's facts by rein's hook already; a plain one had them by the file it no longer reads.
   const facts = repoOnly?.memoryHook && !options.persona ? memorySettings(extras.cwd ?? process.cwd()) : undefined;
   const given = mergeSettings(extras.settings ?? mergeSettings(flag, extras.solo), facts);
-  const extra = mergeSettings(given, personaSettings(options.persona, extras.cwd ?? process.cwd(), env));
+  const extra = guarded(mergeSettings(given, personaSettings(options.persona, extras.cwd ?? process.cwd(), env)), options, env);
   const joined = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token' || profile?.mode === 'translator'), flag, extra as Record<string, unknown> | undefined, profile?.forced);
   // Under rein's values and the typed ones: what Claude Code no longer reads of the user's settings under `--repo-only`.
   const settings = repoOnly ? added(repoOnly.settings, joined) : joined;

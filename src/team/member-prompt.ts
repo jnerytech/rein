@@ -7,6 +7,7 @@ import { closeSync, existsSync, fstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { unknownPersona } from '../args.js';
 import { readBlock, replyInstruction } from '../blocks.js';
+import { secretsNote } from '../secret-switch.js';
 import { contextBlock, contextFolder, linesLabel, loadContext, type ContextFile } from '../context.js';
 import { openPlain } from '../fs-util.js';
 import { checkoutRoot, contextRoot } from '../locations.js';
@@ -139,7 +140,7 @@ export function programMemberPrompt(
     lang,
     program: member.program?.name,
   });
-  const own = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
+  const own = [rendered, readBlock('writing', DEFAULT_LANG), secretsNote(env)].filter(Boolean).join('\n\n');
   const team = memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), env), undefined, { ...teamDocuments(run, env), research: paths.research });
 
   const loaded = loadContext(checkoutRoot(project), paths.key, persona.name, env, textsFor(lang).problems.repoFile, run.options.repoOnly);

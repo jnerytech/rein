@@ -117,6 +117,15 @@ describe('the settings of a --repo-only session', () => {
     if (POSIX_MODES) expect(statSync(written.file!).mode & 0o777).toBe(0o600);
   });
 
+  it('keep the guard of .env (ADR 0037) in an isolated session with a persona', () => {
+    const { repo } = world(user);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const parsed = parseArgs(['--developer', '--repo-only'], new Set(catalog.keys()), {});
+    if (parsed.action !== 'launch') throw new Error('not a launch');
+    const args = prepare(catalog, parsed.options, { cwd: repo });
+    expect(args[args.indexOf('--settings') + 1]).toContain('secret-guard.js');
+  });
+
   it('leave a session with nothing to hide as it is, which may go to the background', () => {
     const { repo } = world({ enabledPlugins: { x: true } });
     const { value } = started(repo, ['--bg']);
