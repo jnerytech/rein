@@ -365,7 +365,7 @@ export const teamPt: typeof teamEn = {
     repoOnlyOff: 'desligada: a sua configuração pessoal entra',
     repoOnlyFor: 'A equipe deve ser isolada, só com o que este repositório dá?',
     repoOnlyNo: 'Não: também as suas skills, plugins e CLAUDE.md (padrão)',
-    repoOnlyYes: 'Sim: só o repositório; as suas proteções continuam (não é um sandbox de segurança)',
+    repoOnlyYes: 'Sim: só o repositório, e as suas proteções (não é um sandbox de segurança)',
     worktreesNeeded: (members) => `As worktrees continuam ligadas. No opencode: ${members}. O que um membro ali faz volta por uma branch: mude o programa antes.`,
     programFor: (who) => `Programa para ${who}`,
     opencodeHint: 'um modelo de outra empresa; o rein pergunta antes de iniciar',
