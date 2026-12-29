@@ -11,6 +11,7 @@ import { personaText } from './fakes/persona-file.js';
 import { tmpDir } from './fakes/tmp.js';
 import { write } from './fakes/repo.js';
 import { systemPrompt } from './fakes/prompt.js';
+import { withoutSecretGuard } from './fakes/secret-hooks.js';
 
 /** `tuned` (opus, medium), `terse` (nothing), `broken` (an invalid effort) and `bilingual` (pt-BR keeps no model). */
 function catalog() {
@@ -71,7 +72,7 @@ describe('the writing rule', () => {
       }
     }
     // A persona of the user's gets it without a placeholder; `english` has no pt-BR text, so English.
-    expect(systemPrompt(argv('--terse'))).toBe(`Terse persona.\n\n${readBlock('writing', 'en')}\n\n${replyInstruction('en', false)}`);
+    expect(systemPrompt(argv('--terse'))).toBe(`Terse persona.\n\n${readBlock('writing', 'en')}\n\n${readBlock('secrets', 'en')}\n\n${replyInstruction('en', false)}`);
     expect(systemPrompt(argv('--english', '--lang', 'pt-BR'))).toContain(readBlock('writing', 'en'));
   });
 });
@@ -222,6 +223,33 @@ describe('the project of a session whose prompt is built', () => {
   });
 });
 
+describe('the guard of .env (ADR 0037)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is in every session with a persona, with its line, and in none with the switch off or in a plain one', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    const cwd = tmpDir('rein-guarded-');
+    const env = { XDG_CONFIG_HOME: tmpDir('rein-guarded-config-') };
+    const start = (...argv: string[]) => {
+      const parsed = parseArgs(argv, new Set(builtins.keys()), {});
+      if (parsed.action !== 'launch') throw new Error('not a launch');
+      const args = prepare(builtins, parsed.options, { cwd, env });
+      return { settings: flag(args, '--settings').join(''), prompt: systemPrompt(args) ?? '' };
+    };
+    for (const argv of [['--developer'], ['--lead']]) {
+      const on = start(...argv);
+      expect(on.settings).toContain('secret-guard.js');
+      expect(on.prompt).toContain(readBlock('secrets', 'en'));
+    }
+    expect(start('--plain').settings).not.toContain('secret-guard');
+    write(join(env.XDG_CONFIG_HOME, 'rein', 'config.json'), '{"secrets": false}');
+    const off = start('--developer');
+    expect(off.settings).not.toContain('secret-guard');
+    expect(off.prompt).not.toContain(readBlock('secrets', 'en'));
+  });
+});
+
 describe('the lead alone', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -232,9 +260,11 @@ describe('the lead alone', () => {
     if (parsed.action !== 'launch') throw new Error(`expected launch, got ${parsed.action}`);
     const args = prepare(builtins, parsed.options);
     expect(flag(args, '--append-system-prompt-file')).toHaveLength(1);
-    // Only the address and the credential rein fixes (ADR 0012, section 10) and every session's rules on rein's own files: no guard.
-    const settings = JSON.parse(flag(args, '--settings')[0]!) as { permissions: { deny: string[] } };
-    expect(Object.keys(settings).sort()).toEqual(['apiKeyHelper', 'autoMemoryEnabled', 'env', 'permissions']);
+    // Only the address and the credential rein fixes (ADR 0012, section 10), every session's rules on rein's own files and
+    // the guard of `.env` (ADR 0037): no guard on its edits.
+    const settings = JSON.parse(flag(args, '--settings')[0]!) as { hooks: Record<string, unknown>; permissions: { deny: string[] } };
+    expect(Object.keys(settings).sort()).toEqual(['apiKeyHelper', 'autoMemoryEnabled', 'env', 'hooks', 'permissions']);
+    expect(Object.values(settings.hooks).flatMap(withoutSecretGuard)).toEqual([]);
     expect(settings.permissions.deny.filter((rule) => !/\/((personas|context|preferences|review|setup|memory|copies)\/\*\*|rein-memory\.mjs|memory-scripts\.json)\)$/.test(rule))).toEqual([]);
     expect(args.join(' ')).not.toContain('lead-guard');
   });

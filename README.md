@@ -51,12 +51,10 @@ native Windows, a guided session needs v2.1.295 or later (see [Edit and manage t
 
 - **Update:** `npm install -g @jnerytech/rein@latest`. This always moves to the latest version, including
   across `0.x` minor releases (`0.1` → `0.2`), which `npm update -g` may skip. rein says when there is a [newer version](docs/en/usage.md#new-versions). With nvm, install again after switching Node versions.
-- **Remove:** stop your teams, run `rein memory uninstall` in your projects, then `npm uninstall -g @jnerytech/rein`,
-  and take out the plugin if you added it ([Remove rein](docs/en/usage.md#remove-rein)).
+- **Remove:** stop your teams, run `rein memory uninstall` in your projects, then `npm uninstall -g @jnerytech/rein`, and take out the plugin if you added it ([Remove rein](docs/en/usage.md#remove-rein)).
 - **Native Windows:** rein looks its programs up on your `PATH` only, never in the folder you start it in. One step
   comes before rein: in `cmd.exe`, npm's launcher looks for `node` in the current folder first. In Windows
-  PowerShell it does not. In a folder you do not trust, use PowerShell, or set
-  `NoDefaultCurrentDirectoryInExePath=1` for your Windows account.
+  PowerShell it does not. In a folder you do not trust, use PowerShell, or set `NoDefaultCurrentDirectoryInExePath=1` for your Windows account.
 
 ## First steps
 
@@ -75,6 +73,7 @@ rein team --members developer,reviewer   # a lead here, two members in the backg
   back. `/exit` ends only the lead, `rein team stop` the team, `rein team resume <name>` brings it back ([Teams](docs/en/teams.md#where-the-lead-runs)).
 - Anything else you type goes to `claude`: `rein --debugger --model opus "why does the build fail?"`.
 - To keep your own setup out of a project, add `--repo-only`, which isolates it ([what that does and does not](docs/en/repo-only.md)).
+- Sessions are kept from reading your `.env` passwords by accident ([what it does not stop](docs/en/secrets.md)).
 
 ## How a team works
 
@@ -123,6 +122,7 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | [Usage](docs/en/usage.md) | Options, model and effort, cost tiers, Remote Control, compaction, the menu, session names, environment variables |
 | [Accounts and gateways](docs/en/accounts.md) | Which account each session uses, gateways, keys, proxies and certificates |
 | [Isolated sessions](docs/en/repo-only.md) | `--repo-only`: sessions and teams that take their context from the repository alone |
+| [Passwords of .env](docs/en/secrets.md) | A session uses a password without reading it, and what that does not stop |
 | [Personas](docs/en/personas.md) | The full list, your own personas, why `--append-system-prompt` |
 | [Project context](docs/en/project-context.md) | Context files that tell every persona about your project |
 | [Project files](docs/en/project-files.md) | Where rein keeps its files, `.rein/` in git, specs and the task board |

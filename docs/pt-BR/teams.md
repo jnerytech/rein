@@ -693,7 +693,8 @@ cada início: veja [A partir de uma equipe salva](repo-only.md#a-partir-de-uma-e
   faltam, o login entre elas, e oferece abrir o Claude Code para você. As perguntas do Claude Code começam em **No,
   exit**. Leia o aviso, e só aceite se concordar. Depois digite `/exit`, e o rein continua. Essa sessão não carrega nada
   do projeto e não tem ferramentas, e o rein não responde nenhuma das perguntas. Se você disser não a uma, a equipe não
-  começa, e o rein diz por quê. Num script, e dentro de uma sessão, o rein não abre nada e diz o que rodar.
+  começa, e o rein diz por quê. Se um arquivo do projeto for impedir o início de qualquer jeito, o rein diz isso antes e
+  não abre nada. Num script, e dentro de uma sessão, o rein não abre nada e diz o que rodar.
 - **Confiança.** Num repositório git, o que conta é a raiz do repositório: as worktrees e as subpastas a seguem, e uma
   pasta-mãe confiável não basta. Fora do git, conta a pasta ou uma pasta-mãe. Para aceitar por conta própria, rode
   `claude` nessa raiz uma vez.

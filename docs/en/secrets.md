@@ -1,0 +1,115 @@
+# Passwords of .env
+
+[← rein](../../README.md) · [Português (Brasil)](../pt-BR/secrets.md)
+
+Claude uses the passwords of your project's `.env` without reading them.
+
+**Claude does not see your passwords while it works normally. It can still get one if it sets out to, or if a text it
+reads tricks it into that: this keeps accidents away, it is not a safe.**
+
+It is on by default, in every session rein starts with a persona. You have nothing to set up.
+
+## Use a password
+
+The session runs these, and you can too.
+
+```sh
+rein secret list                                  # each name, set or empty
+rein secret add STRIPE_KEY --for "the test key"   # adds the name to .env for you to fill in
+rein secret run DB_PASSWORD -- npm run migrate    # runs the command with the value
+```
+
+`add` writes a line with no value and says where:
+
+```text
+STRIPE_KEY was added to /home/ana/code/acme-shop/.env, line 3.
+
+  It has no value yet: the person fills it in, after the = sign.
+```
+
+`add` only adds lines. It refuses when git tracks `.env` or would see it (add `.env` to `.gitignore` first), and when the
+file is a link or another user's. A name has capital letters, digits and `_`.
+
+`run` puts the values in the command's environment and takes them out of what it prints:
+
+```text
+connecting with [secret DB_PASSWORD]
+```
+
+Name each password the command needs, or give `--all`:
+
+- With names, a value of 4 characters or more is hidden. rein warns about a shorter one.
+- With `--all`, a value of 8 characters or more is hidden. rein names those of 4 to 7 characters whose name says they
+  are secret.
+- The command gets no shell. For `$NAME` or a pipe, run one: `rein secret run X -- sh -c '...'`.
+- What the command prints goes through pipes, not a terminal: an editor or a password prompt behaves as in a pipe.
+
+The files are `.env` and `.env.local` of the main project folder, also for a member in a worktree. A line in `.env.local`
+counts over the same name in `.env`. rein does not read a `.env` that is a link or over 64 KB, and says so. `list` and `run` leave out names that start with `REIN_`: they are rein's own keys.
+
+## What a session cannot do
+
+Its file tools and commands are refused when they would read `.env` or `.env.<anything>`, or write over its values:
+
+- `cat .env`, `grep KEY .env`, `source .env`, `cp .env /tmp/x`, `git show HEAD:.env`, `node -e` or `python -c` naming it;
+- `cp .env.example .env` or `> .env` when `.env` already has values, which would lose them.
+
+The refusal tells the session to use `rein secret`. Ordinary work goes on: `npm run dev`,
+`docker compose --env-file .env up`, `node --env-file=.env app.js`, `cp .env.example .env` in a new project,
+`echo PORT=3000 >> .env`.
+
+These are not files of passwords: a name with `example`, `sample`, `template`, `dist`, `defaults` or `schema` (such as
+`.env.example`), and any file git tracks.
+
+## Your messages
+
+Write the name of a password, not its value. rein stops a message before it is sent when:
+
+- `@` would attach `.env` to it;
+- it holds a secret of your `.env` files. rein names it, and the message is not sent.
+
+Not every value is searched for, so that a message can say `development` or `localhost`. These are, from 8 characters:
+
+- the password inside an address, such as `postgres://user:password@host`, unless it is one plain word;
+- a key of a known form, such as a GitHub, OpenAI, Anthropic or AWS key;
+- 16 or more letters and digits that look made by a machine;
+- the value of a name that says it is secret: a part of the name between `_` ends in `PASSWORD`, `PASS`, `PWD`,
+  `SECRET`, `TOKEN`, `KEY`, `CRED`, `AUTH`, `SALT`, `DSN` or `CONNECTION` (`PGPASSWORD`, `APIKEY`; not `AUTHOR`). Not
+  searched even so: a name that ends in what its value is (`_USER`, `_NAME`, `_EMAIL`, `_DOMAIN`, `_HOST`, `_URL`,
+  `_ID`, `_PATH` and the like), and a value that is one plain word, a path, an e-mail address, a host name or an address
+  with no password.
+
+A password under another name, of no known form, is sent like any word.
+
+## Turn it off
+
+```sh
+rein secret        # says whether it is on
+rein secret off    # sessions read .env like any other file
+rein secret on
+```
+
+The switch holds for every project, and a session that is open keeps what it started with. Only you can turn it off, at
+your own terminal. `rein secret list`, `add` and `run` work either way.
+
+## What it does not stop
+
+| Tried | Result |
+|---|---|
+| `cat`, `grep`, `sed`, `base64`, `source`, `$(<.env)`, `python -c "open('.env')"` | refused |
+| `rein secret run X -- printenv X`, or through `base64` | hidden |
+| `rein secret run X -- sh -c 'echo $X \| rev'`, or cut in pieces | **leaks** |
+| a script that opens the file, a name built in parts, `cp .e?v x` | **leaks** |
+
+Also not stopped:
+
+- a program that prints its own settings (`docker compose config`) or sends them elsewhere;
+- a search of a whole folder that reads `.env` without naming it and does not skip what git ignores (`grep -r` in a
+  plain shell, `rg -uu`, `find . -name .env | xargs cat`), `cat .e*`, and a program written in a here-document;
+- a password typed in the chat before it is in `.env`;
+- other programs of your user, which can see a command's environment while it runs;
+- a team member on [opencode](opencode.md): it is told the same, and no hook refuses;
+- Claude Code with hooks turned off (`disableAllHooks`): `rein secret` says so;
+- `rein --plain`, which is Claude Code without rein's setup.
+
+**A password that a session read once was sent to the AI provider. Change it.**

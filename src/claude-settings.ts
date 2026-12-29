@@ -146,6 +146,18 @@ export function compactionHooks(
   };
 }
 
+/** The tools a call of which can read a file or write over it. */
+const FILE_TOOLS = 'Read|Edit|Write|NotebookEdit|Grep|Glob|Bash|PowerShell|Monitor';
+
+/**
+ * The guard of the passwords of `.env` (ADR 0037) as settings: before a tool runs and before a message is sent. Not a
+ * `guard` of `scriptHook`: one that cannot run lets everything through.
+ */
+export function secretSettings(lang: string, { node, platform, hook = fileURLToPath(new URL('./hooks/secret-guard.js', import.meta.url)) }: { node?: string; platform?: NodeJS.Platform; hook?: string } = {}): object {
+  const hooks = [scriptHook([hook, lang], { node, platform })];
+  return { hooks: { PreToolUse: [{ matcher: FILE_TOOLS, hooks }], UserPromptSubmit: [{ hooks }] } };
+}
+
 /** Deny rules for `commands` with any arguments, in each shell tool of Claude Code: `PowerShell` may be there beside `Bash`, on any system. */
 export function commandDenies(commands: readonly string[]): string[] {
   return [...commands.map((cmd) => `Bash(${cmd}:*)`), ...commands.map((cmd) => `PowerShell(${cmd} *)`)];

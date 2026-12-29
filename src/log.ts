@@ -40,14 +40,14 @@ const list = (item: Check, most: number): Check => (value) =>
 export const COMMAND_WORDS: readonly string[] = [
   'add', 'allow', 'attach', 'calls', 'config', 'context', 'copy', 'curate', 'decline', 'edit', 'facts', 'help', 'import', 'install', 'key',
   'launch', 'link', 'list', 'log', 'login', 'logout', 'mcp', 'memory', 'new', 'note', 'off', 'on', 'opencode', 'other', 'persona',
-  'profile', 'project', 'promote', 'prune', 'quota', 'read', 'refresh', 'remove', 'report', 'resume', 'review', 'save', 'set',
-  'setup', 'show', 'status', 'stop', 'store', 'sweep', 'team', 'tell', 'test', 'undo', 'uninstall', 'use', 'version',
+  'profile', 'project', 'promote', 'prune', 'quota', 'read', 'refresh', 'remove', 'report', 'resume', 'review', 'run', 'save',
+  'secret', 'set', 'setup', 'show', 'status', 'stop', 'store', 'sweep', 'team', 'tell', 'test', 'undo', 'uninstall', 'use', 'version',
 ];
 
 /** The options of rein whose names are kept, never their values. A test keeps it in step with the files that read them. */
 export const OPTION_NAMES: readonly string[] = [
   '--all', '--allow', '--append-system-prompt', '--autocompact', '--claude', '--client', '--context', '--continue', '--days',
-  '--delete', '--discard', '--dry-run', '--dynamic', '--effort', '--files', '--first', '--force', '--fresh', '--help',
+  '--delete', '--discard', '--dry-run', '--dynamic', '--effort', '--files', '--first', '--for', '--force', '--fresh', '--help',
   '--interactive', '--json', '--lang', '--last', '--limit', '--list', '--margins', '--max', '--max-model-calls',
   '--max-resumes', '--max-wait-hours', '--members', '--mode', '--model', '--name', '--new', '--no-env',
   '--no-worktrees', '--off', '--only', '--permission-mode', '--persona', '--plain', '--plugin-url', '--print',
@@ -399,7 +399,7 @@ export function logEvent(e: keyof typeof EVENTS, fields: Readonly<Record<string,
 }
 
 /** The commands that have words of their own after them. */
-const WITH_WORDS: ReadonlySet<string> = new Set(['context', 'log', 'mcp', 'memory', 'opencode', 'persona', 'profile', 'project', 'setup', 'team']);
+const WITH_WORDS: ReadonlySet<string> = new Set(['context', 'log', 'mcp', 'memory', 'opencode', 'persona', 'profile', 'project', 'secret', 'setup', 'team']);
 /** The first words that name a command of rein. Any other first word is a prompt or a persona: kept as `other`. */
 const FIRST_WORDS: ReadonlySet<string> = new Set([...WITH_WORDS, 'help', 'note', 'read', 'report', 'version']);
 const LANGUAGE_FLAG = /^--(pt|lang(=.*)?)$/;

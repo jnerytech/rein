@@ -7,6 +7,7 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { realPorts } from '../../src/team/ports.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 import { requireCanStart } from '../../src/team/start-checks.js';
+import { claudeKey } from '../fakes/claude-key.js';
 import { stubHome } from '../fakes/machine.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -36,6 +37,7 @@ beforeEach(() => {
   home = join(base, 'home');
   stubHome(home);
   write(join(home, '.claude', 'settings.json'), '{"skipDangerousModePermissionPrompt":true}');
+  write(join(home, '.claude.json'), JSON.stringify({ projects: { [claudeKey(root)]: { hasTrustDialogAccepted: true } } }));
   vi.stubEnv('XDG_CONFIG_HOME', join(base, 'config'));
   vi.stubEnv('XDG_STATE_HOME', join(base, 'state'));
   vi.stubEnv('CI', '');

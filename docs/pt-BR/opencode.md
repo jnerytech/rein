@@ -205,6 +205,8 @@ O que ele não protege:
 ## Limites
 
 - O opencode não pode ser a líder.
+- Nada impede um membro no opencode de ler o `.env`: ele é orientado a usar o `rein secret`, e nenhum hook recusa
+  ([Senhas do .env](secrets.md)).
 - O [limite de cota](limits.md#o-limite-de-cota) mede a sua conta do Claude. No nível de parada, os membros no
   opencode continuam, e as mensagens deles para sessões Claude ficam esperando. Um
   [limite em dólares](limits.md#um-limite-em-dólares) conta também o que eles custam, e para-os com o resto da equipe.

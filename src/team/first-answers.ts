@@ -12,6 +12,7 @@ import { DEFAULT_LANG } from '../options.js';
 import { askOnScreen, type Question } from '../question-screen.js';
 import { atTerminal } from '../typed-input.js';
 import { checkFolder, NoAccountError, teamFolder } from './account.js';
+import { refuseProjectFiles } from './connection-check.js';
 import type { TeamDef } from './definition.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { asksAboutBypass } from './start-checks.js';
@@ -70,6 +71,8 @@ export async function askInClaude(def: TeamDef, cwd: string, lang: string = def.
   ports.requireClaude();
   const { missing, login } = missingFor(def, cwd, ports);
   if (missing.length === 0) return undefined;
+  // Answering would be for nothing: the start stops at such a file.
+  refuseProjectFiles(ports, cwd, lang, def.repoOnly);
   const words = textsFor(lang);
   const t = words.firstAnswers;
   const answer = await deps.ask({
@@ -80,9 +83,10 @@ export async function askInClaude(def: TeamDef, cwd: string, lang: string = def.
       { value: 'no', label: t.notNow },
     ],
     initialValue: 'yes',
-    keys: words.keys,
+    keys: { ...words.keys, back: t.back },
   });
-  if (answer === 'cancel') throw new MenuCancelled();
+  // Nothing is said of what is missing to who only leaves.
+  if (answer === 'cancel' || answer === 'leave') throw new MenuCancelled();
   if (answer !== 'yes') {
     // Said now: the start looks at the account only after it saved the team.
     if (login) throw login;

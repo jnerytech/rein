@@ -23,6 +23,7 @@ import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { GIT_ENV, git, sh, worktrees, write } from '../fakes/repo.js';
 import { installMemory } from '../../src/memory/install.js';
+import { withoutSecretGuard } from '../fakes/secret-hooks.js';
 
 // ADR 0005, step 3: worktrees switched on in start, add, resume and refresh. Real git, in temporary
 // repositories; the host, Claude Code and the run records are fakes.
@@ -276,7 +277,7 @@ describe("the lead's deny rules", () => {
     start(f, teamFromPersonas(['developer']));
     const args = leadArgs(theRun(f), catalog, undefined, undefined, f.ports);
     const settings = JSON.parse(args[args.indexOf('--settings') + 1]!) as { hooks: { PreToolUse?: unknown }; permissions: { deny: string[] } };
-    expect(settings.hooks.PreToolUse).toBeUndefined();
+    expect(withoutSecretGuard(settings.hooks.PreToolUse)).toEqual([]);
     const edits = settings.permissions.deny.filter((rule) => rule.startsWith('Edit('));
     const covering = (path: string) => edits.filter((rule) => rule === `Edit(${absoluteRulePath(path)}/**)`);
     expect(covering(theRun(f).cwd)).toEqual([]);

@@ -50,9 +50,9 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'ask-sync', 'auto-check', 'blocks', 'claude-bin', 'claude-call', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'compaction', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
     'gateway-call', 'guards', 'launch', 'log-place', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-users', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
     'project-storage',
-    'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'report', 'report-claude', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
+    'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'report', 'report-claude', 'secret-command', 'secret-entries', 'secret-file', 'secret-run', 'secret-switch', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['answer-language', 'args', 'by-code', 'clack', 'command-words', 'context-flags', 'context-view', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'log', 'member-folder', 'menu-language', 'menu-texts', 'message', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'question-screen', 'quota-marks', 'rein-path', 'run-paths', 'say', 'spend-file', 'stop-keys', 'terminal', 'text-lines', 'typed-input', 'version', 'wrap'],
+  base: ['answer-language', 'args', 'by-code', 'clack', 'command-words', 'context-flags', 'context-view', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'log', 'member-folder', 'menu-language', 'menu-texts', 'message', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'question-screen', 'quota-marks', 'rein-path', 'run-paths', 'say', 'secret-env', 'secret-mask', 'secret-reads', 'spend-file', 'stop-keys', 'terminal', 'text-lines', 'typed-input', 'version', 'wrap'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],
@@ -70,7 +70,7 @@ const FOLDERS: [string, Layer][] = [
 ];
 const ALONE = ['hooks/api-key.ts', 'hooks/env-key.ts', 'hooks/lead-guard.ts', 'update-check.ts'];
 /** Programs Claude Code calls that read the project's notes or its state: they are of the project's layer. */
-const WITH_PROJECT = ['hooks/compaction.ts', 'hooks/memory-start.ts', 'hooks/notes-index.ts'];
+const WITH_PROJECT = ['hooks/compaction.ts', 'hooks/memory-start.ts', 'hooks/notes-index.ts', 'hooks/secret-guard.ts'];
 
 function layerOf(file: string): Layer | undefined {
   if (ALONE.includes(file)) return 'alone';

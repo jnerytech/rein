@@ -141,12 +141,12 @@ describe('fsClaudeStore', () => {
     expect(checked).toBe(3);
   });
 
-  it('reads folder trust; unreadable or missing config counts as trusted', () => {
+  it('reads folder trust; an unreadable config counts as trusted, a missing one as not', () => {
     const { claudeDir, store } = setup();
     // Folders that are not on disk are outside git: a parent's trust holds (the git rules are in claude-store-trust.test.ts).
     const work = '/rein-test-nonexistent/home/dev/work';
     const config = join(claudeDir, '.claude.json');
-    expect(store.isTrusted(work)).toBe(true); // missing
+    expect(store.isTrusted(work)).toBe(false); // missing
     writeFileSync(config, '{nope');
     expect(store.isTrusted(work)).toBe(true); // corrupt
     writeFileSync(config, JSON.stringify({ projects: { '/rein-test-nonexistent/home/dev': { hasTrustDialogAccepted: true } } }));

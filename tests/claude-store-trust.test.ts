@@ -17,7 +17,7 @@ describe('folder trust', () => {
     expect(isTrusted('/repos/imgx/src', config)).toBe(true);
     expect(isTrusted('/repos/no', config)).toBe(false);
     expect(isTrusted('/elsewhere', config)).toBe(false);
-    expect(isTrusted('/elsewhere', join(dir, 'missing.json'))).toBe(true);
+    expect(isTrusted('/elsewhere', join(dir, 'missing.json'))).toBe(false);
   });
 });
 
