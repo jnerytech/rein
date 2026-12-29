@@ -1,6 +1,6 @@
 ---
 name: memory-review
-description: Asks rein to review the candidate facts of this project's memory. Use when the user asks to review the memory, or what waits in it.
+description: "rein: asks for a review of the candidate facts of this project's memory. Use when the user asks to review the memory, or what waits in it."
 ---
 
 The review is rein's, not yours: it runs apart, with no tools. Do not write in `.rein/memory/` yourself.

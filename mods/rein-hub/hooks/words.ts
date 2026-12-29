@@ -22,9 +22,9 @@ const EN = {
   est: 'est.',
   /** What Claude Code's list of commands says of each of the hub's. */
   commands: {
-    team: 'Show the rein team table above the prompt, or its one line',
-    pause: 'Stop the work where it can go on later',
-    hub: 'Show the details of this session above the prompt, or its one line',
+    team: 'rein: show the team table above the prompt, or its one line',
+    pause: 'rein: stop the work where it can go on later',
+    hub: "rein: show this session's details above the prompt, or its one line",
   },
   /** What `/pause` answers the person; what it hands the session is in pause.ts. */
   pause: {
@@ -123,9 +123,9 @@ const PT: Words = {
   totalsHidden: 'totais ocultos',
   est: 'est.',
   commands: {
-    team: 'Mostra a tabela da equipe do rein acima do prompt, ou a linha dela',
-    pause: 'Para o trabalho num ponto de onde dá para continuar depois',
-    hub: 'Mostra os detalhes desta sessão acima do prompt, ou a linha dela',
+    team: 'rein: mostra a tabela da equipe acima do prompt, ou a linha dela',
+    pause: 'rein: pausa o trabalho num ponto de onde dá para continuar depois',
+    hub: 'rein: mostra os detalhes desta sessão acima do prompt, ou a linha dela',
   },
   pause: {
     team: 'rein: pausando a equipe.',

@@ -1,6 +1,6 @@
 ---
 name: remember
-description: Records one fact of this project in rein's memory, for later sessions. Use when the user asks to remember something about the project, or when you found what would cost a later session time.
+description: "rein: records one fact of this project in its memory, for later sessions. Use when the user asks to remember something about the project, or when you found what would cost a later session time."
 ---
 
 Record one fact for the later sessions of this project.
