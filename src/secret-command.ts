@@ -6,7 +6,7 @@
 import { join } from 'node:path';
 import { takeValue } from './args.js';
 import { insideSession } from './connection.js';
-import { hooksOffMessage, hooksState } from './hooks-off.js';
+import { hooksOffMessage, hooksOffToSay } from './hooks-off.js';
 import type { MenuTexts } from './menu-texts.js';
 import { badLine } from './say.js';
 import { SECRET_WORD, secretParts } from './secret-env.js';
@@ -45,8 +45,8 @@ function state({ cwd, env, texts }: SecretContext): void {
     text: [on ? t.promise : '', t.nextStart],
     next: [{ say: on ? t.turnOff : t.turnOn, commands: [on ? 'rein secret off' : 'rein secret on'] }],
   });
-  const hooks = on ? hooksState({ cwd, env }) : undefined;
-  if (hooks?.kind === 'off') showMessage(hooksOffMessage(hooks.off, t));
+  const off = on ? hooksOffToSay({ cwd, env }) : undefined;
+  if (off) showMessage(hooksOffMessage(off, t));
 }
 
 /** `off` is a person's to say, at a terminal of theirs: not a session's, which would open the files to itself. */

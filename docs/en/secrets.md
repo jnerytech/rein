@@ -104,12 +104,16 @@ your own terminal. `rein secret list`, `add` and `run` work either way.
 
 The guard is a hook, and `disableAllHooks` in a settings file of Claude Code turns every hook off.
 
-| Whose setting | What rein does |
+| Whose setting, when the session starts | What rein does |
 |---|---|
 | The repository's, with no hook, plugin or status line of its own | keeps the guard on. Your own hooks run too |
 | The repository's, with some of its own | leaves them off, since turning hooks on would start those too |
 | Yours: your `settings.json`, or a `.claude/settings.local.json` that is not in git | leaves them off |
+| A `.claude/settings.local.json` that rein cannot tell is yours, as in a folder without git | leaves them off |
 | Your company's | cannot change it |
+
+Where rein keeps the guard on, or finds hooks on, it holds for the whole session: turning hooks off in a settings file
+counts from the next start.
 
 Where the guard is off, the start says so and names the file. In a team, the command that starts the team or the member
 says it. `rein secret run` still hides the values, and rein gives the session permission rules in its place:

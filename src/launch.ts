@@ -46,7 +46,7 @@ import { printErr, showMessage, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
 import { preferencesBlock } from './memory/preferences.js';
-import { envDenyRules, hooksOffMessage, hooksState, TYPED_OFF } from './hooks-off.js';
+import { envDenyRules, hooksOff, hooksOffMessage, TYPED_OFF } from './hooks-off.js';
 import { secretsNote, secretsOn } from './secret-switch.js';
 import { memorySettings, notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { anchorSettings, managedMcpFile, mergeSettings, personaSettings, secretSettings } from './claude-settings.js';
@@ -610,7 +610,7 @@ const guarded = (settings: ReturnType<typeof mergeSettings>, options: LaunchOpti
   hasGuard(options, env) ? mergeSettings(settings, secretSettings(options.lang)) : settings;
 
 /**
- * `settings` with what keeps that guard on where the repository turns hooks off (ADR 0037, section 3), or, where it is off, with the rules
+ * `settings` with what keeps that guard on whatever the repository's file says, now or later (ADR 0037, section 3), or, where it is off, with the rules
  * that take part of its place, and says so. A `disableAllHooks: false` that is there stands: a guard of the person's needs it. What a
  * team's session finds is said by the command that starts it: nobody watches a member's own start.
  */
@@ -618,10 +618,9 @@ function withGuardKept(settings: Record<string, unknown>, options: LaunchOptions
   if (!hasGuard(options, env) || settings.disableAllHooks === false) return settings;
   const { repoOnly, passthrough } = options;
   const cwd = extras.cwd ?? process.cwd();
-  const state = settings.disableAllHooks === true ? TYPED_OFF : hooksState({ cwd, env, repoOnly, passthrough });
-  if (state.kind === 'none') return settings;
-  if (state.kind === 'keep') return { ...settings, disableAllHooks: false };
-  if (extras.connection?.team !== true) showMessage(hooksOffMessage(state.off, textsFor(options.lang).secret));
+  const off = settings.disableAllHooks === true ? TYPED_OFF : hooksOff({ cwd, env, repoOnly, passthrough });
+  if (!off) return { ...settings, disableAllHooks: false };
+  if (extras.connection?.team !== true) showMessage(hooksOffMessage(off, textsFor(options.lang).secret));
   return added(settings, { permissions: { deny: envDenyRules(cwd, env) } });
 }
 

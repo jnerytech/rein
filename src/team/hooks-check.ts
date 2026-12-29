@@ -8,7 +8,7 @@
 import { UsageError } from '../errors.js';
 import { hooksBlock, managedSettingsFile } from '../claude-settings.js';
 import { claudeConfigDir } from '../claude-store.js';
-import { hooksOffMessage, hooksState } from '../hooks-off.js';
+import { hooksOffMessage, hooksOffToSay } from '../hooks-off.js';
 import { textsFor } from '../menu-texts.js';
 import { secretsOn } from '../secret-switch.js';
 import type { RunMember } from '../shared/run-record.js';
@@ -37,10 +37,7 @@ export function sayHooksOff(run: TeamRun, members: readonly RunMember[], ports: 
   const { profile, lang, repoOnly } = run.options;
   const env = folderEnv(ports.env, profile ?? teamFolder(ports.env));
   const t = textsFor(lang).secret;
-  const offIn = (cwd: string) => {
-    const state = hooksState({ cwd, env, repoOnly });
-    return state.kind === 'off' ? state.off : undefined;
-  };
+  const offIn = (cwd: string) => hooksOffToSay({ cwd, env, repoOnly });
   const ofTeam = offIn(run.cwd);
   if (ofTeam) ports.out.show(hooksOffMessage(ofTeam, t));
   for (const member of members) {
@@ -48,6 +45,6 @@ export function sayHooksOff(run: TeamRun, members: readonly RunMember[], ports: 
     if (member.program !== undefined || cwd === run.cwd) continue;
     const off = offIn(cwd);
     // The person's own file and a company's are the same for every folder.
-    if (off && (off.whose === 'repository' ? ofTeam?.whose !== 'repository' : off.file !== ofTeam?.file)) ports.out.show(hooksOffMessage(off, t, member.name));
+    if (off && off.file !== ofTeam?.file && !(off.whose === 'repository' && ofTeam?.whose === 'repository')) ports.out.show(hooksOffMessage(off, t, member.name));
   }
 }

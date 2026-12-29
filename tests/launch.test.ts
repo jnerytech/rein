@@ -226,16 +226,18 @@ describe('the project of a session whose prompt is built', () => {
 describe('the guard of .env (ADR 0037)', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it.each<[string, object, string[], false | true | undefined, boolean]>([
+  it.each<[string, object, string[], false | true | undefined, boolean, object?]>([
     ["is kept on against the repository's setting", {}, ['--developer'], false, false],
     ['is kept on in an isolated session too', {}, ['--developer', '--repo-only'], false, false],
     ["is off, and said to be, where the repository's own hooks would start", { hooks: { Stop: [] } }, ['--developer'], undefined, true],
+    ['is kept on where no file turns it off yet', {}, ['--developer'], false, false, {}],
+    ['is kept on there with hooks of its own too, which run already', { hooks: { Stop: [] } }, ['--developer'], false, false, {}],
     ['leaves a setting the person typed, and says so', {}, ['--developer', '--settings', '{"disableAllHooks":true}'], true, true],
     ['is not there to keep in a plain session', {}, ['--plain'], undefined, false],
-  ])('%s', (_name, more, argv, expected, isSaid) => {
+  ])('%s', (_name, more, argv, expected, isSaid, off = { disableAllHooks: true }) => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {});
     const cwd = tmpDir('rein-guarded-');
-    write(join(cwd, '.claude', 'settings.json'), JSON.stringify({ disableAllHooks: true, ...more }));
+    write(join(cwd, '.claude', 'settings.json'), JSON.stringify({ ...off, ...more }));
     const env = { XDG_CONFIG_HOME: tmpDir('rein-guarded-config-'), CLAUDE_CONFIG_DIR: tmpDir('rein-guarded-claude-') };
     const parsed = parseArgs(argv, new Set(personas.keys()).add('developer'), {});
     if (parsed.action !== 'launch') throw new Error('not a launch');
@@ -284,7 +286,7 @@ describe('the lead alone', () => {
     // Only the address and the credential rein fixes (ADR 0012, section 10), every session's rules on rein's own files and
     // the guard of `.env` (ADR 0037): no guard on its edits.
     const settings = JSON.parse(flag(args, '--settings')[0]!) as { hooks: Record<string, unknown>; permissions: { deny: string[] } };
-    expect(Object.keys(settings).sort()).toEqual(['apiKeyHelper', 'autoMemoryEnabled', 'env', 'hooks', 'permissions']);
+    expect(Object.keys(settings).sort()).toEqual(['apiKeyHelper', 'autoMemoryEnabled', 'disableAllHooks', 'env', 'hooks', 'permissions']);
     expect(Object.values(settings.hooks).flatMap(withoutSecretGuard)).toEqual([]);
     expect(settings.permissions.deny.filter((rule) => !/\/((personas|context|preferences|review|setup|memory|copies)\/\*\*|rein-memory\.mjs|memory-scripts\.json)\)$/.test(rule))).toEqual([]);
     expect(args.join(' ')).not.toContain('lead-guard');

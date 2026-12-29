@@ -1,9 +1,9 @@
 /** Whether rein's guard of `.env` runs where a setting turns hooks off, and what is said where it does not (ADR 0037, section 3). */
-import { mkdirSync, symlinkSync } from 'node:fs';
+import { mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { absoluteRulePath } from '../src/claude-settings.js';
-import { envDenyRules, hooksOffMessage, hooksState, type HooksSession } from '../src/hooks-off.js';
+import { envDenyRules, hooksOff, hooksOffMessage, hooksOffToSay, type HooksSession } from '../src/hooks-off.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { sayHooksOff } from '../src/team/hooks-check.js';
 import type { TeamRun } from '../src/team/registry.js';
@@ -26,18 +26,18 @@ function world(files: Record<string, object | string>, user: object = {}) {
   sh(repo, 'add', '--all', '--', ':!.claude/settings.local.json');
   write(join(claude, 'settings.json'), JSON.stringify(user));
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: base, CLAUDE_CONFIG_DIR: claude, XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state') };
-  const state = (more: Partial<HooksSession> = {}) => hooksState({ cwd: repo, env, managed, ...more });
+  const state = (more: Partial<HooksSession> = {}) => hooksOff({ cwd: repo, env, managed, ...more });
   return { repo, claude, managed, env, state };
 }
 
 describe('the state of the hooks', () => {
-  it('is none where nothing turns them off', () => {
-    expect(world({ [REPOSITORY]: HOOKS }).state()).toEqual({ kind: 'none' });
+  it('is on where nothing turns them off', () => {
+    expect(world({ [REPOSITORY]: HOOKS }).state()).toBeUndefined();
   });
 
-  it.each([false, true])('is kept where the repository turns them off and has none of its own (isolated: %s)', (repoOnly) => {
+  it.each([false, true])('is kept on where the repository turns them off and has none of its own (isolated: %s)', (repoOnly) => {
     const files = { [REPOSITORY]: { ...OFF, hooks: {}, enabledPlugins: { 'a@b': false } }, '.claude/agents/one.md': '---\nname: one\n---\nhooks: are named in the text only', '.claude/skills/two/SKILL.md': '# no header' };
-    expect(world(files).state({ repoOnly })).toEqual({ kind: 'keep' });
+    expect(world(files).state({ repoOnly })).toBeUndefined();
   });
 
   it.each<[string, Record<string, object | string>]>([
@@ -50,50 +50,71 @@ describe('the state of the hooks', () => {
     ['a plugin among its skills', { [REPOSITORY]: OFF, '.claude/skills/two/.claude-plugin/plugin.json': '{}' }],
   ])('is off, by the repository, where turning them on would start %s of its own', (_, files) => {
     const { repo, state } = world(files);
-    expect(state()).toEqual({ kind: 'off', off: { whose: 'repository', file: join(repo, REPOSITORY) } });
+    expect(state()).toEqual({ whose: 'repository', file: join(repo, REPOSITORY) });
   });
 
   it('is off where a link among its skills leads elsewhere', () => {
     const { repo, state } = world({ [REPOSITORY]: OFF, '.claude/skills/two/SKILL.md': '' });
     symlinkSync(join(repo, '.claude/skills/two'), join(repo, '.claude/skills/three'), 'junction');
-    expect(state()).toMatchObject({ kind: 'off' });
+    expect(state()).toBeDefined();
   });
 
   it("is off by the person: their own file, with the repository's too, and a local file that is surely theirs", () => {
     const own = world({}, OFF);
-    const byUser = { kind: 'off', off: { whose: 'person', file: join(own.claude, 'settings.json') } };
+    const byUser = { whose: 'person', file: join(own.claude, 'settings.json') };
     expect(own.state()).toEqual(byUser);
     // An isolated session does not read it, so the guard runs.
-    expect(own.state({ repoOnly: true })).toEqual({ kind: 'none' });
+    expect(own.state({ repoOnly: true })).toBeUndefined();
     const both = world({ [REPOSITORY]: OFF }, OFF);
-    for (const repoOnly of [false, true]) expect(both.state({ repoOnly })).toMatchObject({ off: { whose: 'person', file: join(both.claude, 'settings.json') } });
+    for (const repoOnly of [false, true]) expect(both.state({ repoOnly })).toEqual({ whose: 'person', file: join(both.claude, 'settings.json') });
     const local = world({ [LOCAL]: OFF });
-    expect(local.state()).toEqual({ kind: 'off', off: { whose: 'person', file: join(local.repo, LOCAL) } });
-    expect(local.state({ repoOnly: true })).toEqual({ kind: 'none' });
+    expect(local.state()).toEqual({ whose: 'person', file: join(local.repo, LOCAL) });
+    expect(local.state({ repoOnly: true })).toBeUndefined();
   });
 
   it('takes a local file that git has for the repository\'s', () => {
     const { repo, state } = world({ [LOCAL]: OFF });
     sh(repo, 'add', '--force', LOCAL);
-    expect(state()).toEqual({ kind: 'keep' });
+    expect(state()).toBeUndefined();
     write(join(repo, LOCAL), JSON.stringify({ ...OFF, ...HOOKS }));
-    expect(state()).toMatchObject({ off: { whose: 'repository' } });
+    expect(state()).toMatchObject({ whose: 'repository' });
+  });
+
+  it('leaves a local file in a folder without git, which may be the person\'s', () => {
+    const { repo, state } = world({ [LOCAL]: OFF });
+    rmSync(join(repo, '.git'), { recursive: true });
+    expect(state()).toEqual({ whose: 'unknown', file: join(repo, LOCAL) });
+  });
+
+  it("is on where the person's local file says so, whatever the other files say", () => {
+    expect(world({ [LOCAL]: { disableAllHooks: false }, [REPOSITORY]: { ...OFF, ...HOOKS } }, OFF).state()).toBeUndefined();
+  });
+
+  it.each(['a/.claude/skills/s/SKILL.md', 'a/b/c/.claude/agents/s.md'])('finds a hook in %s for a session in a/b', (path) => {
+    const { repo, state } = world({ 'a/b/.claude/settings.json': OFF, [path]: '---\nhooks: {}\n---' });
+    expect(state({ cwd: join(repo, 'a', 'b') })).toEqual({ whose: 'repository', file: join(repo, 'a/b', REPOSITORY) });
+  });
+
+  it('stops nothing for a message alone when a file is not JSON', () => {
+    const { repo, env, state } = world({ [REPOSITORY]: '{ nope' });
+    expect(() => state()).toThrow('not valid JSON');
+    expect(hooksOffToSay({ cwd: repo, env })).toBeUndefined();
   });
 
   it.each([OFF, { allowManagedHooksOnly: true }])('is off by the company, whatever else is there: %j', (policy) => {
     const { managed, state } = world({ [REPOSITORY]: OFF });
     write(managed, JSON.stringify(policy));
-    expect(state()).toEqual({ kind: 'off', off: { whose: 'company', file: managed } });
+    expect(state()).toEqual({ whose: 'company', file: managed });
   });
 
   it('counts only the files that a typed --setting-sources has claude read', () => {
     const { state } = world({ [REPOSITORY]: OFF });
-    expect(state({ passthrough: ['--setting-sources', 'user'] })).toEqual({ kind: 'none' });
-    expect(state({ passthrough: ['--setting-sources=user,project'] })).toEqual({ kind: 'keep' });
+    expect(state({ passthrough: ['--setting-sources', 'user'] })).toBeUndefined();
+    expect(state({ passthrough: ['--setting-sources=user,project'] })).toBeUndefined();
   });
 
-  it("is none in an isolated session where a guard of the person's already keeps them on", () => {
-    expect(world({ [REPOSITORY]: { ...OFF, ...HOOKS } }, HOOKS).state({ repoOnly: true })).toEqual({ kind: 'none' });
+  it("is on in an isolated session where a guard of the person's already keeps them on", () => {
+    expect(world({ [REPOSITORY]: { ...OFF, ...HOOKS } }, HOOKS).state({ repoOnly: true })).toBeUndefined();
   });
 });
 
@@ -113,7 +134,7 @@ describe('the rules in the place of the guard', () => {
 describe('what is said', () => {
   it.each(['en', 'pt-BR'] as const)('is what is lost, what holds and what to do, in %s', (lang) => {
     const t = MENU_TEXTS[lang].secret;
-    for (const whose of ['person', 'company', 'repository'] as const) {
+    for (const whose of ['person', 'company', 'repository', 'unknown'] as const) {
       const { title, text } = hooksOffMessage({ whose, file: '/shop/x.json' }, t, 'developer-01');
       expect(title).toContain('/shop/x.json');
       expect(title).toContain('developer-01');

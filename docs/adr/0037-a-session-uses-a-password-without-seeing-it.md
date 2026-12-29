@@ -65,12 +65,12 @@ On by default. `rein secret off` turns off the hooks and the line in the text fo
 
 **Added on 2026-12-29: where a setting turns hooks off.** `disableAllHooks: true` in any settings file silences this hook in every kind of session. Claude Code turns off all hooks or none; `--settings` with `false` turns all of them on again, a plugin's hook goes with the others, and there is no switch for one source (tried with 2.1.358). So (`src/hooks-off.ts`):
 
-- **From the repository:** rein passes `false`, but only where that starts nothing of the repository's own: no hook, status line, `@` command or plugin in its settings, and no hook in its skills, agents and commands. In doubt it changes nothing.
-- **From the person, or their company:** it stands. A `settings.local.json` counts as the person's by the check of ADR 0028, section 3.
+- **From the repository:** rein passes `false`, but only where that starts nothing of the repository's own: no hook, status line, `@` command or plugin in its settings, and no hook in its skills, agents and commands, from the session's folder up to the root of the checkout, and anywhere below by what git tracks. In doubt it changes nothing.
+- **From the person, or their company:** it stands. A `settings.local.json` counts as the person's by the check of ADR 0028, section 3; one that git has, as the repository's; any other, as in a folder without git, stands too. One with `false` stands over the other files, so the hooks are on.
 - **Where the guard is off, deny rules take part of its place:** `Read` on `.env` and its usual variants, but a name git tracks. They stop the file tools, `cat`, `grep` and `wc`, and not `source`, `sh -c`, a script or a message. A `Read` rule stops `Edit` and `Write` too; an `Edit` rule would also refuse `cp .env.example .env`. Not beside the guard, where option 1 stays refused: they refuse `ls -la .env` and a new `.env.test`, and name no way out.
 - **Where the guard is off, the start says so:** what is lost, what still holds and what to do. For a team, the command that starts the sessions says it, since nobody watches a member's own start.
 - An isolated session with a guard of the person's keeps passing `false` always (ADR 0036, section 4).
-- The check is made at the start. A setting written while a session runs is not looked at.
+- **From nobody, at the start:** rein passes `false` all the same. Claude Code takes a `true` written in the repository's file while a session runs at once (tried), and a session can write that file. Hooks of the repository's run there already, so `false` starts none. The cost: a person who turns hooks off in the middle of a session sees it at the next start.
 
 ### 4. The line in the text
 

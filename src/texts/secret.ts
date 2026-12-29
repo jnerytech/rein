@@ -76,6 +76,7 @@ export const secretEn = {
     stillHolds: 'Claude is still refused .env by its file tools, cat and grep, and rein secret run still hides the values. A message that holds a password, a script and a search of the whole folder are not stopped.',
     unguardedWhy: {
       person: 'That is your own setting, so rein leaves it. To guard them, take the setting out of that file.',
+      unknown: 'rein cannot tell whose setting that is, so it leaves it. To guard them, take the setting out of that file.',
       company: 'That is a policy of your company, which rein cannot change.',
       repository: "rein does not turn hooks on here, because that would also start the repository's own hooks, plugins or status line. To guard them, take the setting out of that file once you trust what it keeps off.",
     },
@@ -157,6 +158,7 @@ export const secretPt: typeof secretEn = {
     stillHolds: 'O .env continua recusado às ferramentas de arquivo do Claude, ao cat e ao grep, e o rein secret run continua escondendo os valores. Uma mensagem com uma senha, um script e uma busca na pasta inteira não são impedidos.',
     unguardedWhy: {
       person: 'A configuração é sua, então o rein a respeita. Para proteger as senhas, tire-a desse arquivo.',
+      unknown: 'O rein não sabe de quem é essa configuração, então a respeita. Para proteger as senhas, tire-a desse arquivo.',
       company: 'É uma política da sua empresa, que o rein não consegue mudar.',
       repository: 'O rein não liga os hooks aqui porque isso também iniciaria os hooks, os plugins ou a linha de status do próprio repositório. Para proteger as senhas, tire a configuração desse arquivo quando confiar no que ela mantém desligado.',
     },
