@@ -22,7 +22,7 @@ export async function leadPlace($: EngineInterface): Promise<LeadPlace | undefin
 }
 
 /** What tmux answers; `undefined` when it fails or is not there. From the root folder, so that no file of the project's is run in its place. */
-async function tmux($: EngineInterface, args: string[]): Promise<string | undefined> {
+export async function tmux($: EngineInterface, args: string[]): Promise<string | undefined> {
   try {
     const { exitCode, stdout } = await $.process.run(['tmux', ...args], { cwd: '/', timeoutMs: TIMEOUT_MS })
     return exitCode === 0 ? stdout.trim() : undefined

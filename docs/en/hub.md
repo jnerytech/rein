@@ -5,7 +5,7 @@
 The lead's session shows the **rein hub** above the prompt: a table with one line per session
 (the lead and every member still in the team). It has no frame, and it stays in place while the conversation
 scrolls above it. Type `/team` in the lead to swap the table for a one-line summary, and again to bring it back.
-A command of your own with the name of one of the hub's (`/team`, `/hub`, `/pause`, `/leave`) stays yours: rein's then
+A command of your own with the name of one of the hub's (`/team`, `/hub`, `/pause`, `/leave`, `/restart`) stays yours: rein's then
 takes `rein-` before its name, such as `/rein-team`, and the hub says so when the session starts.
 
 ![The lead's screen while developer-01 is busy: the hub table above the prompt, with each session's state, context, model and cost](../images/team-working.en.svg)
@@ -108,6 +108,25 @@ with the tmux keys that detach. In a plain terminal it changes nothing and says 
 If you have a command of your own named `/leave`, in the project or in your home, yours stays and rein's is
 `/rein-leave`: the line names it, and the hub says so when the session starts. With both names taken, the line names the
 tmux keys.
+
+## `/restart`
+
+A lead reads the project's context, and the setup of the team, when it starts. In the lead's session, `/restart` opens
+it again with what changed, once the lead's turn is over. Your terminal leaves the lead and asks what waits:
+
+- **A setup a session drafted** with `/rein:setup` or `rein setup save`, as `rein team resume` shows it.
+- **Context files changed outside a review**, each with its difference. A yes loads them. Without one, nothing restarts.
+
+Then rein closes the lead, restarts the idle members whose context changed (it names a busy one, with the command for
+later) and opens the lead with the same conversation. When nothing waits, it asks whether to open the lead again or to go
+on as it is. `rein team attach` asks the same before it takes the terminal, when something waits.
+
+Where the lead runs in a plain terminal, `/restart` ends the session and the `rein` that runs there opens it again. There
+a plain `/exit` also shows a setup that waits, before it ends.
+
+With no rein waiting in this terminal, `/restart` ends nothing and says so. That is so after a `tmux attach` of your own,
+or when you ran rein from inside tmux: leave with `/leave` and run `rein team attach`. If you have a command of your own
+named `/restart`, yours stays and rein's is `/rein-restart`. A lead opened by an older rein has no `/restart`.
 
 ## When a member waits for an answer
 

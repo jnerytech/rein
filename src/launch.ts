@@ -57,6 +57,8 @@ export interface LaunchHooks {
   env?: Record<string, string | undefined>;
   /** Runs after claude exits, before rein exits with its code. */
   onExit?: (end: SessionEnd) => void;
+  /** Asked once everything of the session was stopped: true when this process goes on, so rein does not end as claude did. */
+  follow?: () => boolean;
   /** Runs when claude never ran: `before` failed or was cut short, a session file could not be written, or it could not be started. */
   onNotStarted?: () => void;
   /** Runs every `TICK_MS` while claude runs, on a timer that does not keep rein alive (the team's quota watcher). */
@@ -318,7 +320,10 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
 
 /** Runs claude in the foreground and exits rein as claude ended: with its exit code, or by the same signal. */
 export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): void {
-  void runSession(bin, args, hooks).then(endLike, (err: unknown) => {
+  const end = (how: SessionEnd): void => {
+    if (!hooks.follow?.()) endLike(how);
+  };
+  void runSession(bin, args, hooks).then(end, (err: unknown) => {
     printErr(`rein: ${saidIn(err, textsFor(process.env.REIN_LANG ?? DEFAULT_LANG))}`);
     process.exit(1);
   });

@@ -13,12 +13,13 @@ import type { HostSpec, SessionHost } from './host.js';
 import { checkConnection, describeConnection } from './connection-check.js';
 import { folderHooks, runFolder } from './account.js';
 import { hubFolders } from './hub.js';
-import { memberHost, type TeamPorts } from './ports.js';
+import { memberHost, type RestartFrom, type TeamPorts } from './ports.js';
 import { quotaWatcher } from './quota-watch.js';
 import { bothTicks, leadSpec, type LeadStart } from './lead-session.js';
 import { removeLeadEnd } from './lead-end.js';
 import { closingNotice, openLead } from './lead-open.js';
 import { isLeadThere, leadSessionId, stopExitedLead } from './lead-place.js';
+import { leadOpensAgain, markWaiting, takeRestartRequest } from './lead-wait.js';
 import { closeMemberSession } from './member-session.js';
 import { modelCallsWatcher } from './model-calls.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
@@ -393,15 +394,30 @@ function execLead(step: StepOf<'exec-lead'>, progress: Progress, ports: TeamPort
     const stillRunning = (): void => closingNotice(step.run, step.lang, ports);
     const translated = step.rebuild !== undefined && step.profile?.translator !== undefined;
     const notStarted = (): void => {
+      waited();
       if (!forgetUnstarted(progress, ports)) stillRunning();
     };
+    // This rein waits for the lead: its `/restart` ends it and leaves the request found after (ADR 0033, section 5).
+    takeRestartRequest(step.run, ports.env);
+    const waited = markWaiting(step.run, ports.env);
+    let next: RestartFrom | undefined;
     ports.exec(step.bin, step.args, {
       // Nothing of the lead's key travels in the step: it is read from the file here, for `claude` alone.
       env: { ...step.env, ...(translated ? {} : profileEnv(step.profile, ports.env)) },
       ...(translated ? translatorBefore(step.profile, step.rebuild!, ports.env, step.lang, ports.env, notStarted) : {}),
       tick: bothTicks(quotaWatcher(step.run, 'lead', ports), modelCallsWatcher(step.run, 'lead', ports)),
-      onExit: stillRunning,
+      onExit: (end) => {
+        waited();
+        next = leadOpensAgain(step.run, end, ports);
+        if (!next) stillRunning();
+      },
+      follow: () => {
+        if (!next) return false;
+        ports.restart(next);
+        return true;
+      },
       onNotStarted: () => {
+        waited();
         forgetUnstarted(progress, ports);
       },
     });

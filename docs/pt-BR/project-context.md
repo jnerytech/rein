@@ -130,6 +130,7 @@ Quando a sessão termina, o rein confere cada arquivo que ela devia escrever e t
 - **Então ele pergunta**, e cada resposta diz o que faz: manter um arquivo novo ou removê-lo, manter uma mudança ou voltar ao que o arquivo era, deixar um arquivo removido ou trazê-lo de volta. A escolha começa na resposta que não mantém nada da sessão, então Enter, Esc e Ctrl+C a desfazem: para manter, use as setas. Antes, o rein descarta o que você digitou durante a sessão, e nenhuma opção ou variável responde por você. Voltar atrás restaura o texto que o rein guardou na memória antes da sessão. Depois do último arquivo, um resumo diz o que foi feito de cada um. Um programa com um shell poderia abrir um terminal próprio e responder nele.
 - Um arquivo mantido é marcado como visto: o texto dele é registrado em `project.json`, e a próxima sessão diz "o contexto de … mudou fora do rein" para um arquivo cujo texto não é o que você manteve. Na primeira vez, o rein toma os arquivos como estão, numa só linha. É detecção, não prova: um membro em yolo também escreve em `project.json`.
 - Antes da sessão o rein copia todo arquivo comum de até 64 KB das pastas `personas` das três camadas para `projects/<chave>/context-prev/` (privado). A revisão restaura um arquivo que a sessão sobrescreveu e remove um que ela criou (um link sai como link); para um arquivo grande demais para copiar, ela diz "too big for rein to keep a copy". Depois da sessão o rein também lista até 20 linhas novas do `git status` fora dessas pastas. Ele não desfaz nada: você decide. O rein pergunta ao git com os filtros de conteúdo e os hooks da configuração dele desligados, então a lista não roda nenhum programa que o repositório aponta. Um arquivo guardado por um filtro, como o git-lfs, pode então aparecer na lista só por ter sido tocado, e uma mudança sem commit dentro de um submódulo não aparece. Um arquivo renomeado aparece como um apagado e um novo. Quando o git não consegue dar a lista, o rein avisa. Fora do git, isso é pulado. Se o terminal fechar antes de a revisão acabar, `rein context review` termina a revisão com essas cópias, e o próximo `rein context new` a roda primeiro. Sem terminal ele recusa e deixa as cópias. A cópia é uma base que a sessão pode ter mudado: compare com o `git` onde der.
+- O rein guarda o último texto que viu de cada arquivo de contexto em `projects/<chave>/context-seen/` (privado, modo 600), para mostrar no [`/restart`](hub.md#restart) o que mudou.
 
 Sem flag, `edit` e `new` usam `.rein/personas/en/` num projeto que guarda os arquivos no repositório, e o seu arquivo privado do projeto quando os guarda fora. Se você tem um arquivo privado no antigo lugar padrão, o `edit` diz onde ele está.
 
@@ -240,8 +241,8 @@ novo. Depois da revisão:
 - **A equipe está parada:** o rein diz quais arquivos foram mantidos e segue com a retomada.
 - **Há membros ativos:** o rein pergunta uma vez se reinicia agora os ociosos (o código do `rein team refresh`). Um membro
   ocupado fica como está, e o rein diz para rodar `rein team refresh <membro>` quando ele estiver ocioso.
-- **A líder ainda roda**, num terminal ou no tmux: o rein não consegue reiniciá-la. Digite `/exit` nela e rode
-  `rein team resume`. Fechar o terminal não para uma líder que roda no tmux.
+- **A líder ainda roda**, num terminal ou no tmux: este comando não a reinicia. Digite [`/restart`](hub.md#restart)
+  nela. Fechar o terminal não para uma líder que roda no tmux.
 
 `--context` precisa de um terminal, roda na pasta da própria equipe e não combina com `--print-cmd`.
 
@@ -250,8 +251,8 @@ novo. Depois da revisão:
 Uma sessão em execução mantém o contexto com que começou. Cada sessão de uma equipe registra
 quais arquivos carregou; quando eles passam a diferir dos arquivos no disco, o `rein team status` diz o nome dela,
 com o comando que a reinicia, e o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) coloca um `!` ao lado do nome dela. Uma sessão que começa
-ou é retomada carrega os arquivos atuais: os membros por meio de `rein team refresh` (abaixo), e a líder depois que você digita `/exit` nela
-e roda `rein team resume`.
+ou é retomada carrega os arquivos atuais: os membros por meio de `rein team refresh` (abaixo), e a líder depois que você digita
+[`/restart`](hub.md#restart) nela.
 
 ## Refresh dos membros
 
@@ -275,8 +276,7 @@ O rein não reinicia um membro no [opencode](opencode.md): para dar o contexto n
   projeto atuais, e quais arquivos de contexto ele tem; ele espera por trabalho em vez de continuar por conta própria.
 - Um membro que não está rodando é deixado em paz, já que o `rein team resume` o inicia com os arquivos atuais.
   Um membro removido não pode receber refresh, e o `--all` o pula.
-- A líder não é reiniciada. Ela pega os arquivos novos quando inicia de novo: digite `/exit` nela e rode
-  `rein team resume`.
+- A líder não é reiniciada. Ela pega os arquivos novos quando inicia de novo: digite [`/restart`](hub.md#restart) nela.
 - É preciso um Claude Code capaz de compor de novo o prompt de uma sessão retomada (`--system-prompt-snapshot`);
   com um mais antigo, nada é reiniciado.
 - Um reinício faz o membro perder o cache do prompt: a próxima requisição dele grava a conversa inteira no cache

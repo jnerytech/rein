@@ -41,6 +41,29 @@ export interface RunStore {
   list(): TeamRun[];
 }
 
+/**
+ * Why a lead may open again (ADR 0033, section 5): `/restart` (`asked`), something that waits as a terminal attaches,
+ * or an `/exit` with a draft that waits. With no `hostId`, the lead ran in this terminal and has closed.
+ */
+export interface RestartFrom {
+  run: string;
+  hostId?: string;
+  occasion: 'asked' | 'attach' | 'exit';
+}
+
+/**
+ * What asks and opens again, given by team/index.ts (restart.ts): it starts sessions, which is above the ports, and a
+ * command that opens no lead need not load it.
+ */
+export interface Restarting {
+  restart(from: RestartFrom, ports: TeamPorts): Promise<void>;
+  waits(run: string, what: 'draft' | 'all', ports: TeamPorts): boolean;
+}
+let restarting: Restarting | undefined;
+export const provideRestart = (given: Restarting): void => {
+  restarting = given;
+};
+
 /** Everything the team use cases reach outside themselves. `realPorts()` in rein, fakes in tests. */
 export interface TeamPorts {
   runs: RunStore;
@@ -57,6 +80,10 @@ export interface TeamPorts {
   };
   /** Runs claude in this terminal (the lead, or a member's process). */
   exec(bin: string, args: string[], hooks?: LaunchHooks): void;
+  /** Asks what waits and opens the lead again as the answers say. It goes on after the command's own work. */
+  restart(from: RestartFrom): void;
+  /** Whether a draft, or with `all` also a context file changed outside a review, waits for a person who can answer here. */
+  waits(run: string, what: 'draft' | 'all'): boolean;
   /** Moves this process to the folder the lead runs in. */
   chdir(dir: string): void;
   /** Creates a folder and its parents, when missing. */
@@ -130,12 +157,19 @@ export function fsSessionRecords(dir: string, env: NodeJS.ProcessEnv): TeamPorts
 /** The real ports, read from `env` when called (tests change XDG_STATE_HOME and CLAUDE_CONFIG_DIR). */
 export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
   const dir = stateDir(env);
-  return {
+  const ports: TeamPorts = {
     runs: fsRunStore({ dir }),
     claude: fsClaudeStore(env),
     host: new TmuxHost(),
     sessions: fsSessionRecords(dir, env),
     exec: (bin, args, hooks) => launch(bin, args, hooks),
+    restart: (from) => {
+      void restarting?.restart(from, ports).catch((err: unknown) => {
+        printErr(`rein: ${err instanceof Error ? err.message : String(err)}`);
+        process.exitCode = 1;
+      });
+    },
+    waits: (run, what) => restarting?.waits(run, what, ports) ?? false,
     chdir: (to) => process.chdir(to),
     mkdir: (dir) => mkdirSync(dir, { recursive: true }),
     writeNew: (file, text) => {
@@ -173,4 +207,5 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
     sleep: sleepSync,
     env,
   };
+  return ports;
 }

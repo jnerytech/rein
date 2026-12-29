@@ -34,11 +34,19 @@ const EN = {
   sum: 'sum',
   totalsHidden: 'totals hidden',
   est: 'est.',
+  /** What `/restart` answers the person. `leave` is what leaves the lead's session. */
+  restart: {
+    asked: 'rein: answer in your terminal: it asks what waits, then opens the lead again.',
+    ending: 'rein: closing this session to open the lead again with the same conversation.',
+    noRein: (leave: string): string => `rein: no rein waits in this terminal, so nothing ended. Leave with ${leave} and run rein team attach: it asks there.`,
+    noReinHere: (resume: string): string => `rein: no rein waits for this lead, so nothing ended. Type /exit, then: ${resume}.`,
+  },
   /** What Claude Code's list of commands says of each of the hub's. */
   commands: {
     team: 'rein: show the team table above the prompt, or its one line',
     pause: 'rein: stop the work where it can go on later',
     leave: 'rein: leave the lead running and go back to your terminal',
+    restart: 'rein: open the lead again, same conversation, with what changed',
     hub: "rein: show this session's details above the prompt, or its one line",
   },
   /** Said once where the person has a command of the hub's name, which stays theirs. */
@@ -140,6 +148,12 @@ const PT: Words = {
     nothing: 'rein: o tmux não apontou um terminal nesta sessão, então nada mudou. Saia pelas teclas: o prefixo do seu tmux (C-b, se você não mudou) e depois d.',
     notTyped: (name: string): string => `rein: /${name} só funciona quando você o digita no terminal.`,
   },
+  restart: {
+    asked: 'rein: responda no seu terminal: ele pergunta o que está esperando e depois abre a líder de novo.',
+    ending: 'rein: fechando esta sessão para abrir a líder de novo, na mesma conversa.',
+    noRein: (leave: string): string => `rein: nenhum rein espera neste terminal, então nada foi encerrado. Saia com ${leave} e rode rein team attach: ele pergunta lá.`,
+    noReinHere: (resume: string): string => `rein: nenhum rein espera por esta líder, então nada foi encerrado. Digite /exit e depois: ${resume}.`,
+  },
   active: n => (n === 1 ? 'ativo' : 'ativos'),
   up: 'no ar',
   busy: n => (n === 1 ? 'ocupado' : 'ocupados'),
@@ -155,6 +169,7 @@ const PT: Words = {
     team: 'rein: mostra a tabela da equipe acima do prompt, ou a linha dela',
     pause: 'rein: pausa o trabalho num ponto de onde dá para continuar depois',
     leave: 'rein: deixar a líder rodando e voltar ao seu terminal',
+    restart: 'rein: abrir a líder de novo, na mesma conversa, com o que mudou',
     hub: 'rein: mostra os detalhes desta sessão acima do prompt, ou a linha dela',
   },
   renamed: (theirs: string, reins: string): string => `rein: você tem o seu próprio ${theirs}. O do rein é ${reins}.`,

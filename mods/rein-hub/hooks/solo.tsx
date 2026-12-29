@@ -3,11 +3,11 @@
 // (register.tsx) does nothing here and this does nothing in a team.
 
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, Timer } from 'claude-code'
+import type { EngineInterface, Register, RenderInput, Timer } from 'claude-code'
 
 import type { SoloSnapshot } from '../types'
 import { modelWindow } from './format'
-import { isReins, nameOf, offerCommand } from './commands'
+import { asHint, isReins, nameOf, offerCommand } from './commands'
 import type { Offered } from './commands'
 import { COMMAND, soloBand, soloLines, STALE_MS } from './solo-view'
 import type { Segment } from './table'
@@ -132,7 +132,7 @@ export async function soloTurnComplete($: EngineInterface): Promise<void> {
  * The hub above the prompt: one line, whatever the width, or the details once `/hub` opens them.
  * Nothing (`undefined`) for a team's.
  */
-export async function soloBandRow($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0] & { props: { bodyColumns: number } }, hasSurvey: boolean, offered: Offered) {
+export async function soloBandRow($: EngineInterface, e: RenderInput<'AbovePrompt'>, hasSurvey: boolean, offered: Offered) {
   const s = await read($, solo)
   if (hasSurvey || !s || (await isTeam($))) return undefined
   const { Box, Text } = $.ui.resolve(e)
@@ -144,7 +144,7 @@ export async function soloBandRow($: EngineInterface, e: Parameters<EngineInterf
     return (
       <Box flexDirection="column" marginTop={1}>
         {soloLines(s, now, columns).map(l => line(Text, l))}
-        <Text dimColor wrap="truncate-end">{`${wordsFor(s.lang).updated(age)}${command ? ` · /${command}` : ''}`}</Text>
+        <Text dimColor wrap="truncate-end">{`${wordsFor(s.lang).updated(age)}${asHint(command)}`}</Text>
       </Box>
     )
   }

@@ -13,6 +13,7 @@ import { isLeadThere, leadSessionId } from './lead-place.js';
 import { closeMemberSession } from './member-session.js';
 import { RUN_ENV } from './session-args.js';
 import { openLead } from './lead-open.js';
+import { takeRestartRequest } from './lead-wait.js';
 import { dropMail, keptMail, MEMBER_NAME_ENV } from './mail.js';
 import { resolveRunName } from './run-name.js';
 import { memberHost, realPorts, type RunStore, type TeamPorts } from './ports.js';
@@ -252,6 +253,13 @@ function attachLead(run: TeamRun, ports: TeamPorts): number {
   // A member can make a session of this name before rein does: attached to only when it runs the lead of this run.
   if (!isLeadThere(run.run, ports.host)) throw new UsageError(texts.notOurs(id));
   if (probe === 'exited') throw new UsageError(texts.ended(run.run));
+  // What waits for a yes is asked before the terminal is the lead's (ADR 0033, section 5). A `/restart` typed while no
+  // terminal waited is not acted on.
+  takeRestartRequest(run.run, ports.env);
+  if (ports.waits(run.run, 'all')) {
+    ports.restart({ run: run.run, hostId: id, occasion: 'attach' });
+    return 0;
+  }
   // As after a start: the terminal says whether the lead goes on, or how it ended.
   return openLead({ run: run.run, hostId: id, lang: run.options.lang }, ports);
 }

@@ -128,6 +128,7 @@ When the session ends, rein checks each file it was to write and every other fil
 - **Then it asks**, and each answer says what it does: keep a new file or remove it, keep a change or go back to how the file was, leave a file removed or bring it back. The choice starts on the answer that keeps nothing of the session, so Enter, Esc and Ctrl+C undo it: you keep with the arrows. rein first drops what you typed during the session, and no flag or variable answers for you. Going back restores the text rein held in memory before the session. After the last file, one summary says what became of each. A program with a shell could open a terminal of its own and answer there.
 - A kept file is marked as seen: its text is recorded in `project.json`, and the next session says "the context of … changed outside rein" for a file whose text is not the one you kept. The first time, rein takes the files as they are, in one line. This is detection, not proof: a member in yolo can write `project.json` too.
 - Before the session rein copies every regular file of up to 64 KB in the `personas` folders of the three layers to `projects/<key>/context-prev/` (private). The review restores a file the session overwrote and removes one it created (a link goes away as a link); for a file too big to copy it says "too big for rein to keep a copy". After the session rein also lists up to 20 new lines of `git status` outside those folders. It undoes nothing: you decide. rein asks git with the content filters and hooks of its configuration off, so the list runs no program the repository names. A file stored through a filter, git-lfs for one, may then be listed when it was only touched, and a change not committed inside a submodule is not listed. A rename shows as a deletion and a new file. When git cannot give the list, rein says so. Outside git it skips this. If the terminal closes before the review ends, `rein context review` finishes it from those copies, and the next `rein context new` runs it first. With no terminal it refuses and leaves them. The copy is a base the session may have changed: compare with `git` where you can.
+- rein keeps the last text it saw of each context file in `projects/<key>/context-seen/` (private, mode 600), to show at [`/restart`](hub.md#restart) what changed.
 
 Without a flag, `edit` and `new` use `.rein/personas/en/` in a project that keeps its files in the repository, and your private file for the project when it keeps them outside. If you have a private file at the old default place, `edit` tells you where it is.
 
@@ -238,8 +239,8 @@ new. After the review:
 - **The team is down:** rein says which files were kept and goes on with the resume.
 - **Members are up:** rein asks once whether to restart the idle ones now (the code of `rein team refresh`). A busy
   member is left alone, and rein says to run `rein team refresh <member>` when it is idle.
-- **The lead is still running**, in a terminal or in tmux: rein cannot restart it. Type `/exit` in it, then run
-  `rein team resume`. Closing the terminal does not stop a lead that runs in tmux.
+- **The lead is still running**, in a terminal or in tmux: this command does not restart it. Type
+  [`/restart`](hub.md#restart) in it. Closing the terminal does not stop a lead that runs in tmux.
 
 `--context` needs a terminal, runs from the team's own folder and does not go with `--print-cmd`.
 
@@ -248,8 +249,8 @@ new. After the review:
 A running session keeps the context it started with. Each session of a team records
 which files it took; once they differ from the files on disk, `rein team status` names it,
 with the command that restarts it, and the [rein hub](hub.md#watching-the-team-the-rein-hub) puts `!` beside its name. A session that starts
-or resumes loads the current files: members through `rein team refresh` (below), and the lead after you type `/exit` in it
-and run `rein team resume`.
+or resumes loads the current files: members through `rein team refresh` (below), and the lead after you type
+[`/restart`](hub.md#restart) in it.
 
 ## Refreshing members
 
@@ -273,8 +274,7 @@ rein does not restart a member on [opencode](opencode.md): to give it new contex
   context, and which context files it has; it waits for work instead of continuing on its own.
 - A member that is not running is left alone, since `rein team resume` starts it with the current files.
   A removed one cannot be refreshed, and `--all` skips it.
-- The lead is not restarted. It takes the new files when it starts again: type `/exit` in it, then run
-  `rein team resume`.
+- The lead is not restarted. It takes the new files when it starts again: type [`/restart`](hub.md#restart) in it.
 - It needs a Claude Code that can compose a resumed session's prompt again (`--system-prompt-snapshot`);
   with an older one nothing is restarted.
 - A restart loses the member's prompt cache: its next request writes the whole conversation to the cache
