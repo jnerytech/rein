@@ -154,7 +154,7 @@ export const teamEndEn = {
     busy: (run: string): string => `${run} is busy (another rein holds its lock); try again`,
     noRuns: 'No team runs.',
     noRunsHere: 'No team runs in this folder.',
-    pick: 'Team runs to delete (space selects, enter confirms)',
+    pick: 'Teams to delete (space selects, enter confirms)',
     nothingDeleted: 'Nothing deleted.',
   },
   /** What `rein team remove` says of the member and its session. */
@@ -311,7 +311,7 @@ export const teamEndPt: typeof teamEndEn = {
     busy: (run) => `${run} está ocupada (outro rein está com a trava); tente de novo`,
     noRuns: 'Nenhuma execução de equipe.',
     noRunsHere: 'Nenhuma execução de equipe nesta pasta.',
-    pick: 'Execuções a apagar (espaço marca, enter confirma)',
+    pick: 'Equipes a apagar (espaço marca, enter confirma)',
     nothingDeleted: 'Nada foi apagado.',
   },
   removeMember: {

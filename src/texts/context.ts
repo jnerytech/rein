@@ -29,7 +29,7 @@ export const contextEn = {
       `File ${index} of ${total}, ${state}${outside ? ', outside the list' : ''}: ${path}`,
     total: (lines: number, limit: number | undefined): string => {
       const over = limit === undefined ? '' : ` (over ${limit}: consider trimming it)`;
-      return `${lines} line${lines === 1 ? '' : 's'} after the session${over}.`;
+      return `The file now has ${lines} line${lines === 1 ? '' : 's'}${over}.`;
     },
     unusable: (path: string, why: string): string => `${path} cannot be read as context (${why}). The previous text is restored.`,
     refused: (lines: string, chars: string): string => `Not accepted, so rein undoes it: a character you cannot see (${chars}), ${lines}.`,
@@ -162,7 +162,7 @@ export const contextPt: typeof contextEn = {
     },
     total: (lines: number, limit: number | undefined): string => {
       const over = limit === undefined ? '' : ` (mais de ${limit}: pense em enxugar)`;
-      return `${lines} linha${lines === 1 ? '' : 's'} depois da sessão${over}.`;
+      return `O arquivo agora tem ${lines} linha${lines === 1 ? '' : 's'}${over}.`;
     },
     unusable: (path: string, why: string): string => `${path} não pode ser lido como contexto (${why}). O texto anterior foi restaurado.`,
     refused: (lines: string, chars: string): string => `Não aceito, então o rein desfaz: um caractere que não se vê (${chars}), ${lines}.`,

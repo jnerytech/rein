@@ -392,7 +392,7 @@ Without a run name, rein lists this folder's runs (every folder's with `--all`),
 first, and you mark the ones to delete with Space:
 
 ```text
-◆  Team runs to delete (space selects, enter confirms)
+◆  Teams to delete (space selects, enter confirms)
 │  ◻ proj-team-01 · stopped · 9 d ago (1 member)
 │  ◻ proj-team-02 · running · 1 d ago (rein team stop proj-team-02 first)
 ```
