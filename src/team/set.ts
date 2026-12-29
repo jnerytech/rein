@@ -17,7 +17,7 @@ import { checkConnection } from './connection-check.js';
 import { DYNAMIC_WARNING_THRESHOLD } from './definition.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { notRestarted, restartMembers, type RestartOutcome } from './refresh.js';
-import { activeMembers, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, memberCwd, refuseOlder, type RunMember, type TeamRun, stoppedRefusal } from './registry.js';
 import { catalogTuning, type TuningOf } from './run-factory.js';
 import { isLeadUp } from './run-state.js';
 import { choosePlace, mayReadFolder, requireFolder, requirePlaces, runWorktreesDir, worktreeBase, type NoWorktrees } from './workspace.js';
@@ -180,7 +180,7 @@ export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatal
   let maxBefore: number | undefined;
   // One write, so a change that is refused leaves the others unmade too.
   const { run: latest, result: retuned } = ports.runs.update(run.run, (latest) => {
-    if (latest.stoppedAt) throw refused(stoppedMessage(latest.run));
+    if (latest.stoppedAt) throw stoppedRefusal(latest.run);
     if (change.max !== undefined) {
       const texts = textsFor(latest.options.lang).change;
       const { dynamic } = latest.options;

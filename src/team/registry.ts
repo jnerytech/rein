@@ -12,7 +12,7 @@ import { activeMembers, migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type Read
 import type { RunStore } from './ports.js';
 import { stateDir } from '../run-paths.js';
 import { MENU_TEXTS } from '../menu-texts.js';
-import { drawnError, errorOf, refused, usage } from '../say.js';
+import { drawnError, drawnRefused, errorOf, refused, usage } from '../say.js';
 
 export { activeMembers, LAST_REIN_FOR_OLDER, memberCwd, NewerRunError, olderCanResume, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export type { MemberHost, MemberWorktree, ReadRun, RunGateway, RunMember, TeamRun } from '../shared/run-record.js';
@@ -193,6 +193,10 @@ export function readRun(id: string, dir: string = stateDir()): ReadRun {
 export function stoppedMessage(run: string): Worded {
   return (t) => t.teamErrors.stopped(run);
 }
+
+/** That refusal thrown, with the resume on a line of its own: as a usage error, or as one that points at no help. */
+export const stoppedError = (run: string): UsageError => drawnError(stoppedMessage(run), (t) => t.commandErrors.stoppedShown(run));
+export const stoppedRefusal = (run: string): RefusedError => drawnRefused(stoppedMessage(run), (t) => t.commandErrors.stoppedShown(run));
 
 /** Another rein held the run's lock for longer than the wait allowed. */
 export class RunBusyError extends RefusedError {}

@@ -14,12 +14,12 @@ import { closeMemberSession, isMemberThere } from './member-session.js';
 import { openState } from './member-row.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import type { ResumeOptions } from './resume.js';
-import { activeMembers, findMember, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, findMember, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun, stoppedRefusal } from './registry.js';
 import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { canRefreshPrompt, forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireCanStart } from './start-checks.js';
 import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
-import { drawnRefusal, refused as refusal, saidIn } from '../say.js';
+import { drawnRefusal, refused as refusal, saidIn, drawnRefused } from '../say.js';
 import { type MenuTexts, textsFor } from '../menu-texts.js';
 import { catalogFor } from './repo-only.js';
 
@@ -60,7 +60,7 @@ function namedMembers(run: TeamRun, names: string[]): RunMember[] {
       throw refusal((t) => t.teamErrors.leadNotRefreshed);
     }
     const member = findMember(run, name);
-    if (member.removedAt) throw refusal((t) => t.teamErrors.removedBringBack(member.name, run.run));
+    if (member.removedAt) throw drawnRefused((t) => t.teamErrors.removedBringBack(member.name, run.run), (t) => t.commandErrors.removedShown(member.name, run.run));
     return member;
   });
   return [...new Map(members.map((m) => [m.name, m])).values()];
@@ -326,7 +326,7 @@ export function refreshMembers(
   if (supported === false) throw refusal((t) => t.teamErrors.tooOldToRefresh);
   if (supported === undefined) throw refusal((t) => t.teamErrors.doesNotRun(claudeBin(ports.env)));
   const latest = ports.runs.read(run.run);
-  if (latest.stoppedAt) throw refusal(stoppedMessage(latest.run));
+  if (latest.stoppedAt) throw stoppedRefusal(latest.run);
   const members = opts.all ? activeMembers(latest) : namedMembers(latest, names);
   if (members.length === 0) {
     ports.out.show({ title: teamTexts(run).refresh.noMembers(run.run) });

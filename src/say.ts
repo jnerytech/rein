@@ -12,6 +12,9 @@ export const usage = (worded: Worded): UsageError => new UsageError(worded(MENU_
 /** A worded error that the CLI shows as a message in parts, which has no line about the help. */
 export const drawnError = (worded: Worded, drawn: Drawn): UsageError => new UsageError(worded(MENU_TEXTS.en), worded, drawn);
 
+/** The same for a command used right that rein will not carry out. */
+export const drawnRefused = (worded: Worded, drawn: Drawn): RefusedError => new RefusedError(worded(MENU_TEXTS.en), worded, drawn);
+
 /**
  * A one-line error as a message for a terminal (ADR 0032): its mark in place of `rein:`, and the command it ends with,
  * or the one that shows the usage when `help` says so, alone on its line.

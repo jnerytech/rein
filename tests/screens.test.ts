@@ -138,6 +138,9 @@ const SCREENS: [string, (texts: MenuTexts) => Message][] = [
   ['a command with no team at all', (t) => t.commandErrors.noTeamShown()],
   ['a resume with only teams that were stopped', (t) => t.commandErrors.stoppedOnlyShown(['shop-review-04', 'shop-review-03', 'shop-review-02', 'shop-review-01'])],
   ['a one-line error', (t) => errorShown(t.commandErrors.badEffort, true, t)],
+  ['a stopped team that a command would start sessions in', (t) => t.commandErrors.stoppedShown('shop-review-01')],
+  ['a member that was removed', (t) => t.commandErrors.removedShown('developer-01', 'shop-review-01')],
+  ['the warning nobody accepted', (t) => t.commandErrors.bypassShown(join(homedir(), 'shop'), join(homedir(), '.claude'))],
   ['an error that ends with the usage', (t) => errorShown(t.commandErrors.whichMember('rein team remove <member> [--run <run>]'), true, t)],
 ];
 
