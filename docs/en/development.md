@@ -100,7 +100,7 @@ install fails, so push it soon after `main`. When the release is out, write the 
 of its own, since a tag can be moved and a commit cannot:
 
 ```sh
-node scripts/release-entry.mjs pin
+node scripts/release-entry.mjs pin "$(git rev-parse --verify 'refs/tags/v0.35.0^{commit}')"
 git commit .claude-plugin/marketplace.json -m "Pin the marketplace to v0.35.0"
 git push origin main
 ```

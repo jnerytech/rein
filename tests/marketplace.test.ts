@@ -61,14 +61,17 @@ describe('the marketplace', () => {
     expect([read(repo, PLUGIN).version, entry(repo).source.ref, entry(repo).source.sha]).toEqual(['9.0.0', 'v9.0.0', undefined]);
     expect(script('check', 'v9.0.0').status).toBe(0);
     expect(script('check', 'v9.0.1').status).toBe(1);
-    // No tag yet: nothing to pin to.
-    expect(script('pin').status).not.toBe(0);
+    // No commit given, as when the tag is not there yet and git prints none.
+    expect(script('pin', '').status).toBe(1);
+    expect(script('pin', 'v9.0.0').status).toBe(1);
+    expect(entry(repo).source.sha).toBeUndefined();
 
     sh(repo, 'add', '-A');
     sh(repo, 'commit', '--quiet', '-m', 'release');
     sh(repo, 'tag', '-a', 'v9.0.0', '-m', 'v9.0.0');
-    expect(script('pin').status).toBe(0);
-    expect(entry(repo).source.sha).toBe(execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim());
+    const commit = execFileSync('git', ['-C', repo, 'rev-parse', '--verify', 'refs/tags/v9.0.0^{commit}'], { encoding: 'utf8' }).trim();
+    expect(script('pin', commit).status).toBe(0);
+    expect(entry(repo).source.sha).toBe(commit);
     // Pinned after the tag, never in the commit that is tagged.
     expect(script('check', 'v9.0.0').status).toBe(1);
 

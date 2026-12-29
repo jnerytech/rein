@@ -100,7 +100,7 @@ instalação falha, então envie a tag logo depois da `main`. Com a versão publ
 num commit próprio, porque uma tag pode ser movida e um commit não:
 
 ```sh
-node scripts/release-entry.mjs pin
+node scripts/release-entry.mjs pin "$(git rev-parse --verify 'refs/tags/v0.35.0^{commit}')"
 git commit .claude-plugin/marketplace.json -m "Pin the marketplace to v0.35.0"
 git push origin main
 ```
