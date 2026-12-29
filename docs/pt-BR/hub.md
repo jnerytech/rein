@@ -115,7 +115,8 @@ A líder lê o contexto do projeto, e a configuração da equipe, quando começa
 novo com o que mudou, quando o turno da líder termina. O seu terminal sai da líder e pergunta o que está esperando:
 
 - **Uma configuração que uma sessão rascunhou** com `/rein:setup` ou `rein setup save`, como o `rein team resume` mostra.
-- **Arquivos de contexto alterados fora de uma revisão**, cada um com a diferença. Um sim os carrega. Sem ele, nada reinicia.
+- **Arquivos de contexto e personas do projeto alterados fora de uma revisão**, cada um com a diferença. Um sim os carrega.
+  Sem ele, nada reinicia.
 
 Depois o rein fecha a líder, reinicia os membros ociosos cujo contexto mudou (e nomeia um ocupado, com o comando para
 depois) e abre a líder na mesma conversa. Quando nada espera, ele pergunta se abre a líder de novo ou segue como está. O

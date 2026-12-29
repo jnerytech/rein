@@ -115,7 +115,8 @@ A lead reads the project's context, and the setup of the team, when it starts. I
 it again with what changed, once the lead's turn is over. Your terminal leaves the lead and asks what waits:
 
 - **A setup a session drafted** with `/rein:setup` or `rein setup save`, as `rein team resume` shows it.
-- **Context files changed outside a review**, each with its difference. A yes loads them. Without one, nothing restarts.
+- **Context files and project personas changed outside a review**, each with its difference. A yes loads them. Without one,
+  nothing restarts.
 
 Then rein closes the lead, restarts the idle members whose context changed (it names a busy one, with the command for
 later) and opens the lead with the same conversation. When nothing waits, it asks whether to open the lead again or to go

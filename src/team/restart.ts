@@ -102,7 +102,7 @@ async function askContext(asking: Asking): Promise<Answer> {
     ports.out.show(attention(t.changedMeanwhile));
     return 'held';
   }
-  markContextSeen(run.cwd, changes.map((file) => ({ layer: file.layer, name: file.name, text: file.now })), ports.env, (line) => ports.out.warn(line));
+  markContextSeen(run.cwd, changes.map((file) => ({ layer: file.layer, name: file.name, lang: file.lang, text: file.now })), ports.env, (line) => ports.out.warn(line));
   return 'yes';
 }
 

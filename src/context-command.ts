@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve, sep, toNamespacedPath } from 'node:pa
 import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
 import { unknownPersona } from './args.js';
-import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectName, readContextFile } from './context.js';
+import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectName, readContextFile, projectPersonaFiles, readPersonaText } from './context.js';
 import { byCode } from './by-code.js';
 import { configPathProblem } from './rein-path.js';
 import { checkoutRoot, git, projectReinDir } from './locations.js';
@@ -563,8 +563,12 @@ export function contextPrevDir(cwd: string, env: NodeJS.ProcessEnv = process.env
 
 const textHash = (text: string): string => createHash('sha256').update(text).digest('hex');
 
-/** The copy of the text last seen of a context file, by `<layer>/<name>.md`: what a later difference is shown against. */
-const seenCopy = (env: NodeJS.ProcessEnv, key: string, file: string): string => join(projectKeyDir(key, env), 'context-seen', file.replace('/', '-'));
+/** The key of a file seen: `<layer>/<name>.md` for context, `<layer>/personas/<lang>/<name>.md` for a persona. */
+const seenKey = (layer: ContextLayer, name: string, lang?: string): string => (lang === undefined ? `${layer}/${name}.md` : `${layer}/personas/${lang}/${name}.md`);
+const isPersonaKey = (file: string): boolean => file.includes('/personas/');
+
+/** The copy of the text last seen of such a file, by its key: what a later difference is shown against. */
+const seenCopy = (env: NodeJS.ProcessEnv, key: string, file: string): string => join(projectKeyDir(key, env), 'context-seen', file.replaceAll('/', '-'));
 
 function dropSeenCopy(env: NodeJS.ProcessEnv, key: string, file: string): void {
   try {
@@ -583,27 +587,34 @@ function keepSeenCopy(env: NodeJS.ProcessEnv, key: string, file: string, text: s
   }
 }
 
+/** Marks a project persona file that the person kept in a review as seen, one removed included; any other path is let be. */
+export function markPersonaSeen(cwd: string, path: string, text: string | undefined, env: NodeJS.ProcessEnv, warn: (line: string) => void): void {
+  const found = contextDirs(checkoutRoot(cwd), lookupProject(cwd, env).key, env).find(([layer, dir]) => layer !== 'global' && dirname(dirname(path)) === dirname(dir));
+  if (found) markContextSeen(cwd, [{ layer: found[0], name: basename(path, '.md'), lang: basename(dirname(path)), text }], env, warn);
+}
+
 /**
  * Records the text of these context files as seen: the hash for the detection of a change made outside rein, and, for
  * the repository layer, the hash the notice of new repository context knows (`seenRepo`). One with no text was removed
  * and is forgotten. A project that seems to have moved records nothing.
  */
-export function markContextSeen(cwd: string, files: readonly { layer: ContextLayer; name: string; text?: string }[], env: NodeJS.ProcessEnv, warn: (line: string) => void): void {
+export function markContextSeen(cwd: string, files: readonly { layer: ContextLayer; name: string; lang?: string; text?: string }[], env: NodeJS.ProcessEnv, warn: (line: string) => void): void {
   const project = lookupProject(cwd, env);
   if (project.moved || !files.length) return;
   const record = readRecord(recordFile(env, project.key));
   const seenContext = { ...record?.seenContext };
   let seenRepo = record?.seenRepo;
-  for (const { layer, name, text } of files) {
+  for (const { layer, name, lang, text } of files) {
+    const key = seenKey(layer, name, lang);
     if (text === undefined) {
-      delete seenContext[`${layer}/${name}.md`];
-      dropSeenCopy(env, project.key, `${layer}/${name}.md`);
+      delete seenContext[key];
+      dropSeenCopy(env, project.key, key);
       continue;
     }
     const hash = textHash(text);
-    seenContext[`${layer}/${name}.md`] = hash;
-    keepSeenCopy(env, project.key, `${layer}/${name}.md`, text);
-    if (layer === 'repo') {
+    seenContext[key] = hash;
+    keepSeenCopy(env, project.key, key, text);
+    if (layer === 'repo' && lang === undefined) {
       const file = repoContextFile(name);
       const known = [seenRepo?.[file] ?? []].flat();
       if (!known.includes(hash)) seenRepo = { ...seenRepo, [file]: [...known, hash] };
@@ -626,6 +637,11 @@ function contextTexts(cwd: string, personas: ReadonlySet<string>, key: string, e
       }
     }
   }
+  // Every persona of the project's, whoever asks: a session's `personas` may name none of them.
+  for (const file of projectPersonaFiles(checkoutRoot(cwd), key, env)) {
+    const text = readPersonaText(file.path);
+    if (text !== undefined) texts[seenKey(file.layer, file.name, file.lang)] = text;
+  }
   return texts;
 }
 
@@ -636,16 +652,18 @@ function besideSeen(cwd: string, personas: ReadonlySet<string>, key: string, env
   const record = readRecord(recordFile(env, key));
   const seen = record?.seenContext;
   // The repository's files also count as seen for every content the notice of new repository context knows.
-  const known = (file: string): boolean => seen?.[file] === now[file] || [record?.seenRepo?.[repoContextFile(basename(file, '.md'))] ?? []].flat().includes(now[file]!);
+  const known = (file: string): boolean => seen?.[file] === now[file] || (!isPersonaKey(file) && [record?.seenRepo?.[repoContextFile(basename(file, '.md'))] ?? []].flat().includes(now[file]!));
   return { texts, now, seen, known };
 }
 
 /** The file a key of the record names, among the layers of this checkout and `personas`; undefined when it is none of them. */
-function seenFile(key: string, dirs: ReadonlyMap<ContextLayer, string>, personas: ReadonlySet<string>): { layer: ContextLayer; name: string; path: string } | undefined {
-  const [, layer, name] = /^(global|project|repo)\/([a-z0-9-]+)\.md$/.exec(key) ?? [];
+function seenFile(key: string, dirs: ReadonlyMap<ContextLayer, string>, personas: ReadonlySet<string>): { layer: ContextLayer; name: string; lang?: string; path: string } | undefined {
+  const [, layer, lang, name] = /^(global|project|repo)\/(?:personas\/([a-z]{2}(?:-[A-Z]{2})?)\/)?([a-z0-9-]+)\.md$/.exec(key) ?? [];
   const dir = dirs.get(layer as ContextLayer);
+  if (dir === undefined) return undefined;
+  if (lang !== undefined) return { layer: layer as ContextLayer, name: name!, lang, path: join(dirname(dir), lang, `${name}.md`) };
   // A name that is none of rein's is not in a record rein wrote.
-  if (dir === undefined || (name !== 'all' && !personas.has(name!))) return undefined;
+  if (name !== 'all' && !personas.has(name!)) return undefined;
   return { layer: layer as ContextLayer, name: name!, path: join(dir, `${name}.md`) };
 }
 
@@ -664,6 +682,8 @@ function isGone(path: string): boolean {
  */
 export interface UnseenContext {
   layer: ContextLayer;
+  /** A persona file's language; none for a context file. */
+  lang?: string;
   name: string;
   path: string;
   isNew: boolean;
@@ -685,7 +705,8 @@ export function unseenContextChanges(cwd: string, personas: ReadonlySet<string>,
   const files = [...new Set([...Object.keys(texts).filter((file) => !known(file)), ...Object.keys(seen).filter((file) => !(file in texts))])];
   return files.toSorted(byCode).flatMap((file) => {
     const found = seenFile(file, dirs, personas);
-    if (!found || (repoOnly && found.layer === 'global')) return [];
+    // A persona none of these sessions runs waits for one that does.
+    if (!found || (repoOnly && found.layer === 'global') || (found.lang !== undefined && !personas.has(found.name))) return [];
     const copy = safeRead(seenCopy(env, project.key, file));
     // A copy that is not the text that was recorded says nothing of what was seen.
     const before = 'text' in copy && textHash(copy.text) === seen[file] ? copy.text : undefined;
@@ -722,8 +743,9 @@ export function announceContextChanges(cwd: string, personas: ReadonlySet<string
     if (files.length) warn(line(files.join(', ')));
   };
   if (!seen) say(keys.filter((key) => !known(key)), texts.baseline);
-  say(changed, texts.changed);
-  say(fresh, texts.notReviewed);
+  say(changed.filter((key) => !isPersonaKey(key)), texts.changed);
+  say(fresh.filter((key) => !isPersonaKey(key)), texts.notReviewed);
+  say([...changed, ...fresh].filter(isPersonaKey), texts.personas);
   for (const file of keys) keepSeenCopy(env, project.key, file, found[file]!);
   for (const file of gone) dropSeenCopy(env, project.key, file);
   const seenContext = { ...Object.fromEntries(Object.entries(seen ?? {}).filter(([key]) => !gone.includes(key))), ...now };

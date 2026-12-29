@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { RepoFileTexts } from './menu-texts.js';
 import { tildePath } from './file-place.js';
+import { safeRead } from './fs-util.js';
 import { git, home, projectReinDir, realRoot, reinConfigDir } from './locations.js';
 import { readBlock } from './blocks.js';
 import { DEFAULT_LANG } from './options.js';
@@ -120,6 +121,55 @@ export function readContextFile(path: string): string | undefined {
     if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
     throw err;
   }
+}
+
+/** A persona file of a layer: `<layer's root>/personas/<lang>/<name>.md`. */
+export interface PersonaFile {
+  layer: ContextLayer;
+  lang: string;
+  name: string;
+  path: string;
+}
+
+/** The text of the persona file at `path`; undefined for what is none, a context file included, or what rein reads through no link. */
+export function readPersonaText(path: string): string | undefined {
+  const folder = dirname(path);
+  const root = dirname(dirname(folder));
+  const parts = [basename(dirname(folder)), basename(folder), basename(path)];
+  try {
+    if (basename(root) === '.rein' ? reinPathProblem(dirname(root), ...parts) : configPathProblem(root, ...parts)) return undefined;
+  } catch {
+    return undefined;
+  }
+  const found = safeRead(path, MAX_CONTEXT_FILE_BYTES);
+  return 'text' in found && hasHeader(found.text) ? found.text : undefined;
+}
+
+/**
+ * The files that can be personas in the project's own layers, the repository's and the user's for this project, in every
+ * language: by name alone, so `readPersonaText` says which are. A built-in's name is never one (ADR 0017).
+ */
+export function projectPersonaFiles(checkout: string, key: string, env: NodeJS.ProcessEnv = process.env): PersonaFile[] {
+  const builtins = complementNames();
+  const list = (dir: string): string[] => {
+    try {
+      return readdirSync(dir);
+    } catch {
+      return [];
+    }
+  };
+  return contextDirs(checkout, key, env)
+    .filter(([layer]) => layer !== 'global')
+    .flatMap(([layer, dir]) =>
+      list(dirname(dir))
+        .filter((lang) => /^[a-z]{2}(-[A-Z]{2})?$/.test(lang))
+        .flatMap((lang) =>
+          list(join(dirname(dir), lang)).flatMap((file) => {
+            const name = /^([a-z0-9-]+)\.md$/.exec(file)?.[1];
+            return name === undefined || name === 'all' || builtins.has(name) ? [] : [{ layer, lang, name, path: join(dirname(dir), lang, file) }];
+          }),
+        ),
+    );
 }
 
 export function lineCount(text: string): number {

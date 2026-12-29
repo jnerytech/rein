@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { announceContextChanges, markContextSeen, unseenContextChanges } from '../../src/context-command.js';
+import { announceContextChanges, markContextSeen, markPersonaSeen, unseenContextChanges } from '../../src/context-command.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { savePlan } from '../../src/setup/plan.js';
 import { restartRequestPath, waitingDir } from '../../src/shared/restart-files.js';
@@ -14,6 +14,7 @@ import { leadSessionId } from '../../src/team/lead-place.js';
 import { leadOpensAgain, markReopened, markWaiting, takeRestartRequest } from '../../src/team/lead-wait.js';
 import { stateDir } from '../../src/team/registry.js';
 import { restartLead, restartWaits } from '../../src/team/restart.js';
+import { isContextOutOfDate, sessionContext } from '../../src/team/session-record.js';
 import { startTeam } from '../../src/team/start.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { write } from '../fakes/repo.js';
@@ -216,6 +217,57 @@ describe('a lead in tmux', () => {
     expect([...restarted]).toEqual([MEMBER, LEAD]);
     expect(w.ports.host.starts.at(-1)!.spec.argv).toContain('--restarted');
     expect(unseenContextChanges(w.cwd, new Set(['lead', 'tester']), w.ports.env)).toEqual([]);
+  });
+
+  it('shows a change to a project persona of the team on the same screen, and a yes marks it seen', async () => {
+    const w = world();
+    const file = join(w.cwd, '.rein', 'personas', 'en', 'scribe.md');
+    const persona = (body: string): string => `---\nname: scribe\ndescription: Writes things down\n---\n${body}\n`;
+    write(file, persona('Write it down.'));
+    announceContextChanges(w.cwd, new Set(['lead']), w.ports.env, MENU_TEXTS.en.contextReview.announce, () => {});
+    write(file, persona('Write nothing down.'));
+    // One the team does not run waits for a team that does.
+    expect(unseenContextChanges(w.cwd, new Set(['lead', 'tester']), w.ports.env)).toEqual([]);
+    expect(unseenContextChanges(w.cwd, new Set(['scribe']), w.ports.env).map((one) => [one.name, one.lang])).toEqual([['scribe', 'en']]);
+
+    w.ports.runs.update(RUN, (r) => {
+      r.members[0]!.persona = 'scribe';
+    });
+    const { type, screen } = person();
+    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
+    await type(DOWN, '\r');
+    await done;
+    expect(screen()).toContain('Changed: .rein/personas/en/scribe.md');
+    expect(screen()).toContain('Write nothing down.');
+    expect(unseenContextChanges(w.cwd, new Set(['scribe']), w.ports.env)).toEqual([]);
+  });
+
+  it('a persona file the person kept in a review of rein is seen, and another file is let be', () => {
+    const w = world();
+    changedContext(w, 'a', 'a');
+    const file = join(w.cwd, '.rein', 'personas', 'en', 'scribe.md');
+    const text = '---\nname: scribe\ndescription: d\n---\nOne.\n';
+    write(file, text);
+    markPersonaSeen(w.cwd, file, text, w.ports.env, () => {});
+    markPersonaSeen(w.cwd, join(w.cwd, 'personas', 'en', 'other.md'), text, w.ports.env, () => {});
+    expect(unseenContextChanges(w.cwd, new Set(['scribe']), w.ports.env)).toEqual([]);
+  });
+
+  it('a start says once of a project persona it has no record of, and a session of it is out of date when it changes', () => {
+    const w = world();
+    const file = join(w.cwd, '.rein', 'personas', 'en', 'scribe.md');
+    write(file, '---\nname: scribe\ndescription: d\n---\nOne.\n');
+    changedContext(w, 'a', 'a');
+    const said: string[] = [];
+    const announce = () => announceContextChanges(w.cwd, new Set(['lead']), w.ports.env, MENU_TEXTS.en.contextReview.announce, (line) => said.push(line));
+    announce();
+    announce();
+    expect(said).toEqual(['rein: project personas new or changed outside rein: repo/personas/en/scribe.md.']);
+    const context = sessionContext(w.cwd, 'scribe', w.ports.env);
+    expect(context.files).toContain(file);
+    expect(isContextOutOfDate(context)).toBe(false);
+    write(file, '---\nname: scribe\ndescription: d\n---\nTwo.\n');
+    expect(isContextOutOfDate(context)).toBe(true);
   });
 
   it('restarts nothing without an answer for the changed file, and attaches again', async () => {

@@ -116,6 +116,7 @@ export const contextEn = {
       baseline: (files: string): string => `rein: context files taken as they are now: ${files}. rein tells you when one changes outside rein; rein context status shows them.`,
       changed: (files: string): string => `rein: the context of ${files} changed outside rein. rein context status shows what is there.`,
       notReviewed: (files: string): string => `rein: context not reviewed in rein: ${files}. rein context status shows what is there.`,
+      personas: (files: string): string => `rein: project personas new or changed outside rein: ${files}.`,
     },
   },
   contextOffer: {
@@ -286,6 +287,7 @@ export const contextPt: typeof contextEn = {
       baseline: (files: string): string => `rein: arquivos de contexto tomados como estão agora: ${files}. O rein avisa quando um mudar fora do rein; rein context status mostra todos.`,
       changed: (files: string): string => `rein: o contexto de ${files} mudou fora do rein. rein context status mostra o que há.`,
       notReviewed: (files: string): string => `rein: contexto que não passou pela revisão do rein: ${files}. rein context status mostra o que há.`,
+      personas: (files: string): string => `rein: personas do projeto novas ou alteradas fora do rein: ${files}.`,
     },
   },
   contextOffer: {
