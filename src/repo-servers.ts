@@ -72,7 +72,7 @@ export const spelledOut = (text: string): string =>
 const codes = (char: string): string => char.split('').map((unit) => String.raw`\u${unit.codePointAt(0)!.toString(16).padStart(4, '0')}`).join('');
 
 /** Text of the repository's inside a line of rein's: spelled out, its line breaks too, so it cannot write a line of its own. */
-const inLine = (text: string): string => spelledOut(text).replaceAll('\n', codes('\n'));
+export const inLine = (text: string): string => spelledOut(text).replaceAll('\n', codes('\n'));
 
 /** A repository writes these names, so a line cannot grow without end: the first few, each cut, and the rest as a number. */
 const MOST_NAMED = 10;

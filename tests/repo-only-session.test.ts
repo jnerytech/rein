@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/args.js';
 import { buildClaudeArgs, formatCommand, PROMPT_FILE_PREFIX } from '../src/command.js';
@@ -367,6 +367,16 @@ describe('what the start of an isolated session says', () => {
     vi.restoreAllMocks();
     add(home);
     expect(started(repo).said).toContain('Your own setup is left out.');
+  });
+
+  it('names the text above the project by its whole path, however long', () => {
+    const { above } = world();
+    const long = join(above, 'a-folder-with-a-name-far-longer-than-sixty-characters-as-a-clone-may-have');
+    const repo = join(long, 'repo');
+    mkdirSync(repo, { recursive: true });
+    sh(repo, 'init', '-q');
+    write(join(long, 'AGENTS.md'), 'x');
+    expect(started(repo).said).toContain('as-a-clone-may-have/AGENTS.md'.replaceAll('/', sep));
   });
 
   it('names a text above the project, which it does not read, though they have nothing else', () => {

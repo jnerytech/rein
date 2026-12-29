@@ -226,8 +226,9 @@ describe('the first start of an isolated project', () => {
   });
 
   it('keeps for the project that the person chose their whole setup, and answers nothing else', async () => {
-    const { answer, list, repo, env } = world();
+    const { answer, list, repo, env, printed } = world();
     expect((await answer([DOWN, DOWN, DOWN, ENTER])).got).toBe('own');
+    expect(printed().replaceAll(/\s+/g, ' ')).toContain('To turn it back: rein, Project settings.');
     // Kept for the project, so no start after this one is isolated, and none shows the screen.
     expect(isProjectIsolated(repo, env)).toBe(false);
     expect(list().answered).toBe(false);

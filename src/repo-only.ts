@@ -23,7 +23,7 @@ import { attention, type Message } from './message.js';
 import { hasConnectors, ownServers, whyNoStart } from './own-servers.js';
 import { withoutUserPersonas, type PersonaCatalog } from './personas.js';
 import { projectFiles, type Ask } from './project-connection.js';
-import { type AskAbout, askServers, type JudgedServer, judgeServers, keptAnswers, namedServers, namedSome, readRepositoryServers, type RepoServer, type ServerRules, type ServerState } from './repo-servers.js';
+import { type AskAbout, askServers, inLine, type JudgedServer, judgeServers, keptAnswers, namedServers, namedSome, readRepositoryServers, type RepoServer, type ServerRules, type ServerState } from './repo-servers.js';
 import { refused } from './say.js';
 
 type Json = Record<string, unknown>;
@@ -723,7 +723,8 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
   const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
   const leftOutServers = (t: MenuTexts): string[] => (company ? [] : serverLines(t, false, servers.filter((server) => server.state !== 'pass')));
   const said: RepoOnlySession['said'] = (t, typed, flag = {}, ofRein = [], more = []) => {
-    const above = namedSome(t, textsAbove(checkout, claudeConfigDir(env)));
+    // Never cut: the end of a path is the file it names.
+    const above = namedSome(t, textsAbove(checkout, claudeConfigDir(env)), 0, (path) => inLine(path));
     const lines = [
       ...(above === undefined ? [] : [t.repoOnly.above(above)]),
       ...leftOutLines(passed, guards, t),

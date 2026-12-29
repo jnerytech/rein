@@ -289,6 +289,11 @@ function leave(due: Due): undefined {
   return undefined;
 }
 
+/** Kept for the project, as the setting "Isolated" is; `rein bring` says so from then on. */
+function keepOwn(due: Due): void {
+  if (saidKept(setProjectIsolated(due.cwd, due.env, false), due)) sayLine(due.texts.bring.screen.ownKept);
+}
+
 /** The question, until it is answered or left. */
 async function askWhatComesIn(what: Sorted, due: Due, resume: boolean): Promise<'own' | undefined> {
   const { things, variables, opencode, texts } = due;
@@ -306,8 +311,7 @@ async function askWhatComesIn(what: Sorted, due: Due, resume: boolean): Promise<
     if (answer === 'cancel') throw new MenuCancelled();
     if (answer === 'leave') return leave(due);
     if (answer === 'own') {
-      // Kept for the project, as the setting "Isolated" is; `rein bring` says so from then on.
-      saidKept(setProjectIsolated(due.cwd, due.env, false), due);
+      keepOwn(due);
       return 'own';
     }
     const picks = answer === 'choose' ? await chooseOneByOne(what, things, variables, opencode, texts) : [...what.guards, ...what.kept, ...(answer === 'cited' ? what.cited : [])];
