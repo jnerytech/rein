@@ -467,13 +467,17 @@ function bringBack(written: TeamRun, resume: Resume, catalog: PersonaCatalog, op
   // Before any session starts: merged branches go back to the base, work in progress stays (ADR 0005, section 4).
   // A worktree that is gone is said after the members started: most are made again with them.
   const swept = written.options.worktrees ? sweepRun(written.run, ports, { goneLater: true, quiet: true }) : [];
-  const tier = retuned && { tier: change!.tier!, retuned, restarts: noRestarts() };
+  // The ones that stay up run with the old tier until they restart: named from here on, so that a resume cut short says so.
+  const stayedUp = new Set(decision.members.filter((p) => p.action === 'keep').map((p) => p.member.name));
+  const onOldTier = retuned?.members.filter((m) => stayedUp.has(m.name)) ?? [];
+  const tier = retuned && { tier: change!.tier!, retuned, restarts: { ...noRestarts(), rest: onOldTier.map((m) => m.name) } };
   let hasRows = false;
   let isCutShort = true;
   try {
     // Before the lead takes this terminal.
     teamReview(written, ports);
     const result = runPlan(plan, ports);
+    for (const { name, why } of result.unentered) ports.out.show(attention(`${name}: ${why}`));
     if (result.stopped) throw refused((t) => t.teamErrors.stoppedWhileResuming(written.run, result.started.join(', ')));
     const run = result.run!;
     const brought = whoIsBack(run, resume, result);
@@ -481,11 +485,9 @@ function bringBack(written: TeamRun, resume: Resume, catalog: PersonaCatalog, op
     const hasLead = decision.lead.action !== 'open' || isInteractive(opts);
     ports.out.show(resumedMessage(run, { ...brought, swept, hasLead, quota: quotaNote(run) }, ports));
     hasRows = true;
-    for (const { name, why } of result.unentered) ports.out.show(attention(`${name}: ${why}`));
-    // The ones that stayed up run with the old tier: restarted as `rein team set` does, or told when they are busy.
-    const stayedUp = new Set(decision.members.filter((p) => p.action === 'keep').map((p) => p.member.name));
+    // Restarted as `rein team set` does, or told when they are busy.
     const words = textsFor(run.options.lang).change;
-    if (tier) restartForTier(run.run, tier.retuned.members.filter((m) => stayedUp.has(m.name)), words, catalog, ports, tier.restarts);
+    if (tier) restartForTier(run.run, onOldTier, words, catalog, ports, tier.restarts);
     isCutShort = false;
     return { run, resumed: brought.resumed, fresh: brought.fresh };
   } finally {

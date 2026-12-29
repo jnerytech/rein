@@ -105,6 +105,15 @@ describe('rein team resume --tier', () => {
     expect(t.fake.execs).toEqual([]);
   });
 
+  it('names the members still on the old tier when a member that was down cannot start', () => {
+    const t = team(['developer-01']);
+    t.ports.host.start = () => {
+      throw new Error('no room');
+    };
+    expect(() => t.resume({ tier: 'low' })).toThrow('no room');
+    expect(linesOf(t.fake.info)).toContain('  Not known to have the new tier: developer-01. See how they are with rein team status.');
+  });
+
   it('with no change asked, writes and says nothing about a tier', () => {
     const t = team();
     t.resume();
