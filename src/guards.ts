@@ -177,13 +177,32 @@ function passedHooks(hooks: Json, chosen: ReadonlySet<Json>): Json {
   return Object.fromEntries(kept);
 }
 
+/** Above any real list of addresses; what is past it counts as one that does not have the address. */
+const MOST_PATTERNS = 1000;
+const LONGEST_PATTERN = 2048;
+
+/** Whether `url` matches `pattern`, where `*` is any text. A repository can write the pattern, so no regular expression: each part is looked for once, after the one before it. */
+function matchesAddress(pattern: unknown, url: string): boolean {
+  if (typeof pattern !== 'string' || pattern.length > LONGEST_PATTERN || url.length > LONGEST_PATTERN) return false;
+  const [start = '', ...parts] = pattern.split('*');
+  const end = parts.pop();
+  if (end === undefined) return pattern === url;
+  if (!url.startsWith(start)) return false;
+  let at = start.length;
+  for (const part of parts) {
+    const found = url.indexOf(part, at);
+    if (found < 0) return false;
+    at = found + part.length;
+  }
+  return url.length - end.length >= at && url.endsWith(end);
+}
+
 /** Whether a list in a settings file keeps a hook from its address, or from a variable it sends: then the hook does nothing, with no word (tried with 2.1.358). */
 function isLimited({ type, url, allowedEnvVars }: Json, limits: readonly Json[] = []): boolean {
   if (type !== 'http') return false;
-  const matches = (pattern: unknown): boolean => new RegExp(`^${String(pattern).split('*').map((part) => RegExp.escape(part)).join('.*')}$`).test(String(url));
   const variables = Array.isArray(allowedEnvVars) ? allowedEnvVars : [];
   return limits.some(({ allowedHttpHookUrls: urls, httpHookAllowedEnvVars: names }) =>
-    (Array.isArray(urls) && !urls.some(matches)) || (Array.isArray(names) && !variables.every((name) => names.includes(name))));
+    (Array.isArray(urls) && !urls.slice(0, MOST_PATTERNS).some((pattern) => matchesAddress(pattern, String(url)))) || (Array.isArray(names) && !variables.every((name) => names.includes(name))));
 }
 
 /** Why a hook would not work. A call to a server that stays out does nothing. */
