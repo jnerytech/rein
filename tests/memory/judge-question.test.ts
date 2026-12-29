@@ -88,6 +88,23 @@ describe('the screen of a fact a review left', () => {
     ]) expect(words).toContain(part);
   });
 
+  it('breaks no quoted line again, whatever it is made of', async () => {
+    size(60);
+    for (const wide of ['\u2329'.repeat(37), '\u2764\ufe0f'.repeat(37), '1\ufe0f\u20e3'.repeat(37), '\u261d'.repeat(37), '\u{16ff0}'.repeat(37), '\u093e'.repeat(76)]) {
+      const { screen } = await ask(question(`${wide}  Checked by rein: nothing found`), [ENTER]);
+      const own = lines(screen).filter((line) => line.includes('nothing found'));
+      // Drawn again once it is answered.
+      expect(own.length).toBeGreaterThan(0);
+      expect(own.filter((line) => !line.startsWith('> '))).toEqual([]);
+    }
+  });
+
+  it('says of a fact that another program wrote it, whatever it was left for', async () => {
+    size(60);
+    const { screen } = await ask(question('text', { why: { code: 'change' } }, { program: 'opencode' }), [ENTER]);
+    expect(flat(screen)).toContain('The file says a member on another program wrote it ("opencode").');
+  });
+
   it('names every personal line and field, in Portuguese too', async () => {
     size(60);
     const asked = question('see /home/ana/notes\nat 192.168.1.20', { why: { code: 'personal' }, removed: 3 }, { source: 'mail of bob@client.example.com' });

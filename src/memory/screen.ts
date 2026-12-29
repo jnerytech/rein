@@ -27,11 +27,18 @@ export interface Question<T> {
 
 const columns = (): number => process.stderr.columns || 80;
 
-/** How many columns a character takes, never fewer than a terminal gives it. */
-function widthOf(char: string): number {
-  if (/\p{M}/u.test(char)) return 0;
+/**
+ * How many columns a character takes, never fewer than a terminal or clack gives it: too wide only breaks a line early,
+ * too narrow lets one be broken again, and the rest of it starts with no mark.
+ */
+export function widthOf(char: string): number {
   const code = char.codePointAt(0)!;
-  return /\p{Emoji_Presentation}/u.test(char) || (code >= 0x1100 && !(code >= 0x2000 && code < 0x2e80)) ? 2 : 1;
+  // It makes a symbol before it an emoji, which is two columns wide.
+  if (code === 0xfe0f) return 1;
+  // The marks that take no column of their own; a spacing mark takes one.
+  if (/[\p{Mn}\p{Me}]/u.test(char)) return 0;
+  // Letters and plain punctuation are one column. Whatever else may be a symbol, an emoji or East Asian counts as two.
+  return code < 0x1100 || (code >= 0x2010 && code <= 0x2027) || (code >= 0x2030 && code <= 0x205e) ? 1 : 2;
 }
 
 const textWidth = (text: string): number => [...text].reduce((sum, char) => sum + widthOf(char), 0);

@@ -4,7 +4,7 @@ import { keyLine, MAX_NOTE_BYTES } from '../notes.js';
 import { personalLine, personalLines, type Personal } from './checks.js';
 import type { Question, Shown } from './judge.js';
 import { named } from './fact-question.js';
-import { askOnScreen, quoted, type Part } from './screen.js';
+import { askOnScreen, quoted, wrapped, type Part } from './screen.js';
 
 type Texts = MenuTexts['memory'];
 type Judge = Texts['judge'];
@@ -99,16 +99,20 @@ function shownParts(t: Judge, { question, who, seen }: JudgeAsked, file: Shown):
   return [
     ...(change ? [] : part(t, '', body, 'text', lines)),
     '',
-    t.name(file.name, note.author === undefined ? undefined : named(note.author)),
+    ...wrapped(t.name(file.name, note.author === undefined ? undefined : named(note.author))),
     ...field(t.description, note.description, 'description'),
     ...field(t.source, note.source, 'source'),
     ...field(t.paths, note.paths?.join('\n'), 'paths'),
     ...field(t.check, note.check ? `${note.check.file}: ${note.check.text}` : undefined, 'check'),
     '',
     ...changed,
-    ...reason(t, question, found),
-    ...also,
-    ...unread(t, question),
+    ...[
+      ...reason(t, question, found),
+      // Whatever it was left for, that a program wrote it is said.
+      ...(note.program === undefined || question.why.code === 'program' ? [] : [t.why.program(named(note.program))]),
+      ...also,
+      ...unread(t, question),
+    ].flatMap<Part>((said) => (typeof said === 'string' ? wrapped(said) : [said])),
     ...(found.length ? [t.marked] : []),
     ...(question.removed ? [t.hidden(question.removed)] : []),
     ...(found.length && seen ? [t.gitSees] : []),
