@@ -11,7 +11,7 @@ import { onlyTheirs, outOfTheRepository } from './own-file.js';
 import { lookupProject, originRemote, projectKeyDir } from './project.js';
 
 /** Programs and rein's own instructions: read from where the person has them at each start. */
-export const NAMED_KINDS = ['hook', 'plugin', 'server', 'instructions', 'connectors'] as const;
+export const NAMED_KINDS = ['hook', 'plugin', 'server', 'instructions'] as const;
 /** Texts: the project gets a copy, which can be edited for it. `account-skill` is one of the claude.ai account. */
 export const COPIED_KINDS = ['skill', 'account-skill', 'agent', 'command', 'claude-md'] as const;
 export type NamedKind = (typeof NAMED_KINDS)[number];
@@ -45,9 +45,11 @@ export interface BringList {
   items: BroughtItem[];
   /** The guards the person was shown and left out. One that changed since is not that one. */
   left: (Thing & { hash: string })[];
+  /** The person's variables that were there, by name, when they answered: one added since does not pass by itself. */
+  variables: string[];
 }
 
-const EMPTY: BringList = { answered: false, asked: 0, items: [], left: [] };
+const EMPTY: BringList = { answered: false, asked: 0, items: [], left: [], variables: [] };
 
 interface Stored extends BringList {
   version: 1;
@@ -100,8 +102,9 @@ export function readBringList(cwd: string, env: NodeJS.ProcessEnv): BringList {
     const data = JSON.parse(read.text) as Partial<Stored>;
     // One entry that is not rein's is enough: nothing in it is taken for an answer.
     if (data.version !== 1 || data.project !== root || !Array.isArray(data.items) || !data.items.every(isItem) || !Array.isArray(data.left) || !data.left.every(isThing)) return EMPTY;
+    if (!Array.isArray(data.variables) || !data.variables.every((name) => typeof name === 'string')) return EMPTY;
     if (!isSameRepository(root, data as Stored)) return EMPTY;
-    return { answered: data.answered === true, asked: typeof data.asked === 'number' ? data.asked : 0, items: data.items, left: data.left };
+    return { answered: data.answered === true, asked: typeof data.asked === 'number' ? data.asked : 0, items: data.items, left: data.left, variables: data.variables };
   } catch {
     return EMPTY;
   }
@@ -125,6 +128,13 @@ export const withItem = (list: BringList, item: BroughtItem): BringList => ({
   items: [...list.items.filter((one) => !isSame(one, item)), item],
   left: list.left.filter((one) => !isSame(one, item)),
 });
+
+/** The names of `kind` in the list. */
+export const namesOf = (list: BringList, kind: BringKind): Set<string> => new Set(list.items.filter((item) => item.kind === kind).map(({ name }) => name));
+
+/** The files of the person's instructions for every project that a session in `cwd` takes: all of them, or in an isolated one those of the list. */
+export const globalInstructions = (repoOnly: boolean | undefined, cwd: string, env: NodeJS.ProcessEnv): ReadonlySet<string> | undefined =>
+  repoOnly ? namesOf(readBringList(cwd, env), 'instructions') : undefined;
 
 /**
  * What the list says of a guard. `unanswered` and `new` (it came after the answer, or changed since it was left out) come in and are

@@ -182,13 +182,14 @@ export function linesLabel(lines: number): string {
 
 /**
  * Where a session of `persona` can take context from, in reading order, whether the files are there or not. Only a built-in
- * persona has a complement: the file of a persona of the user's own is the persona (ADR 0017). With `repoOnly`, none of
- * the user's for every project (ADR 0036, section 1).
+ * persona has a complement: the file of a persona of the user's own is the persona (ADR 0017). With `globals`, only those
+ * of the user's for every project that it names (ADR 0036, section 3).
  */
-export function contextPaths(checkout: string, key: string, persona: string, env: NodeJS.ProcessEnv = process.env, repoOnly = false): [ContextLayer, string][] {
+export function contextPaths(checkout: string, key: string, persona: string, env: NodeJS.ProcessEnv = process.env, globals?: ReadonlySet<string>): [ContextLayer, string][] {
   const names = complementNames().has(persona) ? ['all', persona] : ['all'];
-  const dirs = contextDirs(checkout, key, env).filter(([layer]) => !repoOnly || layer !== 'global');
-  return dirs.flatMap(([layer, dir]) => names.map((name): [ContextLayer, string] => [layer, join(dir, `${name}.md`)]));
+  const files = names.map((name) => `${name}.md`);
+  return contextDirs(checkout, key, env).flatMap(([layer, dir]) =>
+    files.filter((file) => layer !== 'global' || !globals || globals.has(file)).map((file): [ContextLayer, string] => [layer, join(dir, file)]));
 }
 
 /**
@@ -203,11 +204,11 @@ export function loadContext(
   persona: string,
   env: NodeJS.ProcessEnv = process.env,
   texts?: RepoFileTexts,
-  repoOnly = false,
+  globals?: ReadonlySet<string>,
 ): LoadedContext {
   const files: ContextFile[] = [];
   const warnings: string[] = [];
-  for (const [layer, path] of contextPaths(checkout, key, persona, env, repoOnly)) {
+  for (const [layer, path] of contextPaths(checkout, key, persona, env, globals)) {
     try {
       const text = readContextFile(path);
       if (text !== undefined) files.push({ path, layer, lines: lineCount(text), text });

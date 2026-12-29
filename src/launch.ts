@@ -1,10 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { claudeDebugFile } from './log-place.js';
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { typedAgain, unknownPersona } from './args.js';
 import { LocalizedError } from './errors.js';
 import { readBlock, replyInstruction } from './blocks.js';
+import { globalInstructions } from './bring.js';
 import { backgroundFilesDir, backgroundSessions, removeGoneBackgroundFiles } from './background-files.js';
 import { claudeProgram } from './claude-bin.js';
 import { claudeConfigDir } from './claude-store.js';
@@ -367,9 +368,10 @@ interface ReinOwn {
   context: number;
 }
 
-/** The number of the user's context files for every project the sessions of `personas` would have had. */
-function reinOwn(checkout: string, key: string, personas: readonly string[], env: NodeJS.ProcessEnv): ReinOwn {
-  const files = personas.flatMap((persona) => loadContext(checkout, key, persona, env).files.filter((file) => file.layer === 'global').map((file) => file.path));
+/** The number of the user's context files for every project the sessions of `personas` would have had, and that they did not bring. */
+function reinOwn(cwd: string, key: string, personas: readonly string[], env: NodeJS.ProcessEnv): ReinOwn {
+  const brought = globalInstructions(true, cwd, env)!;
+  const files = personas.flatMap((persona) => loadContext(checkoutRoot(cwd), key, persona, env).files.filter((file) => file.layer === 'global' && !brought.has(basename(file.path))).map((file) => file.path));
   return { context: new Set(files).size };
 }
 
@@ -391,7 +393,7 @@ function withProjectContext(
   const cwd = extras.cwd ?? process.cwd();
   // A team's member reads the project's folder, not its worktree's copy: what the person saw, which the member does not write.
   const project = extras.teamFolder ?? cwd;
-  const { files, warnings } = loadContext(checkoutRoot(project), key, persona, extras.env, textsFor(lang).problems.repoFile, repoOnly);
+  const { files, warnings } = loadContext(checkoutRoot(project), key, persona, extras.env, textsFor(lang).problems.repoFile, globalInstructions(repoOnly, project, env));
   for (const warning of warnings) printErr(`rein: ${warning}`);
   const compose = (taken: ContextFile[]) =>
     [prompt, preferences, contextBlock(taken), extras.appendix, tail].filter(Boolean).join('\n\n');
@@ -409,7 +411,7 @@ function withProjectContext(
         `nothing is cut, but consider trimming it (rein context status ${persona})`,
     );
   }
-  return { prompt: compose(taken), files: taken.map((file) => file.path), ...(repoOnly ? { own: reinOwn(checkoutRoot(project), key, [persona], env) } : {}) };
+  return { prompt: compose(taken), files: taken.map((file) => file.path), ...(repoOnly ? { own: reinOwn(project, key, [persona], env) } : {}) };
 }
 
 export interface PrepareExtras {
@@ -554,7 +556,7 @@ export function repoOnlyTeamMessage(
   env: NodeJS.ProcessEnv,
 ): Message {
   const texts = textsFor(lang);
-  const own = reinOwn(checkoutRoot(cwd), lookupProject(cwd, env).key, team.personas, env);
+  const own = reinOwn(cwd, lookupProject(cwd, env).key, team.personas, env);
   return withMore(session.said(texts, []), reinOwnLines(texts, { ...own, personas: team.userPersonas }));
 }
 
@@ -735,7 +737,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   if (team) askTeamCache(settings, extras.cwd ?? process.cwd(), user, connection.address);
   // One memory, rein's own (ADR 0026, section 2); `rein --plain` keeps Claude Code's.
   if (options.persona) settings.autoMemoryEnabled = false;
-  const mcpConfig = withRepositoryServers(options.mcpConfig, repoOnly?.servers ?? []);
+  const mcpConfig = withRepositoryServers(options.mcpConfig, repoOnly?.servers ?? [], repoOnly?.ownServers);
   // A server's definition may hold a key too, and its file is deleted as the settings' is.
   const prefix = filePrefix(options, fromFile, settings, repoOnly?.ofTheUser === true || mcpConfig !== options.mcpConfig);
   refuseDetachedBypass(options, settings, extras.cwd ?? process.cwd(), env, extras.line ?? []);

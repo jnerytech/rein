@@ -257,10 +257,10 @@ export async function askServers(cwd: string, servers: readonly JudgedServer[], 
   }
 }
 
-/** rein's `--mcp-config` with the repository's approved servers beside it, marked to go in a file: a definition may hold a key. */
-export function withRepositoryServers(mcpConfig: string | undefined, servers: readonly JudgedServer[]): string | undefined {
-  const passed = servers.filter((server) => server.state === 'pass').map((server): [string, unknown] => [server.name, server.definition]);
+/** rein's `--mcp-config` with the repository's approved servers and the person's `own` beside it, theirs over one of the same name, marked to go in a file: a definition may hold a key. */
+export function withRepositoryServers(mcpConfig: string | undefined, servers: readonly JudgedServer[], own: readonly RepoServer[] = []): string | undefined {
+  const passed = [...servers.filter((server) => server.state === 'pass'), ...own].map((server): [string, unknown] => [server.name, server.definition]);
   if (passed.length === 0) return mcpConfig;
-  const own = mcpConfig === undefined ? [] : Object.entries((JSON.parse(mcpConfig) as { mcpServers: Json }).mcpServers);
-  return MCP_PRIVATE_PREFIX + JSON.stringify({ mcpServers: Object.fromEntries([...passed, ...own]) });
+  const reins = mcpConfig === undefined ? [] : Object.entries((JSON.parse(mcpConfig) as { mcpServers: Json }).mcpServers);
+  return MCP_PRIVATE_PREFIX + JSON.stringify({ mcpServers: Object.fromEntries([...passed, ...reins]) });
 }

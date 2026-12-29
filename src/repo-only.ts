@@ -6,19 +6,22 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep, win32 } from 'node:path';
+import { type BringList, bringDir, guardDecision, isNamed, isSame, readBringList, type Thing } from './bring.js';
 import { claudeConfigDir, CONVERSATION_ID, transcriptFiles } from './claude-store.js';
-import { anchorSettings, managedMcpFile, PATH_TOOLS } from './claude-settings.js';
+import { anchorSettings, managedMcpFile, managedSettingsFile, PATH_TOOLS } from './claude-settings.js';
 import { HARMLESS_SWITCHES, hasSecret, insideSession, isAccountVar, isModelVar, NETWORK_ENV, PROVIDER_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
+import { contextFolder } from './context.js';
 import { isUnder } from './file-place.js';
-import { type Guards, guardsOf, NO_SAY, type OwnThing, withoutReinPlugin } from './guards.js';
-import { checkoutRoot, physical, reinStateDir, repositoryRoot, runGit } from './locations.js';
+import { type BrokenGuard, type Guards, guardsOf, NO_SAY, type OwnThing, variableNames, withoutReinPlugin } from './guards.js';
+import { checkoutRoot, physical, reinConfigDir, reinStateDir, repositoryRoot, runGit } from './locations.js';
 import { withoutMemoryEntry } from './memory/install.js';
 import { DEFAULT_LANG } from './options.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
 import { attention, type Message } from './message.js';
+import { ownServers, whyNoStart } from './own-servers.js';
 import { withoutUserPersonas, type PersonaCatalog } from './personas.js';
 import { projectFiles, type Ask } from './project-connection.js';
-import { type AskAbout, askServers, type JudgedServer, judgeServers, keptAnswers, namedServers, namedSome, readRepositoryServers, type ServerRules, type ServerState } from './repo-servers.js';
+import { type AskAbout, askServers, type JudgedServer, judgeServers, keptAnswers, namedServers, namedSome, readRepositoryServers, type RepoServer, type ServerRules, type ServerState } from './repo-servers.js';
 import { refused } from './say.js';
 
 type Json = Record<string, unknown>;
@@ -465,7 +468,8 @@ function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; 
 const shownName = (name: string): string => name.replaceAll(/\p{C}/gu, '?');
 
 /** The lines that say which of the user's settings were left out: variables and hooks by number, other keys by name. */
-function leftOutLines({ leftOut, unsureLeftOut, otherHooks: others }: Passed, guards: Guards, t: MenuTexts): string[] {
+function leftOutLines({ leftOut, unsureLeftOut, otherHooks }: Passed, guards: Guards, t: MenuTexts): string[] {
+  const others = otherHooks + guards.moreHooksOut;
   const passes = (key: string): boolean => isRecord(guards.settings.env) && Object.hasOwn(guards.settings.env, key.slice('env.'.length));
   const settingsKeys = leftOut.filter((key) => !key.startsWith('env.') && key !== 'hooks' && !(key in guards.settings));
   const named = namedSome(t, settingsKeys.filter((key) => !unsureLeftOut.has(key)), settingsKeys.filter((key) => unsureLeftOut.has(key)).length);
@@ -479,7 +483,7 @@ function leftOutLines({ leftOut, unsureLeftOut, otherHooks: others }: Passed, gu
 }
 
 /** What the start says of the person's guards: those that are on, those that do not work and why, and what the repository changes for them. */
-function guardLines({ on, broken, quiet, unsure, repositorySets }: Guards, t: MenuTexts): string[] {
+function guardLines({ on, broken, quiet, unsure, repositorySets, newVariables }: Guards, t: MenuTexts): string[] {
   const names = namedSome(t, on);
   return [
     ...(names === undefined ? [] : [t.repoOnly.guardsOn(names)]),
@@ -487,6 +491,17 @@ function guardLines({ on, broken, quiet, unsure, repositorySets }: Guards, t: Me
     ...(quiet.length > 0 ? [t.repoOnly.quietPlugins(namedSome(t, quiet)!)] : []),
     ...(unsure > 0 ? [t.repoOnly.guardsUnsure(unsure)] : []),
     ...(repositorySets.length > 0 ? [t.repoOnly.repositorySets(namedSome(t, repositorySets)!)] : []),
+    ...(newVariables.length > 0 ? [t.repoOnly.newVariables(namedSome(t, newVariables)!)] : []),
+  ];
+}
+
+/** What the start says of what the person brought. */
+function broughtLines({ names, broken, gone }: Brought, replaced: readonly string[], t: MenuTexts): string[] {
+  return [
+    ...(names.length > 0 ? [t.repoOnly.brought(namedSome(t, names)!)] : []),
+    ...(replaced.length > 0 ? [t.repoOnly.ownServerStands(namedServers(t, replaced)!)] : []),
+    ...[...Map.groupBy(broken, ({ why }) => why)].map(([why, some]) => t.repoOnly.broughtBroken(namedSome(t, some.map(({ name }) => name))!, t.repoOnly.guardWhy[why])),
+    ...(gone.length > 0 ? [t.repoOnly.broughtGone(namedSome(t, gone)!)] : []),
   ];
 }
 
@@ -514,9 +529,8 @@ function serverRules(files: readonly OwnFile[], repository: readonly Json[], env
   return { refused: new Set(refused.filter((name) => typeof name === 'string')), secretNetwork: new Set(secret.map(([name]) => name.toUpperCase())) };
 }
 
-/** The repository's servers for a session in `cwd`, each with whether it starts; none where a company's file decides. */
-function judgedServers(cwd: string, env: NodeJS.ProcessEnv, read: ReturnType<typeof sessionFiles>, company: boolean): JudgedServer[] {
-  if (company) return [];
+/** The repository's servers for a session in `cwd`, each with whether it starts. */
+function judgedServers(cwd: string, env: NodeJS.ProcessEnv, read: ReturnType<typeof sessionFiles>): JudgedServer[] {
   const rules = { ...serverRules(read.files, read.repository, env), answers: keptAnswers(cwd, env), width: process.stdout.columns || 80 };
   return judgeServers(readRepositoryServers(cwd, read.checkout), rules);
 }
@@ -537,10 +551,12 @@ export interface RepoOnlySession {
   memoryHook: boolean;
   /** The person's guards that do not work in the session, as a line names them; undefined with none. */
   brokenGuards: (t: MenuTexts) => string | undefined;
-  /** Plugin folders of the person's to give the session, for the guards in them. */
+  /** Plugin folders of the person's to give the session: plugins of their skills folder, and their copies for this project. */
   pluginFolders: string[];
-  /** The repository's MCP servers, as `.mcp.json` was read this once: those in state `pass` are the ones to pass. */
+  /** The repository's MCP servers, as `.mcp.json` was read this once: those in state `pass` are the ones to pass. Without those `ownServers` takes the place of. */
   servers: JudgedServer[];
+  /** The person's own servers that the project's list has. */
+  ownServers: RepoServer[];
   /** The lines of the servers that do not start, for a member whose folder is not its team's. */
   leftOutServers: (t: MenuTexts) => string[];
   /** What the start says, in the user's language. `flag` is the `--settings` the user typed, and `typed` the other flags of theirs that add something. */
@@ -548,9 +564,112 @@ export interface RepoOnlySession {
 }
 
 /** The person's hooks and plugins, as a session in `cwd` would find them. Throws as a start does, for a file that is not JSON or a folder where isolation cannot be. */
-export function ownThings(cwd: string, env: NodeJS.ProcessEnv): OwnThing[] {
-  const { checkout, files, repository } = sessionFiles(cwd, env);
-  return guardsOf({ files, repository, claudeDir: claudeConfigDir(env), projects: [cwd, checkout] }).things;
+export function ownThings(cwd: string, env: NodeJS.ProcessEnv, companyMcp: string = managedMcpFile()): OwnThing[] {
+  const read = sessionFiles(cwd, env);
+  const list = readBringList(cwd, env);
+  return chosenGuards(cwd, env, read, list, serversFor(cwd, env, read, list, existsSync(companyMcp))).things;
+}
+
+/** The names of the person's variables that a hook or a plugin of theirs may get. */
+export function ownVariables(cwd: string, env: NodeJS.ProcessEnv): string[] {
+  const { files, repository } = sessionFiles(cwd, env);
+  return variableNames(files, repository);
+}
+
+/** The MCP servers of a session, but rein's own. */
+interface SessionServers {
+  /** The repository's, without those that one of the person's takes the place of. */
+  repository: JudgedServer[];
+  /** The person's that the list has and that can start. */
+  own: RepoServer[];
+  /** The names of the repository's that `own` takes the place of. */
+  replaced: string[];
+  /** Servers of the list that would not start. */
+  broken: BrokenGuard[];
+  gone: string[];
+}
+
+/** The settings whose lists hold in the session: the repository's, the person's, of which rein passes what restricts, and the company's own file. */
+function limitsOf({ files, repository }: ReturnType<typeof sessionFiles>): Json[] {
+  const managed = managedSettingsFile();
+  const company = (): Json | undefined => {
+    try {
+      return managed === undefined ? undefined : readSettingsFile(managed);
+    } catch {
+      // Claude Code says so itself.
+      return undefined;
+    }
+  };
+  // The person's `allowedMcpServers` does not pass.
+  const own = files.map(({ settings: { allowedMcpServers: _, ...settings } }) => settings);
+  return [...repository, ...own, company()].filter((settings) => settings !== undefined);
+}
+
+function serversFor(cwd: string, env: NodeJS.ProcessEnv, read: ReturnType<typeof sessionFiles>, list: BringList, company: boolean): SessionServers {
+  // A company's file decides all servers.
+  if (company) return { repository: [], own: [], replaced: [], broken: [], gone: [] };
+  const all = judgedServers(cwd, env, read);
+  const names = list.items.filter(({ kind, for: who }) => kind === 'server' && who === 'me').map(({ name }) => name);
+  const theirs = names.length > 0 ? ownServers(cwd, env) : new Map<string, unknown>();
+  const there = names.filter((name) => theirs.has(name));
+  const judged = there.map((name) => ({ name, definition: theirs.get(name), why: whyNoStart(name, theirs.get(name), cwd, env, { limits: limitsOf(read) }) }));
+  const own = judged.filter(({ why }) => why === undefined).map(({ name, definition }): RepoServer => ({ name, definition }));
+  const isReplaced = (server: JudgedServer): boolean => own.some(({ name }) => name === server.name);
+  return {
+    repository: all.filter((server) => !isReplaced(server)),
+    own,
+    replaced: all.filter(isReplaced).map(({ name }) => name),
+    broken: judged.flatMap(({ name, why }) => (why === undefined ? [] : [{ name, why }])),
+    gone: names.filter((name) => !theirs.has(name)),
+  };
+}
+
+/** The person's hooks and plugins by the project's list: until they answered, their guards and nothing else. */
+function chosenGuards(cwd: string, env: NodeJS.ProcessEnv, read: ReturnType<typeof sessionFiles>, list: BringList, servers: SessionServers): Guards {
+  const { checkout, files, repository } = read;
+  return guardsOf({ files, repository, claudeDir: claudeConfigDir(env), projects: [cwd, checkout] }, {
+    comesIn: (thing) => (thing.isGuard ? guardDecision(list, thing) !== 'out' : list.items.some((item) => isSame(item, thing))),
+    // Only the person's own that rein passes and that can start. One of the repository's with that name, approved or not, never decides for a guard of theirs.
+    servers: new Set(servers.own.map(({ name }) => name)),
+    limits: limitsOf(read),
+    ...(list.answered ? { variables: new Set(list.variables) } : {}),
+  });
+}
+
+/** What else comes in by the list, and what of it does not work or is not there any more. */
+interface Brought {
+  /** Copies for the person alone, as one plugin folder. */
+  folders: string[];
+  /** The names the start says, but the guards', which it names apart. */
+  names: string[];
+  broken: BrokenGuard[];
+  gone: string[];
+}
+
+function broughtBy(list: BringList, things: readonly OwnThing[], servers: SessionServers, cwd: string, env: NodeJS.ProcessEnv): Brought {
+  const mine = join(bringDir(cwd, env), 'mine');
+  // What everyone has is the repository's by now, and the servers are sorted already.
+  const items = list.items.filter((item) => item.for === 'me' && item.kind !== 'server');
+  const thingOf = (item: Thing): OwnThing | undefined => things.find((thing) => isSame(thing, item));
+  const isThere = (item: Thing): boolean => {
+    if (item.kind === 'hook' || item.kind === 'plugin') return thingOf(item) !== undefined;
+    return item.kind !== 'instructions' || existsSync(join(contextFolder(reinConfigDir(env)), item.name));
+  };
+  const there = items.filter(isThere);
+  const others = there.filter((item) => !thingOf(item)?.isGuard);
+  const copies = there.some(({ kind }) => !isNamed(kind) && kind !== 'claude-md') && existsSync(mine);
+  return {
+    folders: copies ? [mine] : [],
+    names: [...others.filter((item) => thingOf(item)?.why === undefined), ...servers.own].map(({ name }) => name),
+    broken: [
+      ...others.flatMap((item): BrokenGuard[] => {
+        const why = thingOf(item)?.why;
+        return why === undefined ? [] : [{ name: item.name, why }];
+      }),
+      ...servers.broken,
+    ],
+    gone: [...items.filter((item) => !isThere(item)).map(({ name }) => name), ...servers.gone],
+  };
 }
 
 /** What a session of `--repo-only` in `cwd` gets (ADR 0028, sections 2 and 3). Stops the start when it cannot be used there. */
@@ -558,9 +677,12 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
   const read = sessionFiles(cwd, env);
   const { checkout, files, repository, memoryHook } = read;
   const passed = passedSettings(files, repository);
-  const guards = guardsOf({ files, repository, claudeDir: claudeConfigDir(env), projects: [cwd, checkout] });
+  const list = readBringList(cwd, env);
   const company = existsSync(companyMcp);
-  const servers = judgedServers(cwd, env, read, company);
+  const sorted = serversFor(cwd, env, read, list, company);
+  const guards = chosenGuards(cwd, env, read, list, sorted);
+  const brought = broughtBy(list, guards.things, sorted, cwd, env);
+  const servers = sorted.repository;
   const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
   const leftOutServers = (t: MenuTexts): string[] => (company ? [] : serverLines(t, false, servers.filter((server) => server.state !== 'pass')));
   const said = (t: MenuTexts, typed: readonly string[], flag: Json = {}): Message =>
@@ -569,6 +691,7 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
       t.repoOnly.only,
       ...leftOutLines(passed, guards, t),
       ...guardLines(guards, t),
+      ...broughtLines(brought, sorted.replaced, t),
       ...(passed.doubted.length > 0 ? [t.repoOnly.doubted(passed.doubted.map(shownName).join(', '))] : []),
       ...serverLines(t, company, servers),
       ...(passed.otherAccount.length > 0 ? [t.repoOnly.otherAccount(passed.otherAccount.map(shownName).join(', '))] : []),
@@ -580,7 +703,7 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
   const settings = added(passed.settings, guards.settings);
   const brokenGuards = (t: MenuTexts): string | undefined => namedSome(t, guards.broken.map(({ name }) => name), guards.unsure);
   const ofTheUser = holdsText(Object.fromEntries(Object.entries(settings).filter(([key]) => !PLAIN_NAMES.has(key))));
-  return { settings: added(settings, keepOut), ofTheUser, memoryHook, brokenGuards, pluginFolders: guards.folders, servers, leftOutServers, said };
+  return { settings: added(settings, keepOut), ofTheUser, memoryHook, brokenGuards, pluginFolders: [...guards.folders, ...brought.folders], servers, ownServers: sorted.own, leftOutServers, said };
 }
 
 /**
