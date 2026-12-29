@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve, sep, toNamespacedPath } from 'node:pa
 import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
 import { unknownPersona } from './args.js';
-import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectName, readContextFile, projectPersonaFiles, readPersonaText } from './context.js';
+import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, MAX_CONTEXT_LINES, projectName, readContextFile, projectPersonaFiles, readPersonaText } from './context.js';
 import { byCode } from './by-code.js';
 import { configPathProblem } from './rein-path.js';
 import { checkoutRoot, git, projectReinDir } from './locations.js';

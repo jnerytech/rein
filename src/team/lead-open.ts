@@ -119,6 +119,11 @@ export function openLead({ run, hostId, lang }: { run: string; hostId: string; l
       waited();
     }
   };
+  const sayLeadGoesOn = (line: string, code: number): number => {
+    const t = texts.launch;
+    ports.out.notice({ title: t.teamTitle(run), line, commands: [[t.comeBack, attachLeadCommand(run, ports)], [t.stop, `rein team stop ${run}`]] });
+    return code;
+  };
   // A lead that has ended sends nobody back any more: there is nothing to attach to.
   const attached = isUp() ? attach() : undefined;
   if (attached === 0 && takeRestartRequest(run, ports.env) && isUp()) {
@@ -127,16 +132,8 @@ export function openLead({ run, hostId, lang }: { run: string; hostId: string; l
   }
   // Another terminal's `/restart` closed it to open it again: nothing ended here.
   const isReopened = attached !== undefined && reopenedSince(run, attachedAt, ports.env) && !recordOf(run, ports)?.stoppedAt;
-  if (isReopened || (attached !== undefined && isUp())) {
-    const t = texts.launch;
-    const line = attached === 0 ? texts.leadTmux.goesOn : texts.leadTmux.notOpened;
-    ports.out.notice({
-      title: t.teamTitle(run),
-      line: isReopened ? texts.leadTmux.reopened : line,
-      commands: [[t.comeBack, attachLeadCommand(run, ports)], [t.stop, `rein team stop ${run}`]],
-    });
-    return isReopened ? 0 : attached!;
-  }
+  if (isReopened) return sayLeadGoesOn(texts.leadTmux.reopened, 0);
+  if (attached !== undefined && isUp()) return sayLeadGoesOn(attached === 0 ? texts.leadTmux.goesOn : texts.leadTmux.notOpened, attached);
   const record = recordOf(run, ports);
   const code = readLeadEnd(run, ports.env);
   // A stop ends the lead: nothing failed.
