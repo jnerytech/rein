@@ -88,7 +88,7 @@ const BAND = {
 } as const
 
 /** The session's own nouns beneath the plugin. `opens` counts the panes asked for: the hub asks for none. */
-function solo(on: On, env: Record<string, string>, failing = { is: false }) {
+function solo(on: On, env: Record<string, string>, failing = { is: false }, taken: string[] = []) {
   const opens: object[] = []
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, env)
@@ -112,7 +112,13 @@ function solo(on: On, env: Record<string, string>, failing = { is: false }) {
     }
   })
   const told: (string | undefined)[] = []
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
   on('command.register', (_, e) => {
+    if (taken.includes(e.name)) throw new Error(`/${e.name} is taken`)
     told.push(e.description)
     return { value: { command: 'hub' } }
   })
@@ -121,7 +127,7 @@ function solo(on: On, env: Record<string, string>, failing = { is: false }) {
     return { value: { isPlaced: true } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  return { clock, failing, opens, told }
+  return { clock, failing, opens, told, toasts }
 }
 
 const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: '/work/rein', surface: 'terminal', isInteractive: true })
@@ -258,4 +264,15 @@ test('a session rein started in Portuguese has its line, its details and its ans
   expect(await above($)).toContain('rein · opus-5-5 │ ctx 83k/230k 36% · 147k livre │ $1.23 est. · 14 turnos │ 5h 44% (2h00m) │ /hub')
   expect(await hub($)).toEqual(expect.objectContaining({ text: 'hub do rein: aberto.' }))
   expect((await above($)).at(-1)).toBe('atualizado há 0s · /hub')
+})
+
+test("where the person has a /hub, theirs runs, and rein's is /rein-hub, named in the line and said once", async ($, on) => {
+  const world = solo(on, { REIN_SOLO_PERSONA: 'developer' }, { is: false }, ['hub'])
+  on('command.run', () => ({ text: 'theirs' }))
+  await start($)
+  expect(await hub($)).toEqual({ text: 'theirs' })
+  expect(world.toasts).toEqual(["rein: you have your own /hub. rein's is /rein-hub."])
+  expect((await above($)).join('')).toMatch(/ \/rein-hub$/)
+  const run = await $.command.run({ command: 'rein-hub', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 }, args: '' })
+  expect(run).toEqual({ text: 'rein hub: opened.' })
 })

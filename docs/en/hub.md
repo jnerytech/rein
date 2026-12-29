@@ -5,6 +5,8 @@
 The lead's session shows the **rein hub** above the prompt: a table with one line per session
 (the lead and every member still in the team). It has no frame, and it stays in place while the conversation
 scrolls above it. Type `/team` in the lead to swap the table for a one-line summary, and again to bring it back.
+A command of your own with the name of one of the hub's (`/team`, `/hub`, `/pause`, `/leave`) stays yours: rein's then
+takes `rein-` before its name, such as `/rein-team`, and the hub says so when the session starts.
 
 ![The lead's screen while developer-01 is busy: the hub table above the prompt, with each session's state, context, model and cost](../images/team-working.en.svg)
 
@@ -103,7 +105,9 @@ terminal that came from another tmux session goes back to it, and any other is d
 you are detached from that whole tmux session, your other windows staying open. It answers with how to come back and
 with the tmux keys that detach. In a plain terminal it changes nothing and says how to end the lead and resume it.
 
-If you have a command of your own named `/leave`, yours stays, and the line names the tmux keys in its place.
+If you have a command of your own named `/leave`, in the project or in your home, yours stays and rein's is
+`/rein-leave`: the line names it, and the hub says so when the session starts. With both names taken, the line names the
+tmux keys.
 
 ## When a member waits for an answer
 
@@ -131,8 +135,8 @@ In the lead's session, `/pause` stops the team where it can go on later, and `/p
 for another machine. The hub only answers one line and hands the lead the steps; [the lead and the members do the
 work](team-lifecycle.md#pausing-a-team). Typed while the lead works, it runs when the turn ends. Any other argument
 shows the usage and nothing else happens: what you type after it never reaches the lead. If the steps do not get in,
-a short notice says that the pause did not begin. If you have a command of your own named `/pause`, yours stays; ask
-for a pause in words.
+a short notice says that the pause did not begin. If you have a command of your own named `/pause`, in the project or in
+your home, yours stays and rein's is `/rein-pause`, with `--share` the same. The hub says so when the session starts.
 
 In a single session with a persona, inside a project, `/pause` hands the session a few steps: finish or undo the step at
 hand, end the processes it started, commit nothing, and write [its note](team-notes.md#a-session-without-a-team). In the

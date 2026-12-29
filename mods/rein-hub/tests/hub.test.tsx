@@ -105,6 +105,7 @@ type World = {
   told?: (string | undefined)[]
   /** Commands the engine refuses to register, as one the person has. */
   taken?: string[]
+  toasts?: string[]
   registered?: { name: string }[]
   /** What tmux answers each call; `undefined` is a failure. Each call is recorded in `ran`. */
   tmux?: (args: readonly string[]) => string | undefined
@@ -176,6 +177,10 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
     opts.told?.push(e.description)
     opts.registered?.push(e)
     return { value: { command: 'team' } }
+  })
+  on('ui.toast', (_, e) => {
+    opts.toasts?.push(e.text)
+    return { value: undefined }
   })
   on('process.run', (_, e) => {
     opts.ran?.push([...e.argv, `cwd=${e.init?.cwd}`])
@@ -1010,14 +1015,73 @@ test('/leave from a phone leaves nothing', async ($, on) => {
   expect(ran).toEqual([])
 })
 
-test("where the person has a /leave, theirs runs, and the hub's line names their tmux keys", async ($, on) => {
+const run = ($: Parameters<TestBody>[0], command: string) =>
+  $.command.run({ command, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 }, args: '' })
+
+test("where the person has a /leave, theirs runs, and rein's is /rein-leave, named in the line and said once", async ($, on) => {
   const ran: string[][] = []
-  world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'own' }, { ran, taken: ['leave'], tmux: () => 'C-a' })
+  const toasts: string[] = []
+  world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'own' }, { ran, toasts, taken: ['leave'], tmux: oneClient({ back: true }) })
   on('command.run', () => ({ text: 'theirs' }))
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
-  expect(await typed($)).toEqual({ text: 'theirs' })
+  expect(await run($, 'leave')).toEqual({ text: 'theirs' })
+  expect(ran).toEqual([])
+  expect(toasts).toEqual(["rein: you have your own /leave. rein's is /rein-leave."])
+  expect(await placeLines($)).toEqual(['/rein-leave: go out, the team keeps working · back: rein team attach'])
+  expect(await run($, 'rein-leave')).toMatchObject({ text: expect.stringMatching(/^rein: the lead goes on/) })
+  expect(acted(ran)).toEqual(['switch-client -c /dev/pts/7 -l'])
+})
+
+test("where the person has both names, the hub's line names their tmux keys", async ($, on) => {
+  const ran: string[][] = []
+  world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: 'own' }, { ran, taken: ['leave', 'rein-leave'], tmux: () => 'C-a' })
+  on('command.run', () => ({ text: 'theirs' }))
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(await run($, 'leave')).toEqual({ text: 'theirs' })
+  expect(await run($, 'rein-leave')).toEqual({ text: 'theirs' })
   expect(await placeLines($)).toEqual(['C-a d: go out, the team keeps working · back: rein team attach'])
   expect(acted(ran)).toEqual([])
+})
+
+test("where the person has a /pause, theirs runs, and rein's is /rein-pause", async ($, on) => {
+  const registered: { name: string }[] = []
+  const toasts: string[] = []
+  world(on, TEAM_ENV, { registered, toasts, taken: ['pause'] })
+  on('command.run', () => ({ text: 'theirs' }))
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(await run($, 'pause')).toEqual({ text: 'theirs' })
+  expect(registered.map(c => c.name)).toContain('rein-pause')
+  expect(toasts).toEqual(["rein: you have your own /pause. rein's is /rein-pause."])
+  expect(await run($, 'rein-pause')).toEqual({ text: 'rein: pausing the team.' })
+})
+
+test("a /team of the person's does not stop the hub: theirs runs, rein's is /rein-team, and the hub names it", async ($, on) => {
+  const registered: { name: string }[] = []
+  world(on, TEAM_ENV, { registered, taken: ['team'] })
+  on('command.run', () => ({ text: 'theirs' }))
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(registered.map(c => c.name)).toEqual(expect.arrayContaining(['rein-team', 'pause']))
+  expect(await run($, 'team')).toEqual({ text: 'theirs' })
+  const ui = await $.ui.mount({ ...TABLE, viewport: ROOMY, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /· \/rein-team$/ })).toBeTruthy()
+  await ui.unmount()
+  expect(await run($, 'rein-team')).toMatchObject({ text: expect.stringMatching(/^rein hub: (closed|opened)\.$/) })
+})
+
+test("a team's session has no /hub: what the person calls so is theirs", async ($, on) => {
+  world(on, TEAM_ENV)
+  on('command.run', () => ({ text: 'theirs' }))
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(await run($, 'hub')).toEqual({ text: 'theirs' })
+})
+
+test("a command of the person's named as rein's second name stays theirs while the first name is free", async ($, on) => {
+  const registered: { name: string }[] = []
+  world(on, TEAM_ENV, { registered })
+  on('command.run', () => ({ text: 'theirs' }))
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(registered.map(c => c.name)).not.toContain('rein-pause')
+  expect(await run($, 'rein-pause')).toEqual({ text: 'theirs' })
 })
 
 test('with no word of where the lead runs, there is no /leave of the hub', async ($, on) => {
@@ -1032,7 +1096,7 @@ test('with no word of where the lead runs, there is no /leave of the hub', async
 /** The lines under the prompt that say how to leave the lead or come back, in the table or under the one line. */
 async function placeLines($: Parameters<TestBody>[0], columns = 140, viewport: Terminal = ROOMY) {
   const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: columns }, viewport, surface: 'terminal' })
-  const drawn = (await ui.findAll({ type: 'Text' })).map(t => t.text).filter(t => /^(\/leave|C-a d|Closing this terminal|Fechar este terminal)/.test(t))
+  const drawn = (await ui.findAll({ type: 'Text' })).map(t => t.text).filter(t => /^(\/leave|\/rein-leave|C-a d|Closing this terminal|Fechar este terminal)/.test(t))
   await ui.unmount()
   return drawn
 }
