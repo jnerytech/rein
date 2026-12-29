@@ -149,7 +149,7 @@ export function swept(entries: readonly SweepEntry[], texts: MenuTexts): Swept {
   const done: SweepEntry[] = [];
   let removed = 0;
   for (const e of entries) {
-    if (e.outcome === 'removed' && !e.note) removed += e.already ? 0 : 1;
+    if (e.outcome === 'removed' && !e.note) removed += Number(!e.already);
     else if (allInBase(e, t)) inBase.push(e.member);
     // Kept with something to say: work that would be lost, or why rein did not look or change.
     else if (e.outcome !== 'kept' || !(e.leaving || e.note)) done.push(e);

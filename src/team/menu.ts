@@ -312,11 +312,15 @@ async function changeSavedWorktrees(t: MenuTexts, def: TeamDef): Promise<void> {
   if (on === false) def.worktrees = false;
 }
 
+async function changeSavedLanguage(t: MenuTexts, def: TeamDef): Promise<void> {
+  const picked = await askAnswerLanguage(t, def.lang);
+  if (picked === undefined) delete def.lang;
+  else if (picked !== BACK) def.lang = picked;
+}
+
 async function changeSaved({ t, catalog, def, pick, profileSteps }: SavedScreen, what: Exclude<SavedChoice, 'launch' | 'cancel'>): Promise<void> {
   if (what === 'language') {
-    const picked = await askAnswerLanguage(t, def.lang);
-    if (picked === undefined) delete def.lang;
-    else if (picked !== BACK) def.lang = picked;
+    await changeSavedLanguage(t, def);
   } else if (what === 'tier') {
     const tier = await askTier(t, def, catalog, def.tier ?? DEFAULT_TIER);
     if (tier !== BACK) def.tier = tier;

@@ -251,9 +251,11 @@ function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: Te
   if (kept.length) {
     const { working, offBranch, unread } = whyHeld(kept, texts);
     const holds = working.length ? t.dryHolds(working.join(', ')) : t.drySkipped;
-    const off = offBranch.length ? t.offBranch(offBranch.join(', '), offBranch.length, working.length ? undefined : entry.run.run) : '';
-    const why = [off, ...unread.map((e) => `${e.member}: ${e.note}`)].filter(Boolean).join('; ');
-    return `${entry.run.run} ${holds}${why ? `; ${why}` : ''}`;
+    // The command to merge by hand names the run only when the first words do not.
+    const named = working.length ? undefined : entry.run.run;
+    const off = offBranch.length ? t.offBranch(offBranch.join(', '), offBranch.length, named) : '';
+    const why = [holds, off, ...unread.map((e) => `${e.member}: ${e.note}`)].filter(Boolean).join('; ');
+    return `${entry.run.run} ${why}`;
   }
   const closes = entry.dead.length ? t.closing(entry.dead.join(', ')) : '';
   return `${t.wouldDelete(describeRun(entry, now, withFolder, texts, home))}${closes}`;
@@ -386,7 +388,8 @@ function keptBecause(run: TeamRun, ports: TeamPorts, discard: boolean | undefine
   if (!held.length) return undefined;
   const { working, offBranch, unread } = whyHeld(held, texts);
   const holds = working.length ? t.holdsWork(working.join(', '), run.run) : '';
-  const off = offBranch.length ? t.offBranch(offBranch.join(', '), offBranch.length, working.length ? undefined : run.run) : '';
+  const named = working.length ? undefined : run.run;
+  const off = offBranch.length ? t.offBranch(offBranch.join(', '), offBranch.length, named) : '';
   // Their reasons are in their rows, under this line.
   const left = unread.length ? t.leftAsIs(unread.map((e) => e.member).join(', '), unread.length) : '';
   const hand = discard && !ports.folderExists(run.cwd) ? byHand(run, ports) : '';

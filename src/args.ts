@@ -435,6 +435,12 @@ function readLaunchFlags(argv: string[], personaNames: ReadonlySet<string>): Lau
   return flags;
 }
 
+/** `--lang` or `--pt`, else a REIN_LANG that is not empty, is a language chosen for the answers too. */
+function launchLanguage(flag: string | undefined, env: NodeJS.ProcessEnv): Pick<LaunchOptions, 'lang' | 'langChosen'> {
+  const chosen = flag ?? (env.REIN_LANG === '' ? undefined : env.REIN_LANG);
+  return chosen === undefined ? { lang: DEFAULT_LANG } : { lang: chosen, langChosen: true };
+}
+
 function parseCommand(
   argv: string[],
   personaNames: ReadonlySet<string>,
@@ -451,9 +457,8 @@ function parseCommand(
   const flags = readLaunchFlags(argv, personaNames);
   if ('action' in flags) return flags;
   const { persona, permission, printCmd, last, passthrough, repoOnly } = flags;
-  const chosen = flags.lang ?? (env.REIN_LANG || undefined);
-  const lang = chosen ?? DEFAULT_LANG;
-  if (flags.list) return { action: 'list', lang };
+  const language = launchLanguage(flags.lang, env);
+  if (flags.list) return { action: 'list', lang: language.lang };
   refuseRepoOnly(flags);
   if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
   if (!persona) refuseMistyped({ words: passthrough, argv, flags, profile }, personaNames, builtins);
@@ -466,7 +471,7 @@ function parseCommand(
     printCmd,
     last,
     modeTyped: flags.modeTyped,
-    options: { persona, lang, ...(chosen === undefined ? {} : { langChosen: true }), permission, session: 'new', passthrough: joined, ...(repoOnly ? { repoOnly } : {}) },
+    options: { persona, ...language, permission, session: 'new', passthrough: joined, ...(repoOnly ? { repoOnly } : {}) },
     // The arguments to give rein for the whole of the request to arrive.
     ...(cut ? { cut: cut.args ? { first: cut.first, args: [...typedOptions(flags, profile), ...cut.args] } : cut } : {}),
   };

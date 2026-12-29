@@ -18,8 +18,8 @@ export function answerLanguage(t: MenuTexts, reply: string | undefined): string 
   return LANG_LABELS[reply] ?? `${languageName(reply) ?? reply} (${reply})`;
 }
 
-/** Asks for the language of the answers, starting on `current`; undefined means the one the person writes in. */
-export async function askAnswerLanguage(t: MenuTexts, current: string | undefined): Promise<string | undefined | typeof BACK> {
+/** Asks for the language of the answers, starting on `current`; undefined means the one the person writes in, BACK is Esc. */
+export async function askAnswerLanguage(t: MenuTexts, current: string | undefined): Promise<string | undefined> {
   const words = t.answers;
   // The languages rein's menus speak, and the one already chosen when it is another.
   const tags = [...new Set([...Object.keys(LANG_LABELS).toReversed(), ...(current === undefined ? [] : [current])])];
