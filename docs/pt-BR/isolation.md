@@ -282,8 +282,8 @@ Uma sessão avulsa iniciada com `--bg` é isolada como qualquer outra, com as su
 
 - **As verificações de permissão ficam ligadas.** Inicie com `--safe` ou `--mode acceptEdits`. Uma persona pula as
   verificações por padrão, e o Claude Code só aceita o seu sim para isso nas suas próprias configurações, que uma sessão
-  isolada não lê. O rein recusa o início e mostra os comandos para usar no lugar. Quando uma sessão dessas pergunta
-  algo, ela espera até você abri-la.
+  isolada não lê. O rein recusa o início e mostra os comandos para usar no lugar. No Windows nativo, essa recusa fica
+  por conta do Claude Code. Quando uma sessão dessas pergunta algo, ela espera até você abri-la.
 - **Os arquivos privados ficam depois do início.** O que o rein passa das suas configurações e dos servidores MCP do
   repositório fica em arquivos da pasta de estado do rein (`~/.local/state/rein/background/`), que só você lê e que podem
   ter chaves. O Claude Code os lê cada vez que inicia a sessão de novo. Um início posterior do rein os apaga quando a
