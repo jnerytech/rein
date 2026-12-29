@@ -26,6 +26,15 @@ export const KEYS: readonly RegExp[] = [
   /\bxai-[A-Za-z0-9]{20}/,
   /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10}/,
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY/,
+  // Stripe keys, a password in a URL (scheme://user:pass@host), a Bearer token, an AWS secret, a password set by name.
+  // The scheme length and the value length are bound so a long line cannot take quadratic time (keyLine runs per line).
+  /\b[rs]k_(?:live|test)_[A-Za-z0-9]{10,}/,
+  /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^/\s:@]*:[^/\s@]+@/i,
+  /\bBearer\s+(?=[^\s]{0,127}[0-9])[A-Za-z0-9._~+/-]{20,}=*/i,
+  /aws_secret_access_key["']?\s*[:=]\s*["']?[A-Za-z0-9/+]{40}/i,
+  // The value must look like a secret: 8-128 non-space characters with a letter and a digit, not a $ < { placeholder
+  // or a process./os. reference. A caller drops the whole text on a match, so a plain `password: word` must not fire.
+  /pass(?:word|wd)["']?\s*[:=]\s*["']?(?![$<{]|process\.|os\.)(?=[^\s"']{0,127}[A-Za-z])(?=[^\s"']{0,127}[0-9])[^\s"']{8,128}(?=$|[\s"'])/i,
 ];
 
 /** What a test replaces: the platform, and the open itself, to change the file between the look and the open. */

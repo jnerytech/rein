@@ -278,12 +278,44 @@ describe('keyLine', () => {
     ['an xAI key', `xai-${fill(80)}`],
     ['a JSON web token', `eyJ${fill(12)}.eyJ${fill(12)}.${fill(12)}`],
     ['a private key', `-----BEGIN RSA ${'PRIVATE'} KEY-----`],
+    ['a Stripe secret key', `sk_live_${fill(24)}`],
+    ['a Stripe restricted key', `rk_test_${fill(24)}`],
+    ['a password in a URL', `https://user:${fill(12)}@host.example`],
+    ['a Bearer token', `Bearer ${fill(30)}`],
+    ['an AWS secret key', `aws_secret_access_key=${fill(40)}`],
+    ['a password set by name', `db_password: ${fill(10)}`],
   ])('finds %s, and says its line', (_what, key) => {
     expect(keyLine(`first\nthe token is ${key} here\nlast`)).toBe(2);
   });
 
   it('takes text that only names keys', () => {
     expect(keyLine('Keys start with sk- or ghp_.\nSet npm_config_cache; the variable is REIN_GATEWAY_KEY.\ntask-runner-with-a-very-long-name-of-many-words\nhf_hub_download, nvapi-key and xai-sdk are names.')).toBeUndefined();
+  });
+
+  it('stays fast on a long line of dotted or hyphenated words (no quadratic time)', () => {
+    // keyLine runs each pattern per line; the reading screen checks files up to 1 MB. A pattern that restarts at every
+    // word would hang for minutes here. The default 5s test timeout is the ceiling this must stay well under.
+    const started = Date.now();
+    expect(keyLine(`${'a.'.repeat(100_000)}\n${'word-'.repeat(100_000)}`)).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it.each([
+    ['a plain URL with a port', 'open http://localhost:3000/path in the browser'],
+    ['a URL with no credentials', 'see https://example.com/docs/guide for more'],
+    ['the word password in prose', 'reset your password on the settings page'],
+    ['Bearer without a token', 'Bearer tokens are sent in the Authorization header'],
+    ['Bearer in prose, no digit', 'the bearer authentication-and-authorization header is set'],
+    ['Stripe named, no key', 'rein never reads a Stripe sk_live key value'],
+    // A match drops the whole file, fact or note, so these ordinary lines must not fire (reviewer-01).
+    ['a type annotation', 'password: string'],
+    ['a rule about the value', 'Password: required, at least 8 characters'],
+    ['a value read from the environment', 'password = os.environ["DB_PASSWORD"]'],
+    ['a shell variable reference', 'DB_PASSWORD=${DB_PASSWORD}'],
+    ['a placeholder', 'DB_PASSWORD=<your password>'],
+    ['an nsswitch line', 'passwd: files systemd'],
+  ])('does not fire on %s', (_what, line) => {
+    expect(keyLine(`first\n${line}\nlast`)).toBeUndefined();
   });
 });
 
