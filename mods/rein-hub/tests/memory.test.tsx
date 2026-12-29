@@ -21,6 +21,8 @@ test('the line says how far a run is, and then what it did and cost', () => {
   expect(memoryLine(DONE, NOW, wordsFor('en'), 'rein-restart').map(s => s.text).join('')).toBe('memory: 2 facts added, 1 discarded, 1 waits for you: /rein-restart · $0.40')
   expect(text({ ...DONE, result: { facts: 0, discarded: 0, left: 0 } })).toBe('memory: nothing changed · $0.40')
   expect(text({ ...DONE, result: undefined, usd: 0 })).toBe('memory: the run failed')
+  expect(text({ ...DONE, noLook: true, result: { facts: 1, discarded: 0, left: 0 } })).toBe('memory: 1 fact added, 0 discarded, the curator did not look: rein memory status · $0.40')
+  expect(text({ ...DONE, noLook: true, result: undefined, usd: 0 }, 'pt-BR')).toContain(', o curador não olhou: rein memory status')
   expect(text(DONE, 'pt-BR')).toBe('memória: 2 fatos adicionados, 1 descartado, 1 espera por você: rein memory · $0.40')
 })
 
@@ -29,6 +31,7 @@ test('a file that is not one of rein’s, a run that died and an end of long ago
     expect(parseMemoryProgress(bad, NOW)).toBeUndefined()
   }
   // A figure that is none is 0, and no text of the file is ever drawn.
+  expect(parseMemoryProgress({ ...DONE, noLook: '\u001b[2J' }, NOW)).toEqual(DONE)
   expect(parseMemoryProgress({ ...DONE, usd: 'free', result: { facts: 'many\u001b[2J', left: -1 } }, NOW)).toEqual({ ...DONE, usd: 0, result: { facts: 0, discarded: 0, left: 0 } })
 })
 

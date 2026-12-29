@@ -3,6 +3,7 @@
  * left and at the facts that no longer hold, and proposes. It has only the tools of curator-tools.ts. The review of
  * section 3 comes after it and decides.
  */
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -16,7 +17,7 @@ import { clean } from '../shared/clean-text.js';
 import { committedCheck, personalLines, type Personal } from './checks.js';
 import { curatorFiles } from './curator-files.js';
 import { itemId, type Item } from './curator-items.js';
-import { CURATOR_SERVER, CURATOR_TOOLS, MAX_LOOKS, readLog, type Job, type Proposal } from './curator-tools.js';
+import { CURATOR_SERVER, CURATOR_TOOLS, MAX_LOOKS, readLog, serverStarted, type Job, type Proposal } from './curator-tools.js';
 import type { FactFile } from './facts.js';
 
 const MODEL = 'sonnet';
@@ -29,6 +30,28 @@ const MAX_USD = 1;
 const WATCH_MS = 2000;
 
 const LEFT_OUT = '[a line with something personal was left out]';
+
+/** What a client of MCP says first, to see that a server gives its tools. */
+const HELLO = [
+  { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'rein', version: '1' } } },
+  { id: 2, method: 'tools/list' },
+]
+  .map((message) => `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
+  .join('');
+const START_MS = 20_000;
+
+/**
+ * Starts the server as `claude` will and asks for its tools, so that one that cannot start is known before anything is
+ * paid for. Why it gave none, in its own words; undefined when it gave them.
+ */
+function serverProblem(args: readonly string[], env: NodeJS.ProcessEnv): string | undefined {
+  const { status, stdout, stderr, error } = spawnSync(process.execPath, args, { env, input: HELLO, encoding: 'utf8', timeout: START_MS });
+  if (status === 0 && stdout.includes(`"${CURATOR_TOOLS[0].name}"`)) return undefined;
+  const lines = (stderr ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+  // Its own line, or that of the error that ended node, and not the source node prints above it.
+  const said = lines.find((line) => /^(rein: |\w*Error\b)/.test(line)) ?? lines.at(-1) ?? error?.message ?? `it ended with ${status}`;
+  return clean(said.replace(/^rein: /, '')).slice(0, 200);
+}
 
 /** `text` without its lines with something personal. */
 function impersonal(text: string, who: Personal): string {
@@ -99,21 +122,31 @@ export interface CuratorAsk {
   dealt?: (count: number) => void;
   /** The project's .env values to keep out of the prompt; the tools keep them out on their own side. */
   envValues?: readonly string[];
+  /** The server's file, else the one built beside this one. */
+  server?: string;
 }
 
 /** Runs the curator once and returns what it proposed. */
-export async function askCurator(caller: Caller, { key, env, root, items, facts, who, persona, dealt, envValues }: CuratorAsk): Promise<CuratorRun> {
+export async function askCurator(caller: Caller, { key, env, root, items, facts, who, persona, dealt, envValues, server = fileURLToPath(new URL('../mcp/curator-server.js', import.meta.url)) }: CuratorAsk): Promise<CuratorRun> {
   const files = curatorFiles(key, env);
   mkdirSync(files.dir, { recursive: true, mode: 0o700 });
   // Not guessable by who wrote an item or a file, so no text of theirs can close a tag.
   const tag = randomBytes(4).toString('hex');
   const job: Omit<Job, 'log'> = { root, items: items.map(itemId), tag };
-  writeFileAtomic(files.log, '', 0o600);
   writeFileAtomic(files.job, `${JSON.stringify(job)}\n`, 0o600);
   writeFileAtomic(files.persona, persona.body, 0o600);
-  const server = fileURLToPath(new URL('../mcp/curator-server.js', import.meta.url));
   // The folder of this run, said to the server: claude may give it another environment, by the person's settings or by leaving variables out.
   const place = { XDG_CONFIG_HOME: dirname(reinConfigDir(env)) };
+  const remove = (): void => {
+    for (const file of [files.log, files.job, files.persona]) removeFile(file);
+  };
+  const problem = serverProblem([server, key], { ...caller.env, ...place });
+  // What the server wrote as it was tried is not the run's.
+  writeFileAtomic(files.log, '', 0o600);
+  if (problem) {
+    remove();
+    return { proposals: [], calls: 0, failed: `the curator's server did not start: ${problem}` };
+  }
   const args = callArgs(caller, MODEL, [
     '--output-format', 'json',
     '--system-prompt-file', files.persona,
@@ -134,7 +167,9 @@ export async function askCurator(caller: Caller, { key, env, root, items, facts,
     clearInterval(watch);
   }
   const logged = readLog(files.log);
+  // claude says nothing of a server it could not start, or was told not to, and goes on without its tools.
+  if (!failed && !logged.length && !serverStarted(files.log)) failed = "Claude Code did not start the curator's server";
   const usd = costOf(output);
-  for (const file of [files.log, files.job, files.persona]) removeFile(file);
+  remove();
   return { proposals: logged.flatMap((one) => one.proposal ?? []), calls: logged.length, ...(usd === undefined ? {} : { usd }), ...(failed ? { failed } : {}) };
 }

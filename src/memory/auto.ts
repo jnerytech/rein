@@ -75,6 +75,8 @@ interface State {
   reviews?: number;
   known?: number;
   undone?: number;
+  /** Why the curator looked at nothing the last time it had something to look at. */
+  noLook?: { day: string; why: string };
   /** Marks of the texts the curator had (curator-pass.ts), the last ones. */
   looked?: string[];
   /** The day the facts were last checked for it and none was to look at. */
@@ -113,6 +115,8 @@ function readState(file: string): State {
 
 /** What the runs cost at list prices, by month as `YYYY-MM`, the last ones first. */
 export const costByMonth = (key: string, env: NodeJS.ProcessEnv = process.env): [month: string, usd: number][] => Object.entries(readState(stateFile(key, env)).usd ?? {}).toSorted(([a], [b]) => (a < b ? 1 : -1));
+
+export const curatorFailure = (key: string, env: NodeJS.ProcessEnv = process.env): State['noLook'] => readState(stateFile(key, env)).noLook;
 
 /** The reviews of the project that ran, the facts they found already known, and those the user took back. */
 export function reviewCounts(key: string, env: NodeJS.ProcessEnv = process.env): { reviews: number; known: number; undone: number } {
@@ -435,7 +439,13 @@ async function lookFirst(memory: Memory, who: Personal, { caller, progress, now,
   const items = [...leftItems(memory, leftFacts(folder, key, env), looked), ...factItems(memory, looked, now)].filter((item) => !holdsEnvValue(item.file.text, envValues)).slice(0, MAX_PROPOSALS);
   if (repository === undefined || !items.length) return { looks: new Map() };
   // The day is taken before the call: a run that dies is not tried again today.
-  writeJsonAtomic(file, { ...readState(file), day: now.toISOString().slice(0, 10) });
+  const day = now.toISOString().slice(0, 10);
+  writeJsonAtomic(file, { ...readState(file), day });
+  /** Said on the panel's line now, and by `rein memory status` until a later run looks. */
+  const keepWhy = (why: string | undefined): void => {
+    if (why) progress.noLook();
+    writeJsonAtomic(file, { ...readState(file), noLook: why ? { day, why } : undefined });
+  };
   let pass: Pass;
   try {
     // Only a run loads it.
@@ -445,10 +455,12 @@ async function lookFirst(memory: Memory, who: Personal, { caller, progress, now,
     pass = await curatorPass({ ...memory, repository }, items, who, { caller: await caller(), now, ask, dealt: progress.dealt, envValues });
   } catch (err) {
     // The review goes on with what is there.
+    keepWhy((err as Error).message);
     return { looks: new Map(), failed: (err as Error).message };
   }
   addCost(file, now, pass.usd);
   progress.cost(pass.usd);
+  keepWhy(pass.failed);
   const state = readState(file);
   writeJsonAtomic(file, { ...state, looked: [...(state.looked ?? []), ...pass.looked].slice(-MAX_LOOKED), drops: { ...state.drops, ...pass.drops } });
   return { looks: pass.looks, failed: pass.failed, usd: pass.usd };

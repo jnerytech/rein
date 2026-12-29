@@ -2,10 +2,11 @@
  * The server of the memory curator's tools (ADR 0026, note of 2026-12-28), started by the `claude` of one run as
  * `node <this file> <project key>`. The tools are memory/curator-tools.ts, the protocol is protocol.ts.
  */
+import { appendFileSync } from 'node:fs';
 import { envSecretValues } from '../egress-secrets.js';
 import { thisMachine } from '../memory/checks.js';
 import { readJob } from '../memory/curator-files.js';
-import { callCuratorTool, CURATOR_SERVER, CURATOR_TOOLS, type Job } from '../memory/curator-tools.js';
+import { callCuratorTool, CURATOR_SERVER, CURATOR_TOOLS, STARTED, type Job } from '../memory/curator-tools.js';
 import { serveTools } from './protocol.js';
 
 function jobOfRun(): Job {
@@ -18,6 +19,7 @@ function jobOfRun(): Job {
 }
 
 const job = jobOfRun();
+appendFileSync(job.log, STARTED, { mode: 0o600 });
 const who = thisMachine(job.root);
 // The project's .env values are not written into the job file; the server reads them itself, on this machine.
 const values = envSecretValues(job.root);

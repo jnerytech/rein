@@ -58,13 +58,15 @@ export function memoryLine(p: MemoryProgress, now: number, w: Words, restart?: s
     const what = p.stage === 'look' ? w.memory.looking(p.dealt, p.items) : w.memory.reviewing
     return [{ text: `${w.memory.name}: `, dim: true }, { text: what }, { text: ` · ${elapsed(now - p.startedAt)}${cost}`, dim: true }]
   }
-  if (!p.result) return [{ text: `${w.memory.name}: `, dim: true }, { text: w.memory.failed, color: 'warning' }, { text: cost, dim: true }]
+  const noLook: Segment[] = p.noLook ? [{ text: `, ${w.memory.noLook}`, color: 'warning' }] : []
+  if (!p.result) return [{ text: `${w.memory.name}: `, dim: true }, { text: w.memory.failed, color: 'warning' }, ...noLook, { text: cost, dim: true }]
   const { left } = p.result
   const command = restart ? `/${restart}` : 'rein memory'
   return [
     { text: `${w.memory.name}: `, dim: true },
     { text: w.memory.done(p.result.facts, p.result.discarded) },
     ...(left ? [{ text: `, ${w.memory.left(left, command)}`, color: 'warning' }] : []),
+    ...noLook,
     { text: cost, dim: true },
   ]
 }

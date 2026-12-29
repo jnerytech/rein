@@ -118,18 +118,25 @@ const seen = (line: string, values: readonly string[]): string =>
 type Args = Record<string, unknown>;
 const textOf = (args: Args, name: string): string => (typeof args[name] === 'string' ? args[name] : '');
 
-/** The lines of the run's file. */
-export function readLog(file: string): Logged[] {
+/** The line the server writes in the run's file as it starts: a run without its tools is told from one that used none. */
+export const STARTED = '{"started":true}\n';
+
+function linesOf(file: string): object[] {
   const read = safeRead(file, MAX_LOG_BYTES);
   if (!('text' in read)) return [];
   return read.text.split('\n').flatMap((line) => {
     try {
-      return line ? [JSON.parse(line) as Logged] : [];
+      return line ? [JSON.parse(line) as object] : [];
     } catch {
       return [];
     }
   });
 }
+
+/** The calls of the run's file. */
+export const readLog = (file: string): Logged[] => linesOf(file).filter((line): line is Logged => 'tool' in line);
+
+export const serverStarted = (file: string): boolean => linesOf(file).some((line) => 'started' in line);
 
 function findInCode({ root, tag }: Job, args: Args, values: readonly string[]): string {
   const text = textOf(args, 'text');

@@ -133,6 +133,7 @@ const EN = {
     looking: (dealt: number, items: number): string => `curating, ${dealt} of ${items}`,
     reviewing: 'reviewing',
     failed: 'the run failed',
+    noLook: 'the curator did not look: rein memory status',
     done: (facts: number, discarded: number): string => {
       const word = facts === 1 ? 'fact' : 'facts'
       return facts || discarded ? `${facts} ${word} added, ${discarded} discarded` : 'nothing changed'
@@ -276,6 +277,7 @@ const PT: Words = {
     looking: (dealt, items) => `curando, ${dealt} de ${items}`,
     reviewing: 'revisando',
     failed: 'a execução falhou',
+    noLook: 'o curador não olhou: rein memory status',
     done: (facts, discarded) => {
       const added = facts === 1 ? 'fato adicionado' : 'fatos adicionados'
       const gone = discarded === 1 ? 'descartado' : 'descartados'

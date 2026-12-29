@@ -14,6 +14,8 @@ export interface MemoryProgress {
   /** What the calls that ended cost, at list prices. */
   usd: number;
   endedAt?: number;
+  /** The curator could not look; `rein memory status` says why. */
+  noLook?: true;
   /** What it did, once it ended; nothing of it when it failed. */
   result?: { facts: number; discarded: number; left: number };
 }
@@ -36,7 +38,7 @@ export function parseMemoryProgress(input: unknown, now: number): MemoryProgress
   const { startedAt, stage, endedAt, result } = input;
   const at = within(input.at, MAX_TIME) ? input.at : startedAt;
   const usd = within(input.usd, 1000) ? input.usd : 0;
-  const base = { startedAt, at, items: count(input.items), dealt: count(input.dealt), usd };
+  const base = { startedAt, at, items: count(input.items), dealt: count(input.dealt), usd, ...(input.noLook === true ? { noLook: true as const } : {}) };
   if (stage === 'done') {
     if (!within(endedAt, MAX_TIME) || now - endedAt > SHOWN_MS) return undefined;
     return { ...base, stage, endedAt, ...(isObject(result) ? { result: { facts: count(result.facts), discarded: count(result.discarded), left: count(result.left) } } : {}) };
