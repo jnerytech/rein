@@ -301,7 +301,7 @@ describe('what claude is given', () => {
     if (POSIX_MODES) expect(statSync(written.file!).mode & 0o777).toBe(0o600);
   });
 
-  it('keeps rein\'s own server beside them, and takes no background session then', async () => {
+  it('keeps rein\'s own server beside them, and takes no --tmux session then', async () => {
     const t = world({ docs });
     const own = JSON.stringify({ mcpServers: { 'rein-team-x': { command: 'node' } } });
     expect(prepare(catalog, { ...options, mcpConfig: own }, { cwd: t.repo }).join(' ')).toContain(own);
@@ -309,7 +309,8 @@ describe('what claude is given', () => {
     const args = prepare(catalog, { ...options, mcpConfig: own }, { cwd: t.repo });
     expect(args[args.indexOf('--mcp-config') + 1]).toContain('rein-team-x');
     expect(formatCommand('claude', args)).toContain('"rein-team-x":{"command":"node"}');
-    expect(() => prepare(catalog, { ...options, passthrough: ['--bg'] }, { cwd: t.repo })).toThrow('--bg cannot be used here');
+    // They go in a file that rein deletes, and such a session would read it again.
+    expect(() => prepare(catalog, { ...options, passthrough: ['--tmux'] }, { cwd: t.repo })).toThrow('--tmux cannot be used here: what rein passes');
   });
 
   it('gives none where the option is off, or a company\'s file decides', () => {

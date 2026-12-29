@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync } from 'node
 import { join, sep } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/args.js';
-import { buildClaudeArgs, formatCommand, PROMPT_FILE_PREFIX } from '../src/command.js';
+import { buildClaudeArgs, formatCommand, PROMPT_FILE_PREFIX, terminalShell } from '../src/command.js';
 import { SETTINGS_PRIVATE_PREFIX, shownSettings } from '../src/connection.js';
 import { absoluteRulePath, managedMcpFile } from '../src/claude-settings.js';
 import type { RefusedError } from '../src/errors.js';
@@ -22,6 +22,18 @@ import { sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 
 // ADR 0028, step 1: an isolated single session, from rein's arguments to claude's. Every key is a fake one.
+
+/** What `bypassWarning` answers in place of reading this machine's files. */
+const warning = vi.hoisted(() => ({ answer: undefined as 'asks' | 'unknown' | undefined }));
+vi.mock('../src/claude-settings.js', async (original) => {
+  const real = await original<typeof import('../src/claude-settings.js')>();
+  return { ...real, bypassWarning: (...args: Parameters<typeof real.bypassWarning>) => warning.answer ?? real.bypassWarning(...args) };
+});
+
+/** rein reads no policy on native Windows, so only a stand-in can say there that nobody said yes. */
+function nobodySaidYes(): void {
+  if (process.platform === 'win32') warning.answer = 'asks';
+}
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const KEY = 'sk-fake-user-key-1234';
@@ -58,6 +70,7 @@ function started(cwd: string, argv: string[] = [], more: Partial<LaunchOptions> 
 }
 
 afterEach(() => {
+  warning.answer = undefined;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
@@ -135,9 +148,10 @@ describe('the settings of an isolated session', () => {
     expect(args[args.indexOf('--settings') + 1]).toContain('secret-guard.js');
   });
 
-  it('leave a session with nothing to hide as it is, with no file', () => {
+  // Windows takes 32,767 characters on a command line, so there every isolated session has its file (ADR 0036).
+  it('leave a session with nothing to hide as it is, with no file where the command line takes it', () => {
     const { repo } = world({ enabledPlugins: { x: true } });
-    expect(started(repo).value.startsWith('{')).toBe(true);
+    expect(started(repo).value.startsWith(process.platform === 'win32' ? SETTINGS_PRIVATE_PREFIX : '{')).toBe(true);
     expect(started(repo, ['--tmux']).value.startsWith('{')).toBe(true);
   });
 
@@ -167,12 +181,14 @@ describe('the settings of an isolated session', () => {
     [['--background']],
     [['--bg', '--mode', 'acceptEdits', '--dangerously-skip-permissions']],
   ])('refuse %j with the permission checks off, even with the warning accepted', (argv) => {
+    nobodySaidYes();
     const { repo } = world({ skipDangerousModePermissionPrompt: true });
     expect(() => started(repo, argv)).toThrow(`${argv[0]} cannot be used here with the permission checks off`);
   });
 
   /** The commands the refusal of a `--bg` start suggests, for `line`, the arguments rein was given. */
   const suggested = (line: string[], more: Partial<LaunchOptions> = {}): { commands: string[]; said: string } => {
+    nobodySaidYes();
     const { repo } = world(LOGIN);
     const parsed = parseArgs(line, new Set(catalog.keys()), {});
     if (parsed.action !== 'launch') throw new Error('not a launch');
@@ -198,7 +214,8 @@ describe('the settings of an isolated session', () => {
 
   it('take every permission flag out of a suggested line, and leave the request after -- as it is', () => {
     const { commands } = suggested(['--developer', '--bg', '--mode=plan', '--permission-mode', 'bypassPermissions', '--', '--safe', 'x']);
-    expect(commands[0]).toBe('rein --safe --developer --bg -- --safe x');
+    // In the words of the terminal's shell: PowerShell takes `--` in quotes.
+    expect(commands[0]).toBe(formatCommand('rein', ['--safe', '--developer', '--bg', '--', '--safe', 'x'], undefined, undefined, terminalShell()));
   });
 
   it('suggest no line with the person\'s setup for a conversation that is resumed, which keeps it', () => {
@@ -214,6 +231,11 @@ describe('the settings of an isolated session', () => {
     expect(commands).toEqual([]);
     expect(said).toContain('Start with --safe or --mode acceptEdits');
     expect(said).not.toContain('ghp_FAKE');
+  });
+
+  it('start in the background where rein cannot tell whether someone said yes, as on native Windows (ADR 0012, section 5)', () => {
+    warning.answer = 'unknown';
+    expect(() => started(world(LOGIN).repo, ['--bg'])).not.toThrow();
   });
 
   it('start in the background with the checks off where there is no such mode', () => {
