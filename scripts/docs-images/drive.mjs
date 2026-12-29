@@ -58,7 +58,10 @@ function makeProject() {
   writeFileSync(`${PROJECT}/src/cart.js`, cart);
   writeFileSync(`${PROJECT}/tests/cart.test.js`, test);
   for (const args of [['init', '-q'], ['add', '-A'], ['commit', '-qm', 'Start the shop']]) run('git', args, { cwd: PROJECT });
-  // The first start of a project installs rein's memory files and asks about its context: neither is this scene.
+}
+
+/** The first start of a project installs rein's memory files and asks about its context: neither is the team's scene. */
+function settleProject() {
   run('rein', ['memory', 'install'], { cwd: PROJECT });
   run('script', ['-qec', 'rein context decline', '/dev/null'], { cwd: PROJECT, input: 'y\n' });
 }
@@ -83,7 +86,7 @@ async function clear() {
 makeProject();
 const model = await startModel({ lang, gate: GATE, log: (line) => appendFileSync('/out/model.log', `${line}\n`) });
 
-// The start menu.
+// The start menu, as a project nobody has used rein in sees it: the row that sets it up comes first.
 await terminal();
 await type(`rein${flag}`);
 await seen(/◆/);
@@ -91,6 +94,7 @@ keep('menu');
 press('C-c');
 await sleep(500);
 end();
+settleProject();
 
 // Claude Code now and then warns under its prompt when focus events are off in its tmux server, and a picture keeps
 // the warning. A session of this script keeps the server up: a configuration file would take rein's status bar away.
@@ -105,13 +109,16 @@ await seen(/bypass permissions on/);
 await seen(lang === 'pt-BR' ? /reviewer-01\s+ocioso/ : /reviewer-01\s+idle/, { settle: 6000 });
 await type(words.request, { enter: false });
 keep('team-3-request');
+const header = screen().split('\n').find((line) => line.includes('Claude Code'));
 press('Enter');
 await seen(lang === 'pt-BR' ? /developer-01\s+ocupado/ : /developer-01\s+busy/, { settle: 9000 });
 keep('team-4-working');
 // The README's first picture: in a shorter terminal the hub starts on its one line, under 30 rows.
 tmux('resize-window', '-t', 'user', '-y', '30');
 await seen(/│ \/team/);
-keep('team-4-line');
+// Claude Code's first line may have just scrolled away: put back the one of the same session.
+const shorter = screen();
+writeFileSync('/out/team-4-line.ansi', shorter.includes('Claude Code') ? shorter : `${header}\n${shorter}`);
 tmux('resize-window', '-t', 'user', '-y', String(SIZE.rows));
 await seen(lang === 'pt-BR' ? /developer-01\s+ocupado/ : /developer-01\s+busy/);
 writeFileSync(GATE, '');
