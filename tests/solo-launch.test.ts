@@ -8,6 +8,7 @@ import { stubHome } from './fakes/machine.js';
 import { fakeProgram } from './fakes/program.js';
 import { sh } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
+import { SETTINGS_PRIVATE_PREFIX } from '../src/connection.js';
 
 const started = vi.hoisted(() => [] as string[][]);
 /** What each launch was to run after a claude left in the background. */
@@ -61,7 +62,9 @@ describe('a session with a persona gets the notes', () => {
     await vi.waitFor(() => expect(started).toHaveLength(1), { timeout: 10_000 });
 
     const args = started[0]!;
-    expect(JSON.parse(args[args.indexOf('--settings') + 1]!).env).toMatchObject({ REIN_SOLO_PERSONA: 'architect', REIN_SOLO_FOLDER: process.cwd() });
+    // Marked to go in a file where the command line would not take them, as on Windows (ADR 0036).
+    const value = args[args.indexOf('--settings') + 1]!.replace(SETTINGS_PRIVATE_PREFIX, '');
+    expect(JSON.parse(value).env).toMatchObject({ REIN_SOLO_PERSONA: 'architect', REIN_SOLO_FOLDER: process.cwd() });
     expect(args.join('\n')).toContain('## Project notes');
     // Not a guided session, so its start installs the memory in the repository.
     expect(guided).toHaveLength(1);
