@@ -435,8 +435,8 @@ async function lookFirst(memory: Memory, who: Personal, { caller, progress, now,
   const { folder, key, env, repository } = memory;
   const file = stateFile(key, env);
   const { looked = [] } = readState(file);
-  // An item whose text holds a value of the project's .env is left out, as a key-bearing one is.
-  const items = [...leftItems(memory, leftFacts(folder, key, env), looked), ...factItems(memory, looked, now)].filter((item) => !holdsEnvValue(item.file.text, envValues)).slice(0, MAX_PROPOSALS);
+  // An item whose text holds a value of the project's .env is left out, as a key-bearing one is (inside sendableItems, before its slice, so a left-out item takes no turn).
+  const items = [...leftItems(memory, leftFacts(folder, key, env), looked, envValues), ...factItems(memory, looked, now, envValues)].slice(0, MAX_PROPOSALS);
   if (repository === undefined || !items.length) return { looks: new Map() };
   // The day is taken before the call: a run that dies is not tried again today.
   const day = now.toISOString().slice(0, 10);

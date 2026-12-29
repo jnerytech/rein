@@ -169,11 +169,29 @@ export function soughtIn(name: string, value: string, keys: readonly RegExp[]): 
 }
 
 /**
+ * Whether one of `values` is split across the lines of `text`: present once the lines are joined, but on no single line
+ * (a value whole on a line is left to the per-line check). Whole occurrences are blanked out first, so a value sitting
+ * on one line cannot look split; the remaining fragments are then joined with nothing between them and, separately, with
+ * each line trimmed, so a break with or without indentation is caught. `values` are the parts `soughtIn` returns, with
+ * their URL-encoded forms. A false join of unrelated fragments can only drop more, never let a value through.
+ */
+export const splitsEnvValue = (text: string, values: readonly string[]): boolean => {
+  if (!values.length) return false;
+  const fragments = clean(text)
+    .split('\n')
+    .map((line) => values.reduce((rest, value) => rest.replaceAll(value, ''), line));
+  const joined = fragments.join('');
+  const trimmed = fragments.map((line) => line.trim()).join('');
+  return values.some((value) => joined.includes(value) || trimmed.includes(value));
+};
+
+/**
  * Whether `text` holds one of `values` (the parts of a project's `.env` that `soughtIn` returns, already with their
- * URL-encoded forms), as it is or once what does not show is taken out, as a key check is; false when there are none.
+ * URL-encoded forms), as it is, once what does not show is taken out (as a key check is), or once a line break that
+ * splits it is removed; false when there are none.
  */
 export const holdsEnvValue = (text: string, values: readonly string[]): boolean => {
   if (!values.length) return false;
   const cleaned = clean(text);
-  return values.some((value) => text.includes(value) || cleaned.includes(value));
+  return values.some((value) => text.includes(value) || cleaned.includes(value)) || splitsEnvValue(text, values);
 };

@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { envSecretValues } from '../src/egress-secrets.js';
-import { holdsEnvValue } from '../src/secret-env.js';
+import { holdsEnvValue, splitsEnvValue } from '../src/secret-env.js';
 import { memoryProject } from './fakes/memory.js';
 import { write } from './fakes/repo.js';
 
@@ -31,5 +31,30 @@ describe('envSecretValues', () => {
     const p = memoryProject();
     expect(envSecretValues(p.root)).toEqual([]);
     expect(holdsEnvValue('anything at all', [])).toBe(false);
+  });
+});
+
+describe('splitsEnvValue: a value broken over lines', () => {
+  const V = 'aB3dE5gH7jK9mN2pQ4';
+  const W = 'zY9xW7vU5tS3rQ1pO6';
+  const values = [V, W];
+
+  it('is caught even when another value stands whole on a line', () => {
+    expect(splitsEnvValue(`${V.slice(0, 9)}\n${V.slice(9)}`, values)).toBe(true);
+    // reviewer-01's case: W whole on one line must not mask V split over the next two.
+    const text = `token=${W}\nkey=${V.slice(0, 9)}\n${V.slice(9)}`;
+    expect(splitsEnvValue(text, values)).toBe(true);
+    expect(holdsEnvValue(text, values)).toBe(true);
+  });
+
+  it('is caught when the next line is indented', () => {
+    expect(splitsEnvValue(`key=${V.slice(0, 9)}\n      ${V.slice(9)}`, values)).toBe(true);
+  });
+
+  it('does not fire on a value whole on one line (the per-line check holds that), on prose, or with no values', () => {
+    expect(splitsEnvValue(`the secret is ${V} today`, values)).toBe(false);
+    expect(splitsEnvValue('an ordinary sentence\nthat wraps over two lines', values)).toBe(false);
+    expect(splitsEnvValue('', values)).toBe(false);
+    expect(splitsEnvValue(`${V.slice(0, 9)}\n${V.slice(9)}`, [])).toBe(false);
   });
 });

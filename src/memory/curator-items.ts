@@ -3,6 +3,7 @@
  * text once. It is asked at every start of a session, so it loads nothing of the call itself (curator-pass.ts).
  */
 import { keyLine } from '../notes.js';
+import { holdsEnvValue } from '../secret-env.js';
 import { clean } from '../shared/clean-text.js';
 import { factHash, factsOf } from './accepted.js';
 import type { Why } from './apply.js';
@@ -48,8 +49,9 @@ export const itemId = ({ kind, file }: Pick<Item, 'kind' | 'file'>): string => `
 /** Whether `text` looks like it holds a key, as it is or once what does not show is taken out. */
 export const looksLikeKey = (text: string): boolean => keyLine(text) !== undefined || keyLine(clean(text)) !== undefined;
 
-/** The items that may be sent, at most what one run can propose for: none with what looks like a key. */
-export const sendableItems = (items: readonly Item[]): Item[] => items.filter((item) => !looksLikeKey(item.file.text)).slice(0, MAX_PROPOSALS);
+/** The items that may be sent, at most what one run can propose for: none with what looks like a key, or with a value of the project's .env (left out before the slice, so a left-out one takes no turn). */
+export const sendableItems = (items: readonly Item[], envValues: readonly string[] = []): Item[] =>
+  items.filter((item) => !looksLikeKey(item.file.text) && !holdsEnvValue(item.file.text, envValues)).slice(0, MAX_PROPOSALS);
 
 /** The memory a run is about. */
 export interface Memory {
@@ -64,24 +66,30 @@ export interface Memory {
 export const mark = (kind: Item['kind'], file: FactFile): string => factHash(kind === 'fact' ? file.text : file.body);
 
 /** What a review left, of the texts the curator has not had yet. */
-export function leftItems({ repository }: Memory, left: readonly { candidate: FactFile; left: Left }[], looked: readonly string[]): Item[] {
+export function leftItems({ repository }: Memory, left: readonly { candidate: FactFile; left: Left }[], looked: readonly string[], envValues: readonly string[] = []): Item[] {
   if (repository === undefined) return [];
-  return sendableItems(left.filter(({ candidate }) => !looked.includes(mark('candidate', candidate))).map(({ candidate, left }) => ({ kind: 'candidate', file: candidate, why: whyLeft(left.why) })));
+  return sendableItems(
+    left.filter(({ candidate }) => !looked.includes(mark('candidate', candidate))).map(({ candidate, left }) => ({ kind: 'candidate', file: candidate, why: whyLeft(left.why) })),
+    envValues,
+  );
 }
 
 /** The accepted facts that are to check, of the texts the curator has not had yet. */
-export function factItems({ folder, key, env, repository }: Memory, looked: readonly string[], now: Date): Item[] {
+export function factItems({ folder, key, env, repository }: Memory, looked: readonly string[], now: Date, envValues: readonly string[] = []): Item[] {
   if (repository === undefined) return [];
   const facts = factsOf(folder, key, env).accepted.filter((fact) => !looked.includes(mark('fact', fact)));
   const stale = toCheck(facts.map((fact) => fact.note), repository, now);
-  return sendableItems(facts.flatMap((file): Item[] => {
-    const why = stale.get(file.name);
-    if (!why) return [];
-    const { check } = file.note;
-    if (!check) return [{ kind: 'fact', file, why }];
-    const found = committedCheck(repository, check)?.found;
-    // One rein could not check says nothing of the fact.
-    if (found === undefined) return [];
-    return [{ kind: 'fact', file, why: found ? `${why}. Its check still holds: leave it when it is still true` : why }];
-  }));
+  return sendableItems(
+    facts.flatMap((file): Item[] => {
+      const why = stale.get(file.name);
+      if (!why) return [];
+      const { check } = file.note;
+      if (!check) return [{ kind: 'fact', file, why }];
+      const found = committedCheck(repository, check)?.found;
+      // One rein could not check says nothing of the fact.
+      if (found === undefined) return [];
+      return [{ kind: 'fact', file, why: found ? `${why}. Its check still holds: leave it when it is still true` : why }];
+    }),
+    envValues,
+  );
 }
