@@ -13,6 +13,7 @@ export const accountEn = {
     unquotable: (what: string): string => `rein cannot run the key helper on Windows: ${what} has a character that cmd.exe does not keep as written (a quote, % ! & | < > ^, a control character, or a backslash at the end). Rename the folder or change the setting.`,
     inSettings: (name: string, file: string): string => `${name} in ${file}`,
     profileAddress: (name: string): string => `the address of profile ${name}`,
+    advisorLeftOut: '--advisor left out: rein starts every session with the advisor off.',
     allowLeftOut: (file: string, rules: string): string =>
       `${file}: left out, so Claude Code does not take them as allowed: ${rules}. A folder in its path has characters in its name that a rule reads as a pattern, so a folder beside it would be let in too.`,
     fileNoBackground: (flag: string): string =>
@@ -170,6 +171,7 @@ export const accountPt: typeof accountEn = {
     unquotable: (what) => `O rein não consegue rodar o helper da chave no Windows: ${what} tem um caractere que o cmd.exe não mantém como está escrito (aspas, % ! & | < > ^, um caractere de controle ou uma barra invertida no fim). Renomeie a pasta ou mude a configuração.`,
     inSettings: (name, file) => `${name} em ${file}`,
     profileAddress: (name) => `o endereço do perfil ${name}`,
+    advisorLeftOut: '--advisor deixado de fora: o rein inicia toda sessão com o advisor desligado.',
     allowLeftOut: (file, rules) =>
       `${file}: deixadas de fora, então o Claude Code não as trata como liberadas: ${rules}. Uma pasta do caminho tem no nome caracteres que uma regra lê como padrão, e uma pasta vizinha também seria liberada.`,
     fileNoBackground: (flag) =>

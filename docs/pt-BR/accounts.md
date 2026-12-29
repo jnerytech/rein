@@ -5,6 +5,7 @@
 **Nesta página**
 
 - [A conta de uma equipe](#a-conta-de-uma-equipe)
+- [O cache de prompt de uma equipe](#o-cache-de-prompt-de-uma-equipe)
 - [Uma sessão solo](#uma-sessão-solo)
 - [Proxies e certificados](#proxies-e-certificados)
 
@@ -111,6 +112,18 @@ equipes também. Se a chave muda antes do endereço, uma sessão aberta manda a 
 
 **O que isto não cobre** é o mesmo de uma sessão solo, e os riscos são os de [uma sessão solo](#uma-sessão-solo), e outra conta claude.ai logada na
 mesma pasta, sobre a qual o rein não pergunta de novo.
+
+## O cache de prompt de uma equipe
+
+O Claude Code guarda o começo da conversa num cache no modelo. O cache dura uma hora dentro do plano de uma assinatura,
+e cinco minutos onde cada token é pago (uma chave de API, o uso além do plano). As sessões de uma equipe muitas vezes
+esperam umas pelas outras mais de cinco minutos, então o rein pede uma hora para elas quando os pedidos vão para a
+própria Anthropic. Dentro do plano isso não muda nada. Uma sessão sozinha fica como o Claude Code a deixa.
+
+Atrás de um gateway ou de um provedor de nuvem, o rein não pede nada. Para pedir ali, ponha `"promptCacheTtl": "1h"` no
+`settings.json` da sua pasta do Claude Code. O gateway precisa repassar o cabeçalho `anthropic-beta`, e um que não
+aceita a duração de uma hora responde `API Error: 400` a todo pedido: tire a linha. Um valor que você escreveu, `"5m"`
+também, é sempre mantido, e o `CLAUDE_CODE_PROMPT_CACHE_TTL` também.
 
 ## Uma sessão solo
 

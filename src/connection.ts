@@ -363,9 +363,10 @@ export function envKeyCommand(files: readonly string[], origin: string, profile:
  * The values rein fixes in a session's `--settings` (ADR 0012, section 10): the address, `""` for every
  * credential variable the user does not have, the user's proxies and certificates (or none), and the user's `apiKeyHelper` (if they have one)
  * through a script, or `""`. No credential is in it, and no proxy with a password: those variables are left alone. Writes nothing.
+ * The advisor is off in every one (the user's decision): this value wins over `advisorModel`, `--advisor` and what turns it back on.
  */
 export function fixedSettings(connection: Connection, user: Json, flag: Json | undefined, file: string, keepToken = false): Json {
-  const env: Record<string, string> = { [ADDRESS_VAR]: connection.address };
+  const env: Record<string, string> = { [ADDRESS_VAR]: connection.address, CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' };
   // `keepToken`: a profile in `token` mode puts `ANTHROPIC_AUTH_TOKEN` in the environment of `claude`, and a pin to `""` here would win over it (ADR 0018, section 5).
   for (const name of CREDENTIAL_ENV) if (!connection.credentials.includes(name) && !(keepToken && name === 'ANTHROPIC_AUTH_TOKEN')) env[name] = '';
   for (const name of NETWORK_ENV) if (!connection.secrets.includes(name)) env[name] = connection.network[name] ?? networkNone(name);
@@ -374,6 +375,19 @@ export function fixedSettings(connection: Connection, user: Json, flag: Json | u
   const helper = typeof user.apiKeyHelper === 'string' && user.apiKeyHelper !== '';
   if (typeof flag?.apiKeyHelper !== 'string') settings.apiKeyHelper = helper ? apiKeyCommand(file, settingsEnv(user)[ADDRESS_VAR] ?? '') : '';
   return settings;
+}
+
+/**
+ * The lifetime a team's session asks of the prompt cache (`promptCacheTtl`): the one written in `files` (settings files, the one
+ * Claude Code puts first at the front), else one hour where the requests go to Anthropic itself. Elsewhere rein asks nothing: a
+ * gateway or provider that refuses the hour leaves a session with no answer. `env` is the session's own.
+ */
+export function teamCacheTtl(files: readonly Json[], address: string, env: Json): '5m' | '1h' | undefined {
+  const written = [...files.map((file) => settingsEnv(file).CLAUDE_CODE_PROMPT_CACHE_TTL), ...files.map((file) => file.promptCacheTtl)];
+  const chosen = written.find((value) => value === '5m' || value === '1h');
+  if (chosen) return chosen;
+  const elsewhere = PROVIDER_SWITCHES.some((name) => [{ env }, ...files].some((settings) => switchedOn(settings, name)));
+  return !elsewhere && (!address || hostOf(address) === 'api.anthropic.com') ? '1h' : undefined;
 }
 
 /**

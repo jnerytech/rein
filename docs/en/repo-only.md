@@ -24,8 +24,8 @@ rein team <name> --repo-only                           # a saved team
 - **A team:** every session of the team has it, and `resume`, `refresh` and `add` follow it. You cannot change it after
   the start. `rein team status` says that your own setup is left out; in a pipe, `context: this repository only (--repo-only)`. A session of the lead or of a
   member that you resume on its own, outside the team, keeps it as a single session does (below).
-- **In the team menu:** for a new team, choose **Advanced options**, **Open**, then **Only this repository**. A saved
-  team's screen has the same item. Turning it on there counts as typing the option.
+- **In the team menu:** **Isolated**, in the summary of a new team and on a saved team's screen, on or off. The
+  summary says what is left out either way. Turning it on there counts as typing the option.
 - **With `/rein:setup`:** Claude suggests it for a new team. rein's plan has a line,
   **Isolated**, and says above the answers what stays out. Applying the plan starts the team with no other question; the
   next starts ask, as [below](#from-a-saved-team).

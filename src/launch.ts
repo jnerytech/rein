@@ -17,9 +17,12 @@ import {
   resolveConnection,
   SETTINGS_FILE_PREFIX,
   SETTINGS_PRIVATE_PREFIX,
+  readSettingsFile,
   takeSettingsFlag,
+  teamCacheTtl,
   userSettingsFile,
 } from './connection.js';
+import { projectFiles } from './project-connection.js';
 import { contextBlock, contextFolder, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
 import { checkoutRoot, forgetGitPlaces, reinStateDir } from './locations.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
@@ -560,6 +563,41 @@ function filePrefix(options: LaunchOptions, fromFile: boolean, settings: object,
 }
 
 /**
+ * `args` without `--advisor` and its model, before any `--`: rein starts every session with the advisor off (`fixedSettings`),
+ * and says so when one was typed.
+ */
+function withoutAdvisor(args: string[], lang: string): string[] {
+  const at = args.indexOf('--');
+  const end = at === -1 ? args.length : at;
+  const isValue = (i: number): boolean => args[i - 1] === '--advisor' && !args[i]!.startsWith('-');
+  const kept = args.filter((arg, i) => i >= end || (arg !== '--advisor' && !arg.startsWith('--advisor=') && !isValue(i)));
+  if (kept.length < args.length) printErr(`rein: ${textsFor(lang).connection.advisorLeftOut}`);
+  return kept;
+}
+
+/** A settings file read for a value that only tunes a session: one that cannot be read says nothing. */
+function tuningSettings(file: string): Record<string, unknown> {
+  try {
+    return readSettingsFile(file) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Puts in a team session's `settings` the lifetime it asks of the prompt cache (`teamCacheTtl`): its sessions wait for each
+ * other for longer than the five minutes a cache lasts where each token is paid.
+ */
+function askTeamCache(settings: Record<string, unknown>, cwd: string, user: Record<string, unknown>, address: string): void {
+  // The project's files, the one Claude Code puts first at the front, then the user's.
+  const project = projectFiles(cwd)
+    .toSorted((a, b) => Number(b.local) - Number(a.local))
+    .map(({ path }) => tuningSettings(path));
+  const ttl = teamCacheTtl([...project, user], address, settings.env as Record<string, unknown>);
+  if (ttl) settings.promptCacheTtl = ttl;
+}
+
+/**
  * The one `--settings` of the session (ADR 0012, section 10), and the forwarded arguments without the user's own,
  * which is taken into it.
  */
@@ -594,6 +632,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   if (profile?.mode === 'token' || profile?.mode === 'translator') delete (settings.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
   // `claude` talks to the translator on this machine, whatever proxy the terminal or the user's settings have.
   if (profile?.mode === 'translator') Object.assign(settings.env as Record<string, unknown>, loopbackNoProxy(env, user, flag));
+  if (team) askTeamCache(settings, extras.cwd ?? process.cwd(), user, connection.address);
   // One memory, rein's own (ADR 0026, section 2); `rein --plain` keeps Claude Code's.
   if (options.persona) settings.autoMemoryEnabled = false;
   const mcpConfig = withRepositoryServers(options.mcpConfig, repoOnly?.servers ?? []);
@@ -606,7 +645,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   }
   sayRepoOnly(repoOnly, options, extras, flag, leftOfRein);
   const folders = (repoOnly?.pluginFolders ?? []).flatMap((folder) => ['--plugin-dir', folder]);
-  return { value: prefix + JSON.stringify(settings), passthrough: [...folders, ...taken.passthrough], mcpConfig };
+  return { value: prefix + JSON.stringify(settings), passthrough: [...folders, ...withoutAdvisor(taken.passthrough, options.lang)], mcpConfig };
 }
 
 /**

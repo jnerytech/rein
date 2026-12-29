@@ -224,6 +224,10 @@ rein --plain                      # sem --model nem --effort
 Os padrões valem também com `--last`, `-c` e `--resume`. Um `--model` depois de `--` não conta como
 seu, então o modelo da persona também é passado.
 
+O rein inicia toda sessão com o [advisor](https://code.claude.com/docs/en/advisor) do Claude Code desligado, e deixa de
+fora um `--advisor` digitado, com uma linha que diz isso. Nem `advisorModel` nem `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR`
+o trazem de volta no rein. O próprio Claude Code desliga o advisor a partir de 05/01/2027 (20/01/2027 em algumas contas).
+
 > **Personas de decisão rodam em opus.** As personas que decidem (lead, architect, security, reviewer, debugger,
 > pm, researcher, persona-creator) rodam em **opus** com effort medium, também em sessões avulsas, e as
 > outras em sonnet com effort high. Isso pode aumentar o seu consumo.

@@ -45,6 +45,7 @@ describe('the values rein fixes, by where the address comes from', () => {
     const { settings, connection } = fix({});
     expect(settings.env).toEqual({
       ANTHROPIC_BASE_URL: '',
+      CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1',
       ANTHROPIC_AUTH_TOKEN: '',
       ANTHROPIC_API_KEY: '',
       CLAUDE_CODE_OAUTH_TOKEN: '',
