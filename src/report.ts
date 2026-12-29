@@ -4,13 +4,14 @@
  * Nothing is sent.
  */
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { release } from 'node:os';
 import { join } from 'node:path';
 import { claudeBin } from './claude-bin.js';
 import { claudeVersion } from './claude-cli.js';
 import { plain, readPlain, writeJsonAtomic, writeNewFile } from './fs-util.js';
-import { ALL_BYTES, checkedLine, DAY_FILE, KEPT_DAYS, logOn, logsDir, startFields } from './log.js';
+import { ALL_BYTES, checkedLine, KEPT_DAYS, logFiles, logOn, logsDir, prepareLogs, startFields, stateLogsDir } from './log.js';
+import { projectLogsDir } from './log-place.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { programPath } from './program-path.js';
 import { version } from './version.js';
@@ -67,27 +68,30 @@ interface Read {
   days: string[];
 }
 
+/** The folder of logs of the project of `cwd`, asked here too: with the log off, the run did not look for it. */
+const placeOf = (cwd: string, env: NodeJS.ProcessEnv): string => projectLogsDir(cwd, env) ?? logsDir(env);
+
+/** Where the lines of a report come from: the project's folder, and the state folder's runs with no project. */
+function places(cwd: string, env: NodeJS.ProcessEnv): string[] {
+  return [...new Set([placeOf(cwd, env), stateLogsDir(env)])].filter((dir) => lstatSync(dir, { throwIfNoEntry: false })?.isDirectory());
+}
+
 /** The log's lines of the last `days` days, checked one by one. */
-function readLog(env: NodeJS.ProcessEnv, days: number, now: Date): Read {
+function readLog(cwd: string, env: NodeJS.ProcessEnv, days: number, now: Date): Read {
   const read: Read = { lines: [], kinds: new Map(), dropped: 0, days: [] };
   const oldest = new Date(now.getTime() - (days - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const dir = logsDir(env);
-  let names: string[];
-  try {
-    names = readdirSync(dir).sort();
-  } catch {
-    return read;
-  }
-  for (const name of names) {
-    const day = DAY_FILE.exec(name)?.[1];
-    if (day === undefined || day < oldest) continue;
+  const files = places(cwd, env)
+    .flatMap((dir) => logFiles(dir))
+    .filter(({ day }) => day >= oldest)
+    .sort((a, b) => a.day.localeCompare(b.day));
+  for (const { day, file } of files) {
     let text: string;
     try {
-      text = readPlain(join(dir, name), ALL_BYTES).toString('utf8');
+      text = readPlain(file, ALL_BYTES).toString('utf8');
     } catch {
       continue;
     }
-    read.days.push(day);
+    if (!read.days.includes(day)) read.days.push(day);
     for (const raw of text.split('\n')) {
       if (!raw) continue;
       let line: Record<string, unknown> | undefined;
@@ -105,6 +109,8 @@ function readLog(env: NodeJS.ProcessEnv, days: number, now: Date): Read {
       read.lines.push(JSON.stringify(known(line)));
     }
   }
+  // Each line starts with its time, so this is the order they happened in, whichever folder they are of.
+  read.lines.sort();
   return read;
 }
 
@@ -112,7 +118,7 @@ function readLog(env: NodeJS.ProcessEnv, days: number, now: Date): Read {
 export function runReport(days: number, context: ReportContext): void {
   const { texts, out, env } = context;
   const now = context.now ?? new Date();
-  const log = readLog(env, Math.min(Math.max(days, 1), KEPT_DAYS), now);
+  const log = readLog(context.cwd, env, Math.min(Math.max(days, 1), KEPT_DAYS), now);
   const file = join(context.cwd, `rein-report-${now.toISOString().slice(0, 19).replaceAll(/[-:]/g, '').replace('T', '-')}.txt`);
   const body = [...header(context, now), `log: ${logOn(env) ? 'on' : 'off'}`, `lines left out: ${log.dropped}`, '', ...log.lines, ''].join('\n');
   writeNewFile(file, body, 0o600);
@@ -137,7 +143,10 @@ export function runLog(word: 'on' | 'off' | 'status', context: ReportContext): v
   if (env.REIN_LOG === '0') out(texts.offByVariable);
   else if (!logOn(env)) out(texts.off);
   else {
-    out(texts.on(plain(logsDir(env))));
+    const dir = placeOf(context.cwd, env);
+    const why = prepareLogs(dir);
+    out(why ? texts.notKept[why] : texts.on(plain(dir)));
+    out(texts.size(Math.ceil(logFiles(dir).reduce((sum, one) => sum + one.size, 0) / 1024)));
     out(texts.holds);
     out(texts.kept(KEPT_DAYS, ALL_BYTES / (1024 * 1024)));
   }

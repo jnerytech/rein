@@ -1,6 +1,6 @@
 /** rein's own log and `rein report` (ADR 0035). */
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COMMANDS } from '../src/args.js';
@@ -15,11 +15,14 @@ import {
   errorFields,
   KEPT_DAYS,
   logEvent,
+  logFiles,
   logOn,
   logsDir,
   OPTION_NAMES,
+  prepareLogs,
   startFields,
 } from '../src/log.js';
+import { projectLogsDir } from '../src/log-place.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { REPORT_DAYS, runLog, runReport } from '../src/report.js';
 import { textNameOf } from '../src/say.js';
@@ -33,7 +36,13 @@ function machine(): NodeJS.ProcessEnv {
   return { PATH: process.env.PATH, HOME: base, USERPROFILE: base, XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state') };
 }
 
-const dayFile = (env: NodeJS.ProcessEnv, day = '2026-12-28'): string => join(logsDir(env), `${day}.jsonl`);
+const dayFile = (env: NodeJS.ProcessEnv, day = '2026-12-28'): string => join(logsDir(env), day, 'rein.jsonl');
+/** Writes a day's file as it is. */
+function writeDay(env: NodeJS.ProcessEnv, day: string, text: string): void {
+  mkdirSync(join(logsDir(env), day), { recursive: true });
+  writeFileSync(dayFile(env, day), text);
+}
+const days = (env: NodeJS.ProcessEnv): string[] => logFiles(logsDir(env)).map((one) => one.day);
 const lines = (env: NodeJS.ProcessEnv): Record<string, unknown>[] =>
   readFileSync(dayFile(env), 'utf8')
     .trim()
@@ -185,7 +194,7 @@ describe('the files of the log', () => {
     const env = machine();
     const target = join(env.HOME!, 'theirs');
     writeFileSync(target, 'kept');
-    mkdirSync(logsDir(env), { recursive: true });
+    mkdirSync(join(logsDir(env), '2026-12-28'), { recursive: true });
     symlinkSync(target, dayFile(env));
     expect(() => logEvent('end', GOOD.end!, env, NOW)).not.toThrow();
     expect(readFileSync(target, 'utf8')).toBe('kept');
@@ -195,13 +204,19 @@ describe('the files of the log', () => {
     mkdirSync(join(linked.XDG_STATE_HOME!, 'rein'), { recursive: true });
     symlinkSync(elsewhere, logsDir(linked));
     logEvent('end', GOOD.end!, linked, NOW);
-    expect(readdirSync(elsewhere)).toEqual([]);
+    expect(readdirSync(elsewhere).filter((name) => name !== 'key')).toEqual([]);
+
+    const day = machine();
+    const other = tmpDir('rein-log-elsewhere-');
+    mkdirSync(logsDir(day), { recursive: true });
+    symlinkSync(other, join(logsDir(day), '2026-12-28'));
+    logEvent('end', GOOD.end!, day, NOW);
+    expect(readdirSync(other)).toEqual([]);
   });
 
   it('keep the errors and failed ends of a day that is full', () => {
     const env = machine();
-    mkdirSync(logsDir(env), { recursive: true });
-    writeFileSync(dayFile(env), `${'x'.repeat(DAY_BYTES)}\n`);
+    writeDay(env, '2026-12-28', `${'x'.repeat(DAY_BYTES)}\n`);
     const size = () => statSync(dayFile(env)).size;
     const full = size();
     logEvent('start', GOOD.start!, env, NOW);
@@ -210,31 +225,97 @@ describe('the files of the log', () => {
     logEvent('error', GOOD.error!, env, NOW);
     logEvent('end', { code: 1, ms: 1 }, env, NOW);
     expect(size()).toBeGreaterThan(full);
-    writeFileSync(dayFile(env), 'x'.repeat(DAY_BYTES_FAILED));
+    writeDay(env, '2026-12-28', 'x'.repeat(DAY_BYTES_FAILED));
     logEvent('error', GOOD.error!, env, NOW);
     expect(size()).toBe(DAY_BYTES_FAILED);
   });
 
-  it('keep 14 days and at most 5 MB', () => {
+  it('keep 14 days and at most 5 MB, and leave what rein did not put there', () => {
     const env = machine();
-    mkdirSync(logsDir(env), { recursive: true });
     const day = (back: number) => new Date(NOW.getTime() - back * 86_400_000).toISOString().slice(0, 10);
-    for (let back = 1; back <= 20; back++) writeFileSync(dayFile(env, day(back)), 'x\n');
-    writeFileSync(join(logsDir(env), 'mine.txt'), 'not a day');
+    for (let back = 1; back <= 20; back++) writeDay(env, day(back), 'x\n');
+    writeFileSync(join(logsDir(env), day(20), 'mine.txt'), 'not of the log');
     logEvent('end', GOOD.end!, env, NOW);
-    expect(readdirSync(logsDir(env)).filter((name) => name.endsWith('.jsonl')).sort()).toEqual(
-      Array.from({ length: KEPT_DAYS }, (_, back) => `${day(back)}.jsonl`).sort(),
-    );
-    expect(existsSync(join(logsDir(env), 'mine.txt'))).toBe(true);
+    expect(days(env)).toEqual(Array.from({ length: KEPT_DAYS }, (_, back) => day(back)).sort());
+    expect(readdirSync(join(logsDir(env), day(20)))).toEqual(['mine.txt']);
+    expect(existsSync(join(logsDir(env), day(19)))).toBe(false);
 
     const large = machine();
-    mkdirSync(logsDir(large), { recursive: true });
-    for (let back = 1; back <= 8; back++) writeFileSync(dayFile(large, day(back)), 'x'.repeat(DAY_BYTES));
+    for (let back = 1; back <= 8; back++) writeDay(large, day(back), 'x'.repeat(DAY_BYTES));
     logEvent('end', GOOD.end!, large, NOW);
-    const total = readdirSync(logsDir(large)).filter((name) => name.endsWith('.jsonl')).reduce((sum, name) => sum + statSync(join(logsDir(large), name)).size, 0);
+    const total = logFiles(logsDir(large)).reduce((sum, one) => sum + one.size, 0);
     expect(total).toBeLessThanOrEqual(ALL_BYTES - DAY_BYTES_FAILED + 1024);
-    expect(existsSync(dayFile(large, day(1)))).toBe(true);
-    expect(existsSync(dayFile(large, day(8)))).toBe(false);
+    expect(days(large)).toContain(day(1));
+    expect(days(large)).not.toContain(day(8));
+  });
+});
+
+describe("the log in a project's .rein/", () => {
+  /** A repository with a `.rein/`, and the folder of its log. */
+  function project(): { env: NodeJS.ProcessEnv; root: string; dir: string } {
+    const env = machine();
+    const root = tmpDir('rein-log-project-');
+    execFileSync('git', ['init', '-q', root]);
+    mkdirSync(join(root, '.rein'));
+    const dir = join(root, '.rein', 'logs');
+    return { env: { ...env, REIN_LOG_DIR: dir }, root, dir };
+  }
+  const seen = (root: string): string => execFileSync('git', ['-C', root, 'status', '--porcelain', '-uall'], { encoding: 'utf8' });
+
+  it('is where the project keeps its files, and nothing where it keeps none', () => {
+    const { env, root, dir } = project();
+    expect(projectLogsDir(root, env)).toBe(join(realpathSync(root), '.rein', 'logs'));
+    const bare = tmpDir('rein-log-bare-');
+    execFileSync('git', ['init', '-q', bare]);
+    expect(projectLogsDir(bare, env)).toBeUndefined();
+    expect(existsSync(join(bare, '.rein'))).toBe(false);
+    expect(dir).toBeDefined();
+  });
+
+  it('is out of git by itself, also where .rein/ is tracked, and looked at before each line', () => {
+    const { env, root, dir } = project();
+    logEvent('end', GOOD.end!, env, NOW);
+    expect(existsSync(dayFile(env))).toBe(true);
+    expect(seen(root)).toBe('');
+    if (process.platform !== 'win32') expect(statSync(dir).mode & 0o777).toBe(0o700);
+
+    const size = statSync(dayFile(env)).size;
+    for (const rules of ['', '# nothing\n', '*\n!*.jsonl\n']) {
+      writeFileSync(join(dir, '.gitignore'), rules);
+      expect(prepareLogs(dir)).toBe('rules');
+      logEvent('end', GOOD.end!, env, NOW);
+      expect(statSync(dayFile(env)).size).toBe(size);
+    }
+  });
+
+  it('keeps none where git tracks a file of it', () => {
+    const { env, root, dir } = project();
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'kept.txt'), 'x');
+    execFileSync('git', ['-C', root, 'add', '-f', '.rein/logs/kept.txt']);
+    expect(prepareLogs(dir)).toBe('tracked');
+    logEvent('end', GOOD.end!, env, NOW);
+    expect(readdirSync(dir)).toEqual(['kept.txt']);
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps none where .rein or its logs folder is a link', () => {
+    for (const linked of ['logs', 'rein']) {
+      const { env, root, dir } = project();
+      const elsewhere = tmpDir('rein-log-elsewhere-');
+      if (linked === 'rein') {
+        rmSync(join(root, '.rein'), { recursive: true });
+        symlinkSync(elsewhere, join(root, '.rein'));
+      } else symlinkSync(elsewhere, dir);
+      expect(prepareLogs(dir)).toBe('link');
+      logEvent('end', GOOD.end!, env, NOW);
+      expect(readdirSync(elsewhere)).toEqual([]);
+    }
+  });
+
+  it('takes no other folder from the environment', () => {
+    const env = machine();
+    const own = logsDir(env);
+    for (const told of ['logs', join(env.HOME!, 'logs'), join(env.HOME!, '.rein', 'other'), '']) expect(logsDir({ ...env, REIN_LOG_DIR: told })).toBe(own);
   });
 });
 
@@ -265,6 +346,16 @@ describe('rein report', () => {
     expect(said).toContain('Read it before you send it. rein sent nothing.');
   });
 
+  it('names the project folder also when the run did not look for it, as with the log off before', () => {
+    const env = machine();
+    const root = tmpDir('rein-log-project-');
+    execFileSync('git', ['init', '-q', root]);
+    mkdirSync(join(root, '.rein'));
+    const said: string[] = [];
+    runLog('on', { cwd: root, env, texts: MENU_TEXTS.en.log, out: (line) => said.push(line) });
+    expect(said[0]).toContain(join(realpathSync(root), '.rein', 'logs'));
+  });
+
   it('writes a report with no log at all', () => {
     expect(report(machine()).said.join('\n')).toContain('0 lines of the log');
   });
@@ -290,11 +381,10 @@ describe('rein log', () => {
 const cli = join(import.meta.dirname, '..', 'dist', 'cli.js');
 
 describe.skipIf(!existsSync(cli))('a run of rein', () => {
-  const run = (args: string[], env: NodeJS.ProcessEnv) => spawnSync(process.execPath, [cli, ...args], { cwd: env.HOME, env, encoding: 'utf8', timeout: 60_000 });
-  const written = (env: NodeJS.ProcessEnv): Record<string, unknown>[] =>
-    readdirSync(logsDir(env))
-      .filter((name) => name.endsWith('.jsonl'))
-      .flatMap((name) => readFileSync(join(logsDir(env), name), 'utf8').trim().split('\n'))
+  const run = (args: string[], env: NodeJS.ProcessEnv, cwd = env.HOME) => spawnSync(process.execPath, [cli, ...args], { cwd, env, encoding: 'utf8', timeout: 60_000 });
+  const written = (env: NodeJS.ProcessEnv, dir = logsDir(env)): Record<string, unknown>[] =>
+    logFiles(dir)
+      .flatMap((one) => readFileSync(one.file, 'utf8').trim().split('\n'))
       .map((line) => JSON.parse(line) as Record<string, unknown>);
 
   it('writes its start, a refusal by name and its end', () => {
@@ -306,6 +396,17 @@ describe.skipIf(!existsSync(cli))('a run of rein', () => {
       { e: 'error', kind: 'UsageError', text: 'commandErrors.unknownOption' },
       { e: 'end', code: 2 },
     ]);
+  });
+
+  it("writes in the project's .rein/logs, and makes no .rein/ where there is none", () => {
+    const env = machine();
+    const root = tmpDir('rein-log-project-');
+    execFileSync('git', ['init', '-q', root]);
+    run(['report', '--days', '99'], env, root);
+    expect(existsSync(join(root, '.rein'))).toBe(false);
+    mkdirSync(join(root, '.rein'));
+    run(['report', '--days', '99'], env, root);
+    expect(written(env, join(root, '.rein', 'logs')).map((line) => line.e)).toEqual(['start', 'error', 'end']);
   });
 
   it('writes nothing for --version, and does the same with the log off', () => {

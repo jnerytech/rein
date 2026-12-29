@@ -1,13 +1,14 @@
 /**
- * rein's own log (ADR 0035): one line of JSON for each event, in `logs/<day>.jsonl` of rein's state folder. A line holds
- * only the fields of `EVENTS`, each with a check of its own, and never a free text. The log is written by `cli.ts` and the
- * hooks that refuse; nothing here stops, slows or changes a command, and nothing of it is ever sent.
+ * rein's own log (ADR 0035): one line of JSON for each event, in `logs/<day>/rein.jsonl` of the project's `.rein/`
+ * (`log-place.ts` says where), or of rein's state folder where there is no project. A line holds only the fields of
+ * `EVENTS`, each with a check of its own, and never a free text. The log is written by `cli.ts` and the hooks that
+ * refuse; nothing here stops, slows or changes a command, and nothing of it is ever sent.
  */
 import { createHmac, randomBytes } from 'node:crypto';
-import { closeSync, fstatSync, lstatSync, mkdirSync, readdirSync, writeSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, fstatSync, lstatSync, mkdirSync, readdirSync, rmdirSync, writeSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, sep } from 'node:path';
 import { openPlain, readPlain, removeFile, writeNewFile } from './fs-util.js';
-import { findProjectRoot, reinConfigDir, reinStateDir } from './locations.js';
+import { findProjectRoot, reinConfigDir, reinStateDir, runGit } from './locations.js';
 import { version } from './version.js';
 
 export const KEPT_DAYS = 14;
@@ -16,7 +17,9 @@ export const DAY_BYTES = 1024 * 1024;
 export const DAY_BYTES_FAILED = DAY_BYTES + 250 * 1024;
 export const ALL_BYTES = 5 * 1024 * 1024;
 
-export const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+/** A day's folder, and the file of rein's log in it. */
+export const DAY_FOLDER = /^\d{4}-\d{2}-\d{2}$/;
+export const LOG_FILE = 'rein.jsonl';
 
 /** What a field may hold: the value to write, or undefined to leave the field out. */
 export type Check = (value: unknown) => unknown;
@@ -126,7 +129,29 @@ export function checkedLine(value: unknown): Record<string, unknown> | undefined
   return line;
 }
 
-export const logsDir = (env: NodeJS.ProcessEnv = process.env): string => join(reinStateDir(env), 'logs');
+/** The folder of rein's state for the log: of runs with no project, and of the number projects are told apart with. */
+export const stateLogsDir = (env: NodeJS.ProcessEnv = process.env): string => join(reinStateDir(env), 'logs');
+
+let findPlace: (() => string | undefined) | undefined;
+let found: string | undefined;
+
+/** How this process finds its project's folder of logs. Asked at each line until there is one. */
+export function useLogPlace(find: (() => string | undefined) | undefined): void {
+  findPlace = find;
+  found = undefined;
+}
+
+/** The folder a team's session was told to log in: only a `logs` of a `.rein/` or of a project's private folder. */
+function toldPlace(env: NodeJS.ProcessEnv): string | undefined {
+  const dir = env.REIN_LOG_DIR;
+  if (!dir || !isAbsolute(dir) || basename(dir) !== 'logs') return undefined;
+  return basename(dirname(dir)) === '.rein' || dir.startsWith(`${reinConfigDir(env)}${sep}`) ? dir : undefined;
+}
+
+export function logsDir(env: NodeJS.ProcessEnv = process.env): string {
+  found ??= findPlace?.();
+  return found ?? toldPlace(env) ?? stateLogsDir(env);
+}
 
 /**
  * Whether the log is on: not turned off by `rein log off` (`"log": false` in `config.json`) nor by `REIN_LOG=0`. A
@@ -148,15 +173,67 @@ export function logOn(env: NodeJS.ProcessEnv = process.env): boolean {
   }
 }
 
-/** The folder of the log, made for its owner alone; undefined when what is there is not a folder of its own. */
-function ownFolder(env: NodeJS.ProcessEnv): string | undefined {
-  const dir = logsDir(env);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  return lstatSync(dir).isDirectory() ? dir : undefined;
+/** Why rein keeps no log in a project's folder. */
+export type LogProblem = 'link' | 'tracked' | 'rules';
+
+/** Whether what is at `path` is a folder of its own, not a link to one; made for its owner alone when nothing is there. */
+function ownDir(path: string): boolean {
+  try {
+    mkdirSync(path, { mode: 0o700 });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+  }
+  return lstatSync(path).isDirectory();
+}
+
+/** Whether the `.gitignore` of `dir` leaves out all that is in it: rein writes its own where there is none. */
+function keptOut(dir: string): boolean {
+  const file = join(dir, '.gitignore');
+  try {
+    writeNewFile(file, '# Written by rein: git does not see the logs.\n*\n', 0o600);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+  }
+  const rules = readPlain(file, 4096)
+    .toString('utf8')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+  return rules.includes('*') && !rules.some((rule) => rule.startsWith('!'));
+}
+
+/** What git was found to track, by folder: asked once in a process. */
+const tracked = new Map<string, boolean>();
+
+function isTracked(dir: string): boolean {
+  let is = tracked.get(dir);
+  if (is === undefined) {
+    const run = runGit(dirname(dirname(dir)), ['ls-files', '--', '.rein/logs'], { timeout: 5_000 });
+    is = run.ok && run.out.trim() !== '';
+    tracked.set(dir, is);
+  }
+  return is;
+}
+
+/**
+ * Makes `dir` ready for a line, or says why not. In a `.rein/`, which rein never makes for the log, neither folder is a
+ * link, git tracks nothing of it and its own `.gitignore` leaves all of it out, looked at before each line: a repository
+ * may track `.rein/`, and one `git add` would publish the log.
+ */
+export function prepareLogs(dir: string): LogProblem | undefined {
+  if (basename(dirname(dir)) !== '.rein') {
+    mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
+    return ownDir(dir) ? undefined : 'link';
+  }
+  if (!lstatSync(dirname(dir)).isDirectory() || !ownDir(dir)) return 'link';
+  if (isTracked(dir)) return 'tracked';
+  return keptOut(dir) ? undefined : 'rules';
 }
 
 /** The number of this machine that a project's folder is hashed with, so its code says nothing of its path. */
-function machineKey(dir: string): Buffer {
+function machineKey(env: NodeJS.ProcessEnv): Buffer {
+  const dir = stateLogsDir(env);
+  if (prepareLogs(dir) !== undefined) throw new Error('no folder for the key');
   const file = join(dir, 'key');
   try {
     writeNewFile(file, randomBytes(32).toString('hex'), 0o600);
@@ -166,21 +243,39 @@ function machineKey(dir: string): Buffer {
   return readPlain(file, 128);
 }
 
-export const projectCode = (dir: string, cwd: string): string => createHmac('sha256', machineKey(dir)).update(findProjectRoot(cwd)).digest('hex').slice(0, 8);
+export const projectCode = (env: NodeJS.ProcessEnv, cwd: string): string => createHmac('sha256', machineKey(env)).update(findProjectRoot(cwd)).digest('hex').slice(0, 8);
+
+/** The files of rein's log in `dir`, one for each day that has one, the oldest first. A day that is a link has none. */
+export function logFiles(dir: string): { day: string; file: string; size: number }[] {
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((name) => DAY_FOLDER.test(name)).sort();
+  } catch {
+    return [];
+  }
+  return names.flatMap((day) => {
+    const folder = join(dir, day);
+    const file = join(folder, LOG_FILE);
+    if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return [];
+    const stat = lstatSync(file, { throwIfNoEntry: false });
+    return stat?.isFile() ? [{ day, file, size: stat.size }] : [];
+  });
+}
 
 /** Removes the days past `KEPT_DAYS`, then the oldest ones until today's file has room under `ALL_BYTES`. */
 function rotate(dir: string, today: string): void {
   const oldest = new Date(Date.parse(today) - (KEPT_DAYS - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const days = readdirSync(dir)
-    .filter((name) => DAY_FILE.test(name))
-    .sort()
-    .reverse();
   let total = 0;
-  for (const name of days) {
-    const file = join(dir, name);
-    const stat = lstatSync(file);
-    total += stat.size;
-    if (name.slice(0, 10) < oldest || total > ALL_BYTES - DAY_BYTES_FAILED) removeFile(file);
+  for (const { day, file, size } of logFiles(dir).reverse()) {
+    total += size;
+    if (day >= oldest && total <= ALL_BYTES - DAY_BYTES_FAILED) continue;
+    removeFile(file);
+    try {
+      // Only when it is empty: a day's folder may hold what rein did not put there.
+      rmdirSync(dirname(file));
+    } catch {
+      // It stays.
+    }
   }
 }
 
@@ -190,13 +285,14 @@ const processId = randomBytes(3).toString('hex');
 export function logEvent(e: keyof typeof EVENTS, fields: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): void {
   try {
     if (!logOn(env)) return;
-    const dir = ownFolder(env);
-    if (dir === undefined) return;
+    const dir = logsDir(env);
+    if (prepareLogs(dir) !== undefined) return;
     const t = `${now.toISOString().slice(0, 19)}Z`;
-    const line = checkedLine({ ...fields, t, v: version(), id: processId, pr: projectCode(dir, process.cwd()), e });
+    const line = checkedLine({ ...fields, t, v: version(), id: processId, pr: projectCode(env, process.cwd()), e });
     if (line === undefined) return;
-    const file = join(dir, `${t.slice(0, 10)}.jsonl`);
+    const file = join(dir, t.slice(0, 10), LOG_FILE);
     if (!lstatSync(file, { throwIfNoEntry: false })) rotate(dir, t.slice(0, 10));
+    if (!ownDir(dirname(file))) return;
     const failed = e === 'error' || (e === 'end' && line.code !== 0);
     const fd = openPlain(file, 'append', 0o600);
     try {

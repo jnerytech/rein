@@ -25,6 +25,26 @@ async function warnRelativeFolders(): Promise<void> {
   printErr(`rein: ${texts.launch.relativeFolders(names.join(', '))}`);
 }
 
+/** Finds the project's folder of logs and writes the `start` of this run. A folder rein may not log in is said once. */
+async function startLog(): Promise<void> {
+  const log = await import('./log.js');
+  if (log.logOn()) {
+    const { projectLogsDir } = await import('./log-place.js');
+    log.useLogPlace(() => projectLogsDir(process.cwd()));
+    let why: ReturnType<typeof log.prepareLogs>;
+    try {
+      why = log.prepareLogs(log.logsDir());
+    } catch {
+      // A folder that cannot be made has no log, and the command goes on.
+    }
+    if (why) {
+      const [texts, { printErr }] = await Promise.all([menuTexts(), import('./terminal.js')]);
+      printErr(texts.log.notKept[why]);
+    }
+  }
+  log.logRun(process.argv.slice(2));
+}
+
 async function main(): Promise<void> {
   await warnRelativeFolders();
   const [command, ...rest] = process.argv.slice(2);
@@ -33,7 +53,7 @@ async function main(): Promise<void> {
     return;
   }
   // The log of this run (ADR 0035). Not for `--version`, above, which loads nothing more.
-  (await import('./log.js')).logRun(process.argv.slice(2));
+  await startLog();
   // `rein note` is run by sessions, many times: it needs no persona, menu or other command.
   if (command === 'note' && !rest.includes('-h') && !rest.includes('--help')) {
     // It asks git where the repository is once, as the start of a session does.

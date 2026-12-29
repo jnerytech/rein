@@ -11,8 +11,9 @@ refs: ["src/log.ts", "src/report.ts", "src/say.ts", "src/cli.ts", "src/team/sess
 ---
 # ADR 0035: rein keeps a small log of its own, and writes a report from it on request
 
-Proposed on 2026-12-28. The user asked for logs kept by default, by day, to send when something goes wrong; the lead
-accepted this form on security-01's study, and the user can still change it.
+Proposed on 2026-12-28. The user asked for logs kept by default, by day, to send when something goes wrong. security-01
+studied it and advised a private folder. The user then decided, knowing the study: the logs stay in the project's
+`.rein/logs`, on by default, since rein is in beta and they want to see everything.
 
 ## Context
 
@@ -25,9 +26,11 @@ A default that keeps data about a person needs saying what it keeps, where, and 
 ## Decision
 
 1. **rein's own log is on by default.** Claude Code's debug log stays off.
-2. **It lives in rein's state folder**, `logs/<day>.jsonl` (`~/.local/state/rein/logs/`, `XDG_STATE_HOME` honoured), the
-   folder 0700 and the files 0600, never written through a link. **Not in `.rein/`**, although the user asked for a folder
-   there: `.rein/` can be tracked by git, where one `git add` would publish the log, and the project's agents read it.
+2. **It lives in the project's `.rein/logs/<day>/rein.jsonl`**, in the private folder of the project in external mode, and
+   in rein's state folder (`~/.local/state/rein/logs/`) for a run where the project has no `.rein/`: rein never makes
+   one for the log. Folders 0700, files 0600. Since `.rein/` can be tracked by git, where one `git add` would publish
+   the log, the folder has a `.gitignore` of its own, looked at before each line. A link in the way, a file of it that
+   git tracks, or a `.gitignore` that lets git see it means no log, and `rein` says why in one line.
 3. **A line holds only listed fields, each with its own check**: command words, option names, versions, the terminal, the
    exit code and time, a refusal by the name of its text, a fault by the lines of rein's own files, a session by role,
    tier and mode, a question by its kind and answer, and a hook's refusal. A project is a code made with a number of the
@@ -47,7 +50,9 @@ A default that keeps data about a person needs saying what it keeps, where, and 
 ## Consequences
 
 - Each run of `rein` writes two short lines; `--version` writes none.
-- File tools of team sessions are denied the folder. A shell gets around that, so the log proves nothing; the report
+- A team's members in worktrees log in the main project's folder. A change of storage mode leaves the old logs where
+  they are, and nothing removes them there.
+- File tools of team sessions are denied both folders. A shell gets around that, so the log proves nothing; the report
   checks each line for that reason.
 - `rein project` commands that move or delete a project's files do not touch the log: the project's code stays in it for
   up to 14 days.
@@ -57,7 +62,7 @@ A default that keeps data about a person needs saying what it keeps, where, and 
 
 - **Claude Code's debug log on by default:** it holds the project's notes, grows to megabytes, and rarely explains a fault
   of rein's.
-- **A folder in `.rein/`:** see item 2.
+- **rein's private folder only:** what security-01 advised; the user wants to see the logs beside the project.
 - **Free text with secrets taken out before sending:** taking out what looks secret always misses something.
 
 ## Later
