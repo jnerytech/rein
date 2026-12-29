@@ -234,7 +234,7 @@ describe('rein team prune', () => {
   it('a folder without runs says so', async () => {
     const ports = machine();
     expect(await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: '/repos/empty', interactive: true, ports })).toEqual([]);
-    expect(ports.info).toEqual(['No team runs in this folder.']);
+    expect(ports.info).toEqual(['No team to delete in this folder.']);
     expect(asked).toEqual([]);
   });
 
