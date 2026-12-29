@@ -6,7 +6,7 @@
 import { closeSync, existsSync, fstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { unknownPersona } from '../args.js';
-import { readBlock, replyLanguage } from '../blocks.js';
+import { readBlock, replyInstruction } from '../blocks.js';
 import { contextBlock, contextFolder, linesLabel, loadContext, type ContextFile } from '../context.js';
 import { openPlain } from '../fs-util.js';
 import { checkoutRoot, contextRoot } from '../locations.js';
@@ -146,6 +146,6 @@ export function programMemberPrompt(
   for (const warning of loaded.warnings) warn(`rein: ${warning}`);
   const files = loaded.files.filter((file) => file.layer !== 'global');
   const instructions = projectInstructions(checkoutRoot(project), warn);
-  const system = fitSystemPrompt({ own, team, instructions, files, reply: replyLanguage(lang) }, persona.name, member.program?.name, warn);
+  const system = fitSystemPrompt({ own, team, instructions, files, reply: replyInstruction(lang, run.options.langChosen === true) }, persona.name, member.program?.name, warn);
   return { system, kickoff: memberKickoff(run, member) };
 }

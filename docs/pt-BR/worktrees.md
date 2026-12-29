@@ -34,8 +34,8 @@ e um build numa sessão nunca pegue as mudanças de outra.
   `As suas mudanças sem commit em <pasta> não estão nas pastas dos membros.`
 - **Confiança.** O Claude Code confia numa worktree de um repositório confiável, então basta rodar um `claude` na
   raiz do repositório (veja os [requisitos](teams.md#requisitos-e-limites)).
-- **Desligar.** `rein team --no-worktrees`, `"worktrees": false` numa equipe salva, ou o menu (**Worktrees
-  do git**, nas opções avançadas de uma equipe nova e no resumo de uma equipe salva); para uma equipe em execução, `rein team set --no-worktrees`, que vale para
+- **Desligar.** `rein team --no-worktrees`, `"worktrees": false` numa equipe salva, ou o menu (uma equipe nova
+  pergunta onde os membros trabalham; **Mudar onde os membros trabalham** muda isso, em equipe nova ou salva); para uma equipe em execução, `rein team set --no-worktrees`, que vale para
   os membros novos nela. Não há worktrees fora do git, num repositório bare, com HEAD solto, num
   repositório que ainda não tem commit, ou quando a pasta já é uma worktree ligada; o prompt da líder diz
   isso, e os membros dividem a pasta.

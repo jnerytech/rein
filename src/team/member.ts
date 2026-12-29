@@ -307,7 +307,7 @@ export function memberLaunchOptions(run: TeamRun, member: RunMember, resumeId?: 
   const first = resumeId ? notice() : [memberKickoff(run, member)];
   return {
     persona: member.persona,
-    lang: run.options.lang,
+    ...replyOf(run),
     permission: run.options.permission,
     ...effectiveTuning(run, member),
     autocompact: member.autocompact,
@@ -319,6 +319,9 @@ export function memberLaunchOptions(run: TeamRun, member: RunMember, resumeId?: 
   };
 }
 
+/** The team's language, and whether the person chose it. */
+const replyOf = (run: TeamRun): Pick<LaunchOptions, 'lang' | 'langChosen'> => ({ lang: run.options.lang, ...(run.options.langChosen === true ? { langChosen: true } : {}) });
+
 function sessionChoice(resumeId: string | undefined): Pick<LaunchOptions, 'session' | 'resumeId'> {
   return resumeId ? { session: 'resume', resumeId } : { session: 'new' };
 }
@@ -327,7 +330,7 @@ function sessionChoice(resumeId: string | undefined): Pick<LaunchOptions, 'sessi
 export function leadLaunchOptions(run: TeamRun, resumeId?: string): LaunchOptions {
   return {
     persona: run.lead.persona,
-    lang: run.options.lang,
+    ...replyOf(run),
     permission: run.options.permission,
     ...effectiveTuning(run, run.lead),
     autocompact: run.lead.autocompact,

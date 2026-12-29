@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/args.js';
 import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
-import { readBlock } from '../src/blocks.js';
+import { readBlock, replyInstruction } from '../src/blocks.js';
 import { projectPrivateDir } from '../src/project.js';
 import { personaText } from './fakes/persona-file.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -71,7 +71,7 @@ describe('the writing rule', () => {
       }
     }
     // A persona of the user's gets it without a placeholder; `english` has no pt-BR text, so English.
-    expect(systemPrompt(argv('--terse'))).toBe(`Terse persona.\n\n${readBlock('writing', 'en')}`);
+    expect(systemPrompt(argv('--terse'))).toBe(`Terse persona.\n\n${readBlock('writing', 'en')}\n\n${replyInstruction('en', false)}`);
     expect(systemPrompt(argv('--english', '--lang', 'pt-BR'))).toContain(readBlock('writing', 'en'));
   });
 });

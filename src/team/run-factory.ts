@@ -89,6 +89,8 @@ function tuningFields(tuning: Tuning): Tuning {
 
 export interface CreateRunOptions {
   now?: Date;
+  /** The language of rein's messages when the definition chooses none: the menu's, or `--lang`'s. */
+  lang?: string;
   /** Run ids to skip, besides those in the registry (taken by a concurrent start). */
   taken?: string[];
   /** A registry folder to use instead of `ports.runs`. */
@@ -137,6 +139,11 @@ function freeRunId(id: string, cwd: string, members: readonly string[], repo: st
   return free;
 }
 
+/** rein's own messages take `fallback` when the definition chooses no language; only the definition's is chosen for the answers. */
+function languageOf(def: TeamDef, fallback: string | undefined): Pick<TeamRun['options'], 'lang' | 'langChosen'> {
+  return def.lang === undefined ? { lang: fallback ?? DEFAULT_LANG } : { lang: def.lang, langChosen: true };
+}
+
 /**
  * Turns a definition into a run record for `cwd`, picking a run id whose host sessions are free,
  * past the ids in the registry and in `taken`. The lead and each member record the model
@@ -147,7 +154,8 @@ function freeRunId(id: string, cwd: string, members: readonly string[], repo: st
 export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateRunOptions = {}, ports: TeamPorts = realPorts()): TeamRun {
   const { taken = [], tuningOf = NO_TUNING, workspaceOf = ALL_WORKTREES, profiles = NO_PROFILES, programs } = opts;
   const now = opts.now ?? ports.now();
-  const lang = def.lang ?? DEFAULT_LANG;
+  const language = languageOf(def, opts.lang);
+  const { lang } = language;
   const teamTuning = { model: def.model, effort: def.effort };
   const tuned = (session: { persona: string; model?: string; effort?: string }): Tuning & { pinned: PinnedTuning } => {
     const pinned = pinTuning(session, teamTuning);
@@ -197,7 +205,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       return member;
     }),
     options: {
-      lang,
+      ...language,
       ...accessOf(def, opts.ownPersonas),
       model: def.model,
       effort: def.effort,

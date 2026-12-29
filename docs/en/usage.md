@@ -47,7 +47,7 @@ rein setup facts|save|show  What a Claude session runs to draft your setup: noth
 | Option | Meaning |
 | --- | --- |
 | `--persona <name>` | Same as `--<name>` |
-| `--lang <tag>`, `--pt` | Your language (default `en`, or `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas and prompts are English; the language is the one Claude answers in, the menus' and the copies' ([A copy to read](personas.md#a-copy-to-read)). With no persona and no other argument, either flag opens the [menu](#interactive-mode) in that language. A tag rein lacks falls back to one with the same language, ignoring case and region (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), then to `en` with a warning |
+| `--lang <tag>`, `--pt` | Your language (default `en`, or `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas and prompts are English; the language is the one Claude answers in, the menus' and the copies' ([A copy to read](personas.md#a-copy-to-read)). Without it, Claude answers in the language you write in ([Answer language](#answer-language)). With no persona and no other argument, either flag opens the [menu](#interactive-mode) in that language. A tag rein lacks falls back to one with the same language, ignoring case and region (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), then to `en` with a warning |
 | `--safe` | Keep Claude's normal permission prompts (same as `--mode default`) |
 | `--repo-only` | Take the context from the repository alone: your own instructions, skills, agents, plugins and MCP servers stay out ([Use only what the repository gives](repo-only.md)) |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` ([what each one does](#permission-modes)) |
@@ -329,7 +329,7 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
   first one, and the menu starts on it until you choose another; elsewhere it comes after **Team**. The skill is also
   there in the lead of a team and in a session with a persona: type `/rein:setup`.
 - **Persona**: one Claude Code session. The menu then asks for the persona (or **None** for plain
-  Claude Code), the language (when the persona has more than one), permissions, model, effort, the
+  Claude Code), [what language Claude answers in](#answer-language), permissions, model, effort, the
   session and, for a new persona session, its name. For model and effort, `default (persona: opus)`
   keeps the persona's value.
 - **Project instructions**: Claude writes this project's instructions for a persona (or all of them): it reads the
@@ -382,15 +382,28 @@ permission modes and flags are the same in every language. The menu takes the fi
 2. `REIN_LANG`;
 3. `en`.
 
-Plain `rein` opens in English every time: rein does not remember a language. **Change language** in a
-menu applies to that run only. To have the menu in Portuguese without the flag, set `REIN_LANG=pt-BR`;
-to be sure of English, leave `REIN_LANG` unset.
+Plain `rein` opens in English every time: rein does not remember a language. To have the menu in Portuguese
+without the flag, set `REIN_LANG=pt-BR`; to be sure of English, leave `REIN_LANG` unset.
 
-A language given by flag or `REIN_LANG` is also the one Claude answers in, and the team's, saved teams included (as
-with `rein team <name> --lang`; a saved team or a run that names its language keeps it): the menu does not ask for it again, and offers **Change language**
-before launching. A saved team that names no language starts in the menu's, and its summary offers
-**Change language** too. A tag the menu lacks shows it in English with a warning, and still applies to the
-personas that have it.
+A tag the menu lacks shows it in English with a warning, and still applies to what Claude answers in.
+
+### Answer language
+
+The language of the menus and the language Claude answers in are two settings. Both menus ask **What
+language should Claude answer in?** when you set up a session or a new team:
+
+- **The one I write in**, the preset answer: Claude answers in the language of your messages.
+- **Português (Brasil)** or **English**.
+- **Another one**: you type its code, such as `es` or `fr`.
+
+The summary says the answer (`Claude answers in: the language you write in.`), and **Change what language
+Claude answers in** changes it before launching, for saved teams too. A new team keeps a chosen language in
+its file (`lang`); a team file without one means the language you write in. rein does not remember the
+answer for a single session.
+
+A language given by `--pt`, `--lang` or `REIN_LANG` is a choice: it is the preset answer, and outside the
+menus it is what Claude answers in, saved teams without a language included. Code, comments, commit messages
+and files stay in the language the project already uses.
 
 Outside the menus, what the terminal says after a team starts or resumes is in the team's language, and
 the question about a moved project is in the session's. The **Which team?** question and the error for an

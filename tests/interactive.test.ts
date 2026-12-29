@@ -201,7 +201,7 @@ describe('runInteractive start step', () => {
 
   it('Persona lists the personas and None, with no team option', async () => {
     // Start, Persona, Permissions, Model, Effort, Session, Launch?
-    answers = ['persona', NONE, 'yolo', NONE, NONE, 'new', 'cancel'];
+    answers = ['persona', NONE, '', 'yolo', NONE, NONE, 'new', 'cancel'];
     const result = await runInteractive(catalog, 'claude', cwd);
     expect(result.startTeam).toBeUndefined();
     const personaStep = asked.find((a) => a.message === 'Persona')!;
@@ -253,7 +253,8 @@ describe('the summary before Launch?', () => {
     await runInteractive(catalog, 'claude', cwd);
     expect(rows()).toEqual([
       ['Session', 'New session'],
-      ['Persona', 'architect (en)'],
+      ['Persona', 'architect'],
+      ['Answers in', 'English'],
       ['Model', 'opus, effort medium'],
       ['Permissions', 'yolo: skip all permission checks'],
       ['Works in', cwd],
@@ -262,11 +263,11 @@ describe('the summary before Launch?', () => {
 
     const before = notes.length;
     asked.length = 0;
-    answers = ['persona', NONE, 'plan', NONE, NONE, 'new', 'command', 'launch'];
+    answers = ['persona', NONE, '', 'plan', NONE, NONE, 'new', 'command', 'launch'];
     expect((await runInteractive(catalog, 'claude', cwd)).confirmed).toBe(true);
     // The summary once, then the command, and the same question again.
     expect(notes.slice(before)).toHaveLength(2);
-    expect(notes.at(-2)).toMatch(/^Persona +plain Claude Code, no persona\nModel +Claude Code's default$/m);
+    expect(notes.at(-2)).toMatch(/^Persona +plain Claude Code, no persona\nAnswers in +the language you write in\nModel +Claude Code's default$/m);
     expect(notes.at(-1)).toContain('--permission-mode plan');
     expect(asked.map((a) => a.message).slice(-2)).toEqual(['Launch?', 'Launch?']);
   });
@@ -314,7 +315,7 @@ describe('persona model and effort in the menus', () => {
   });
 
   it('offers plain "default" without a persona', async () => {
-    answers = ['persona', NONE, 'yolo', NONE, NONE, 'new', 'command', 'cancel'];
+    answers = ['persona', NONE, '', 'yolo', NONE, NONE, 'new', 'command', 'cancel'];
     await runInteractive(catalog, 'claude', cwd);
     expect(labels('Model')[0]).toBe('default');
     expect(notes.at(-1)).not.toContain('--model');
@@ -354,37 +355,38 @@ describe('the persona menu in pt-BR', () => {
   const messages = () => asked.map((a) => a.message);
   const step = (message: string) => asked.find((a) => a.message === message)!;
 
-  it('speaks pt-BR, keeps technical values, and does not ask the language it was given', async () => {
-    // Começar, Persona, Permissões, Modelo, Effort, Sessão, Nome da sessão, Iniciar?
-    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'command', 'cancel'];
+  it('speaks pt-BR, keeps technical values, and starts the answers on the language given', async () => {
+    // Começar, Persona, Idioma, Permissões, Modelo, Effort, Sessão, Nome da sessão, Iniciar?
+    answers = ['persona', 'architect', 'pt-BR', 'yolo', NONE, NONE, 'new', '', 'command', 'cancel'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: pt() });
-    expect(messages()).toEqual(['Começar', 'Persona', 'Permissões', 'Modelo', 'Effort', 'Sessão', 'Nome da sessão', 'Iniciar?', 'Iniciar?']);
+    expect(messages()).toEqual(['Começar', 'Persona', 'Em que idioma o Claude deve responder?', 'Permissões', 'Modelo', 'Effort', 'Sessão', 'Nome da sessão', 'Iniciar?', 'Iniciar?']);
     expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Persona nova', 'Equipe', 'Configurar este projeto com o Claude']);
     expect(step('Persona').options!.at(-1)!.label).toBe('Nenhuma');
     expect(step('Permissões').options!.map((o) => o.label)).toEqual(['yolo', 'default', 'acceptEdits', 'auto', 'plan']);
     expect(step('Modelo').options!.map((o) => o.label)).toEqual(['padrão (persona: opus)', 'opus', 'sonnet', 'haiku']);
     expect(step('Sessão').options![0]!.label).toBe('Sessão nova');
-    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Mostrar o comando', 'Cancelar']);
+    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma das respostas do Claude', 'Mostrar o comando', 'Cancelar']);
     expect(options.lang).toBe('pt-BR');
     expect(confirmed).toBe(false);
     expect(notes.at(-1)).toContain('<persona architect, pt-BR>');
   });
 
   it('still lets the language change at the last step, for that run only', async () => {
-    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'language', 'en', 'launch'];
+    answers = ['persona', 'architect', 'pt-BR', 'yolo', NONE, NONE, 'new', '', 'language', 'en', 'launch'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: pt() });
-    expect(messages().slice(-3)).toEqual(['Iniciar?', 'Idioma', 'Iniciar?']);
+    expect(messages().slice(-3)).toEqual(['Iniciar?', 'Em que idioma o Claude deve responder?', 'Iniciar?']);
     expect(confirmed).toBe(true);
     expect(options.lang).toBe('en');
-    expect(notes.at(-1)).toMatch(/^Persona +architect \(en\)$/m);
+    expect(notes.at(-1)).toMatch(/^Respostas em +English$/m);
+    expect(options.langChosen).toBe(true);
     expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8'))).not.toHaveProperty('lang');
   });
 
   it('opens in English the next time: the language chosen in a menu is not kept', async () => {
-    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'launch'];
+    answers = ['persona', 'architect', 'pt-BR', 'yolo', NONE, NONE, 'new', '', 'launch'];
     await runInteractive(catalog, 'claude', cwd, { language: pt() });
     asked.length = 0;
-    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'cancel'];
+    answers = ['persona', 'architect', '', 'yolo', NONE, NONE, 'new', '', 'cancel'];
     await runInteractive(catalog, 'claude', cwd);
     expect(messages().slice(0, 2)).toEqual(['Start', 'Persona']);
   });
@@ -404,7 +406,7 @@ describe('Esc and Ctrl+C in the persona menu', () => {
   const walk: [string, unknown][] = [
     ['Start', 'persona'],
     ['Persona', 'architect'],
-    ['Language', 'en'],
+    ['What language should Claude answer in?', 'en'],
     ['Permissions', 'plan'],
     ['Model', 'sonnet'],
     ['Effort', 'high'],
@@ -443,26 +445,26 @@ describe('Esc and Ctrl+C in the persona menu', () => {
   });
 
   it('Esc passes over the steps that were not asked', async () => {
-    // No persona: no language and no session name.
-    answers = ['persona', NONE, ESC, NONE, 'yolo', NONE, NONE, 'new', ESC, CANCEL];
+    // No persona: no session name.
+    answers = ['persona', NONE, ESC, NONE, '', 'yolo', NONE, NONE, 'new', ESC, CANCEL];
     await expect(runInteractive(catalog, 'claude', cwd)).rejects.toBeInstanceOf(MenuCancelled);
-    expect(messages().slice(2, 4)).toEqual(['Permissions', 'Persona']);
+    expect(messages().slice(2, 4)).toEqual(['What language should Claude answer in?', 'Persona']);
     expect(messages().slice(-2)).toEqual(['Launch?', 'Session']);
   });
 
   it('goes back to Start and on again, keeping the answers', async () => {
     answers = [...upTo(2), ESC, ESC, 'persona', 'architect', 'en', 'plan', 'sonnet', 'high', 'new', 'mine', 'launch'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd);
-    expect(messages().slice(2, 6)).toEqual(['Language', 'Persona', 'Start', 'Persona']);
+    expect(messages().slice(2, 6)).toEqual(['What language should Claude answer in?', 'Persona', 'Start', 'Persona']);
     expect(asked[5]!.initialValue).toBe('architect');
     expect(confirmed).toBe(true);
     expect(options).toMatchObject({ persona: 'architect', lang: 'en', permission: 'plan', name: 'mine' });
   });
 
   it('Esc on the language asked at the last step returns to it, language unchanged', async () => {
-    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'language', ESC, 'launch'];
+    answers = ['persona', 'architect', 'pt-BR', 'yolo', NONE, NONE, 'new', '', 'language', ESC, 'launch'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
-    expect(messages().slice(-3)).toEqual(['Iniciar?', 'Idioma', 'Iniciar?']);
+    expect(messages().slice(-3)).toEqual(['Iniciar?', 'Em que idioma o Claude deve responder?', 'Iniciar?']);
     expect(confirmed).toBe(true);
     expect(options.lang).toBe('pt-BR');
   });
@@ -470,7 +472,7 @@ describe('Esc and Ctrl+C in the persona menu', () => {
   it('shows "Esc: back" only where Esc goes back', async () => {
     answers = ['persona', NONE, ESC, ESC, CANCEL];
     await expect(runInteractive(catalog, 'claude', cwd)).rejects.toBeInstanceOf(MenuCancelled);
-    expect(messages()).toEqual(['Start', 'Persona', 'Permissions', 'Persona', 'Start']);
+    expect(messages()).toEqual(['Start', 'Persona', 'What language should Claude answer in?', 'Persona', 'Start']);
     expect(asked.map(hasEscHint)).toEqual([false, true, true, true, false]);
   });
 
@@ -988,13 +990,13 @@ describe('continuing a saved session from the menu', () => {
     };
     // The persona sets a model, and rein passes it to a resumed session too.
     expect(await summaryOf('persona', 'architect', 'id:old')).toMatchObject({ Session: `Resume ${base()}-01`, Model: 'opus, effort medium' });
-    expect(await summaryOf('persona', NONE, 'yolo', NONE, NONE, 'continue')).toMatchObject({
+    expect(await summaryOf('persona', NONE, '', 'yolo', NONE, NONE, 'continue')).toMatchObject({
       Session: 'Continue the latest session here (--continue)',
       Model: 'the one it was saved with',
     });
-    expect(await summaryOf('persona', NONE, 'yolo', NONE, 'low', 'resume')).toMatchObject({ Model: 'the one it was saved with, effort low' });
-    expect(await summaryOf('persona', NONE, 'yolo', 'haiku', NONE, 'continue')).toMatchObject({ Model: 'haiku' });
-    expect(await summaryOf('persona', NONE, 'yolo', NONE, NONE, 'new')).toMatchObject({ Session: 'New session', Model: "Claude Code's default" });
+    expect(await summaryOf('persona', NONE, '', 'yolo', NONE, 'low', 'resume')).toMatchObject({ Model: 'the one it was saved with, effort low' });
+    expect(await summaryOf('persona', NONE, '', 'yolo', 'haiku', NONE, 'continue')).toMatchObject({ Model: 'haiku' });
+    expect(await summaryOf('persona', NONE, '', 'yolo', NONE, NONE, 'new')).toMatchObject({ Session: 'New session', Model: "Claude Code's default" });
     expect(await summaryOf('persona', 'architect', 'new', 'en', 'yolo', NONE, NONE, 'mine')).toMatchObject({ Session: 'New session: mine' });
   });
 
@@ -1012,7 +1014,7 @@ describe('continuing a saved session from the menu', () => {
     twoSessions();
     answers = ['persona', 'architect', 'new', 'en', 'yolo', NONE, NONE, '', 'cancel'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
-    expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Language', 'Permissions', 'Model', 'Effort', 'Session name', 'Launch?']);
+    expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'What language should Claude answer in?', 'Permissions', 'Model', 'Effort', 'Session name', 'Launch?']);
     expect(options.session).toBe('new');
   });
 
@@ -1021,8 +1023,8 @@ describe('continuing a saved session from the menu', () => {
     answers = ['persona', 'architect', 'new', ESC, 'more', 'en', 'yolo', NONE, NONE, 'continue', 'cancel'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
     expect(messages()).toEqual([
-      'Start', 'Persona', 'Saved sessions here', 'Language', 'Saved sessions here',
-      'Language', 'Permissions', 'Model', 'Effort', 'Session', 'Launch?',
+      'Start', 'Persona', 'Saved sessions here', 'What language should Claude answer in?', 'Saved sessions here',
+      'What language should Claude answer in?', 'Permissions', 'Model', 'Effort', 'Session', 'Launch?',
     ]);
     expect(options.session).toBe('continue');
   });
@@ -1031,7 +1033,7 @@ describe('continuing a saved session from the menu', () => {
     twoSessions();
     answers = ['persona', 'architect', 'more', 'en', 'yolo', NONE, NONE, 'id:old', 'cancel'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
-    expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Language', 'Permissions', 'Model', 'Effort', 'Session', 'Launch?']);
+    expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'What language should Claude answer in?', 'Permissions', 'Model', 'Effort', 'Session', 'Launch?']);
     expect(options).toMatchObject({ session: 'resume', resumeId: 'old' });
   });
 
@@ -1052,7 +1054,7 @@ describe('continuing a saved session from the menu', () => {
   });
 
   it('is not asked without a persona', async () => {
-    answers = ['persona', NONE, 'yolo', NONE, NONE, 'new', 'cancel'];
+    answers = ['persona', NONE, '', 'yolo', NONE, NONE, 'new', 'cancel'];
     await runInteractive(catalog, 'claude', cwd);
     expect(messages()).not.toContain('Saved sessions here');
   });

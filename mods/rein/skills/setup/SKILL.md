@@ -55,7 +55,7 @@ Look also at how a change reaches production (CI, release or deploy scripts) and
 
 Two `AskUserQuestion` calls at most, up to four questions each. Put your suggestion first, marked "(Recommended)", with its reason in half a line, such as "one writer: most commits touch one folder". Skip what the project or the person already answered.
 
-1. One session or a team; the language; where rein's files live ("in the repository, shared with whoever clones it" or "only on this machine"); what sessions may do without asking. Always ask the last one.
+1. One session or a team; the language the sessions answer in (the one the person writes in, suggested, or one they name); where rein's files live ("in the repository, shared with whoever clones it" or "only on this machine"); what sessions may do without asking. Always ask the last one.
 2. For a team: the roles that start, and whether the lead may add more; the cost level; where members work (a git worktree for each one that writes code, or all in this folder); the limit on the use of their plan (the default first, "no limit" next). For one session: the role, model and effort.
 
 For what sessions may do without asking, give these three, each with what it does:
@@ -91,7 +91,6 @@ rein setup save <<'PLAN_0000'
 plan: 1
 kind: team
 name: app-build
-language: en
 files: repo
 git: yes
 members: developer, reviewer
@@ -113,6 +112,7 @@ PLAN_0000
 In place of `PLAN_0000` use the `planTag` that `rein setup facts` gave, new each time, at both ends. No line of the plan may be the tag: a file of the project that held it would end the text there, and the shell would run the rest. Keep it quoted, and put nothing else in that command: no redirect, nothing after the last tag. Anything else makes Claude Code ask. Instructions do not start with `---`; only the maintainer does.
 
 - `permission` is always in a team or single plan.
+- `language` only when the person named one, as `en` or `pt-BR`. Without it the sessions answer in the language the person writes in.
 - One session: `kind: single`, with `persona`, `language`, `permission`, `model` and `effort`; no `name`, `members`, `recruit`, `worktrees`, `isolated` or `limit`.
 - `isolated` only for a team, when the facts have `choices.isolated`: `yes` or `no`, as the person answered. With `files: repo`, `yes` goes with no persona of the person's own.
 - At most 30 members, and `persona-creator` is never one.

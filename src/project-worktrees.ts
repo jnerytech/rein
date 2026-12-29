@@ -75,16 +75,21 @@ export function defaultRunFolder(question: DefaultPlaceQuestion): { folder: stri
 const sourceShown = (t: StorageTexts, source: ChoiceSource, copyIgnored?: boolean): string =>
   copyIgnored ? t.worktreesCopies(t.worktreesSources[source]) : t.worktreesSources[source];
 
+/** The folder that holds the runs of this project's teams, and whose choice it is; refuses as `choosePlace` would. */
+export function worktreesFolder(cwd: string, env: NodeJS.ProcessEnv = process.env, machine?: Partial<Machine>): { place: string; source: ChoiceSource; copyIgnored?: true } {
+  const { choice, source, copyIgnored } = worktreesChoice(cwd, env);
+  const root = realRoot(contextRoot(cwd));
+  // With no choice, the place a team would really get.
+  const unchosen = (): string => defaultRunFolder({ run: 'run', cwd, repo: root, members: ['developer-01'], env, git: realGit(env), texts: MENU_TEXTS.en.place, machine }).folder;
+  const runFolder = (): string => (choice === undefined ? unchosen() : chosenRunFolder(choice, source, 'run', root));
+  const place = choice === 'repo' ? repoPlace(root) : dirname(runFolder());
+  return { place, source, ...(copyIgnored ? { copyIgnored } : {}) };
+}
+
 /** Where the worktrees of new teams go, as `rein project store` and, with its own `line`, the menu say it. */
 export function worktreesLine(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN_STORAGE_TEXTS, line = t.worktreesLine, machine?: Partial<Machine>): string {
   try {
-    const { choice, source, copyIgnored } = worktreesChoice(cwd, env);
-    const root = realRoot(contextRoot(cwd));
-    // With no choice, the place a team would really get.
-    const unchosen = (): string => defaultRunFolder({ run: 'run', cwd, repo: root, members: ['developer-01'], env, git: realGit(env), texts: MENU_TEXTS.en.place, machine }).folder;
-    let place: string;
-    if (choice === 'repo') place = repoPlace(root);
-    else place = dirname(choice === undefined ? unchosen() : chosenRunFolder(choice, source, 'run', root));
+    const { place, source, copyIgnored } = worktreesFolder(cwd, env, machine);
     return line(plain(place), sourceShown(t, source, copyIgnored));
   } catch (err) {
     if (!(err instanceof RefusedError)) throw err;

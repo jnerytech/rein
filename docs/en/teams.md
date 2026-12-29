@@ -95,13 +95,16 @@ only the choices that exist:
 - **Build a new team**: **Fixed members** (you pick the members now) or **Dynamic** (the lead
   recruits as needed; see [Dynamic teams](team-lifecycle.md#dynamic-teams)).
 
-A new team asks for the members (the lead is always there), the language, and the
+A new team asks for the members (the lead is always there) and
+[what language Claude answers in](usage.md#answer-language). In a git repository it then asks
+where the members that write code work: **Each in a folder of its own (git worktree)**, the preset answer, which uses
+more disk, or **All in this folder**, where they share its files and its branch
+([worktrees](worktrees.md#where-members-work-git-worktrees)). Then comes the
 [cost tier](usage.md#cost-tiers) (`medium` unless you change it), under a table of the model·effort each tier gives
 each session. **Advanced options** come next, closed by default (**Skip**). **Open** lists what you can set,
 until **Done**: the [permission mode](usage.md#permission-modes) of the Claude Code sessions; model, effort and [compaction window](#compaction-window-per-session) for everyone, for the
 lead, for each member (e.g. opus for the lead, sonnet or haiku for members) and, in a dynamic team, for
-recruits; the [quota limit](limits.md#the-quota-limit); and **Git worktrees**, which says whether each member that writes code gets its own
-[worktree](worktrees.md#where-members-work-git-worktrees) (yes by default, in a git repository). What you set there wins over the tier. In a project that already uses
+recruits; and the [quota limit](limits.md#the-quota-limit). What you set there wins over the tier. In a project that already uses
 [opencode](opencode.md#start-a-team-with-one), each member is also asked its program.
 A dynamic team asks its own questions before this, once the members are chosen: the most active members at
 once (2 to 12, default 8), whether the lead may recruit any persona or only the ones you pick, and which. Then it asks for the **team name**. A random two-word name, such as `calm-otter`, comes first and is preset, and
@@ -116,18 +119,20 @@ Before the team opens, rein may ask you to accept preferences and facts that ses
 
 Before launching, rein shows a summary: a table with each session's persona, model·effort (`*` marks the
 persona's value in the team's tier) and compaction window (`400k`; `claude's` when rein passes none), the
-tier (`Cost tier: medium.`), how the session names are formed, the recruits' choices (dynamic team), the permission mode, the language (`Language: English.`) and, for a team you chose to save, `Will be
+tier (`Cost tier: medium.`), where the members work and, with worktrees, the folder they are made in (or why
+there are none), how the session names are formed, the recruits' choices (dynamic team), the permission mode, what language Claude answers in (`Claude answers in: the language you write in.`) and, for a team you chose to save, `Will be
 saved as "<name>" … on Launch or Cancel (Ctrl+C saves nothing).` Then it asks:
 
 | Choice | What it does |
 | --- | --- |
 | **Launch** | Starts the team. |
-| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change cost tier**, **Change advanced options**, **Change profiles** (a project with profiles), **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only, except **Change language**, **Change cost tier** and **Change profiles**, which saved teams offer too. |
+| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change what language Claude answers in**, **Change cost tier**, **Change where members work** (in a git repository), **Change advanced options**, **Change profiles** (a project with profiles), **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only, except **Change what language Claude answers in**, **Change cost tier**, **Change where members work** and **Change profiles**, which saved teams offer too. |
 | **Cancel** | Leaves without starting anything. |
 
 A new team is saved when you leave the summary, with **Launch** or **Cancel**. Ctrl+C saves nothing.
 
-A saved team's summary offers **Launch**, **Change language**, **Change cost tier**, **Git worktrees**, **Change
+A saved team's summary says where its members work and offers **Launch**, **Change what language Claude answers in**, **Change cost tier**,
+**Change where members work** (in a git repository), **Only this repository**, **Change
 profiles** (a project with profiles) and **Cancel**. Changes there are for this start until you say otherwise: on **Launch** or **Cancel**, rein asks
 once whether to save them in the team's file.
 
@@ -469,9 +474,10 @@ runs in the terminal runs there; a member whose folder is missing gets no sessio
 PowerShell instead: see [the printed commands](usage.md#options).
 
 **Language.** The prompts of a team (the personas, the members' preamble, the lead's team prompt and the first message
-each member gets) are English, which is what a model reads best. `--lang` sets the language the members answer in and
-the language of what rein prints. It is picked the same way as in a single session (see
-[`--lang`](usage.md#usage)), so `--lang pt` gives you the whole team in Portuguese.
+each member gets) are English, which is what a model reads best. Without a choice, the lead and the members answer in the
+language you write in. `--lang`, or `lang` in the team file, sets the language they answer in and the language of what
+rein prints, as in a single session (see [Answer language](usage.md#answer-language)), so `--lang pt` gives you the whole
+team in Portuguese.
 
 **Model and effort per session.** Without `--model`/`--effort`, each session runs on what its persona has
 in the team's [cost tier](usage.md#cost-tiers). In `medium`, the default,

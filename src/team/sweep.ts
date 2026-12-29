@@ -101,6 +101,8 @@ export interface SweepEntry {
   stuck?: number;
   /** Kept because there is no folder to sweep: deleted by hand, or removed after its merge. */
   gone?: true;
+  /** `removed`, but its folder and branch were gone before this sweep: nothing went now. */
+  already?: true;
 }
 
 type Action = 'reset' | 'unchanged' | 'remove' | 'discard' | 'busy' | 'keep';
@@ -123,6 +125,7 @@ interface Decision {
   stuck?: number;
   take?: string;
   gone?: true;
+  already?: true;
 }
 
 /** The words of the run's language. */
@@ -266,7 +269,7 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
   if (cleaned) {
     // Gone already (removed by hand, or by an earlier sweep that was cut short): git's own list is cleaned.
     return leaving
-      ? { ...base, action: 'remove' }
+      ? { ...base, action: 'remove', already: true }
       : { ...base, note: words(run).gone, gone: true };
   }
   const read = readWorktree(git, spec, base, words(run));
@@ -287,6 +290,7 @@ function entry(d: Decision, outcome: SweepOutcome, note?: string): SweepEntry {
     ...((note ?? d.note) ? { note: note ?? d.note } : {}),
     ...(d.away ? { away: d.away } : {}),
     ...(d.gone ? { gone: d.gone } : {}),
+    ...(d.already ? { already: d.already } : {}),
     ...(d.refused ? { refused: d.refused } : {}),
     ...(d.unconfirmed !== undefined ? { unconfirmed: d.unconfirmed } : {}),
     ...(d.submodule ? { submodule: d.submodule } : {}),

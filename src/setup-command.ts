@@ -29,7 +29,8 @@ import { printErr, showMessage } from './terminal.js';
 import { version } from './version.js';
 
 /** Starts what a plan that was applied asks for; false when it asks for nothing. */
-async function startPlanned({ team, single, lang = DEFAULT_LANG }: SetupPlan, bin: string, profile: ProfileFlags | undefined): Promise<boolean> {
+async function startPlanned({ team, single, lang: planned }: SetupPlan, bin: string, profile: ProfileFlags | undefined): Promise<boolean> {
+  const lang = planned ?? DEFAULT_LANG;
   // The plan may have written the maintainer.
   const catalog = projectCatalog(process.cwd());
   if (team) {
@@ -41,7 +42,9 @@ async function startPlanned({ team, single, lang = DEFAULT_LANG }: SetupPlan, bi
   }
   if (!single) return false;
   const { persona, permission, model, effort } = single;
-  await launchCommand({ action: 'launch', printCmd: false, last: false, modeTyped: true, profile, options: { persona, lang, permission, model, effort, session: 'new', passthrough: [] } }, catalog, bin);
+  // A language in the plan is one chosen for the answers; a team's is in its definition.
+  const chosen = planned === undefined ? {} : { langChosen: true as const };
+  await launchCommand({ action: 'launch', printCmd: false, last: false, modeTyped: true, profile, options: { persona, lang, ...chosen, permission, model, effort, session: 'new', passthrough: [] } }, catalog, bin);
   return true;
 }
 

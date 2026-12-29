@@ -58,7 +58,7 @@ function heldParts(holds: Holding, base: string, t: SweepTexts): string[] {
 }
 
 /** Whether the folder is off its branch, and all it has is in the base: nothing to warn of. */
-function allInBase(e: SweepEntry, t: SweepTexts): boolean {
+export function allInBase(e: SweepEntry, t: SweepTexts): boolean {
   return e.outcome === 'kept' && e.holds?.head?.at === 'base' && !e.note && !e.submodule && heldParts(e.holds, e.base, t).length === 0;
 }
 
@@ -149,7 +149,7 @@ export function swept(entries: readonly SweepEntry[], texts: MenuTexts): Swept {
   const done: SweepEntry[] = [];
   let removed = 0;
   for (const e of entries) {
-    if (e.outcome === 'removed' && !e.note) removed++;
+    if (e.outcome === 'removed' && !e.note) removed += Number(!e.already);
     else if (allInBase(e, t)) inBase.push(e.member);
     // Kept with something to say: work that would be lost, or why rein did not look or change.
     else if (e.outcome !== 'kept' || !(e.leaving || e.note)) done.push(e);

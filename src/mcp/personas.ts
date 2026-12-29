@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { readBlock, replyLanguage } from '../blocks.js';
+import { readBlock, replyInstruction } from '../blocks.js';
 import { DEFAULT_LANG } from '../options.js';
 import { builtinPersonaDir, guidePath, loadPersonas, renderPersona, resolveVariant, userPersonaDir, type Persona, type PersonaCatalog } from '../personas.js';
 import { clean, shownName } from './text.js';
@@ -99,7 +99,8 @@ export function personaText(name: unknown, language: unknown, env: NodeJS.Proces
   const asked = language || env.REIN_LANG || undefined;
   let reply = '';
   try {
-    if (asked !== undefined) reply = replyLanguage(asked);
+    // Nothing asked, nothing added: that client is not rein's.
+    if (asked !== undefined) reply = replyInstruction(asked, true);
   } catch {
     return 'bad_language';
   }

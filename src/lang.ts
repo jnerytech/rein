@@ -32,11 +32,6 @@ export function languageName(tag: string): string | undefined {
   }
 }
 
-/** The tag is English (`en`, `en-GB`): a session in it needs no reply instruction. */
-export function isEnglish(tag: string): boolean {
-  return normalizeLang(tag).toLowerCase().split('-')[0] === 'en';
-}
-
 /** Language subtags: `pt-BR` and `pt_BR` (as in `REIN_LANG=pt_BR`) share the primary `pt`. */
 function primarySubtag(lang: string): string {
   return lang.toLowerCase().split(/[-_]/)[0] ?? '';

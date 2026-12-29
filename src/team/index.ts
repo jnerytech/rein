@@ -68,10 +68,10 @@ import { allowRepoOnly, sayLeftOutServers, teamCatalog } from './repo-only.js';
 import { askRepositoryServers } from '../repo-only.js';
 
 /** The offers of a guided context session, with the real session behind them. */
-const offerDeps = (catalog: PersonaCatalog, lang: string, profileOf: () => ProfileSession | undefined): OfferDeps => ({
+const offerDeps = (catalog: PersonaCatalog, lang: string, profileOf: () => ProfileSession | undefined, chosen: boolean): OfferDeps => ({
   catalog,
   lang,
-  session: (names) => guidedContextSession(names, catalog, lang, profileOf),
+  session: (names) => guidedContextSession(names, catalog, lang, profileOf, chosen),
   drop: dropTypedInput,
 });
 
@@ -178,7 +178,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   if (!args.printCmd) {
     await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG, { repoOnly: def.repoOnly });
     await askAboutServers(def.repoOnly, process.cwd(), def.lang);
-    const ended = await offerSetup(teamPersonas(def), offerDeps(catalog, def.lang ?? DEFAULT_LANG, startingProfile(name, args.profile, def.lang ?? DEFAULT_LANG)));
+    const ended = await offerSetup(teamPersonas(def), offerDeps(catalog, def.lang ?? DEFAULT_LANG, startingProfile(name, args.profile, def.lang ?? DEFAULT_LANG), def.lang !== undefined));
     if (ended) return endLike(ended);
   }
   startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile, profile: args.profile, programs });
@@ -260,7 +260,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
     await openSessionProject(result.run.cwd, catalog, result.run.options.lang, { repoOnly: result.run.options.repoOnly });
     await askAboutServers(result.run.options.repoOnly, result.run.cwd, result.run.options.lang);
     if (result.context) {
-      const ended = await offerUpdate(result.run, offerDeps(catalog, result.run.options.lang, resumingProfile(result.run)));
+      const ended = await offerUpdate(result.run, offerDeps(catalog, result.run.options.lang, resumingProfile(result.run), result.run.options.langChosen === true));
       if (ended) return endLike(ended);
     }
     const programs = await checkOpencodeResume(result.run, catalog, realPorts());
@@ -273,9 +273,9 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
     const programs = await prepareProgramStart(result.def, { team: result.name, cwd: process.cwd(), projectFile: result.projectFile }, realPorts());
     await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang, { repoOnly: result.def.repoOnly });
     await askAboutServers(result.def.repoOnly, process.cwd(), result.def.lang ?? lang);
-    const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang, startingProfile(result.name, result.profile, result.def.lang ?? lang)));
+    const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang, startingProfile(result.name, result.profile, result.def.lang ?? lang), result.def.lang !== undefined));
     if (ended) return endLike(ended);
-    startTeam(result.def, result.name, catalog, { projectFile: result.projectFile, profile: result.profile, programs });
+    startTeam(result.def, result.name, catalog, { lang, projectFile: result.projectFile, profile: result.profile, programs });
   }
 }
 
@@ -313,7 +313,7 @@ async function resumeCommand(args: ArgsOf<'resume'>, catalog: PersonaCatalog): P
     await askAboutServers(run.options.repoOnly, run.cwd, run.options.lang);
   }
   if (args.context) {
-    const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang, resumingProfile(run)));
+    const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang, resumingProfile(run), run.options.langChosen === true));
     if (ended) return endLike(ended);
   }
   const programs = await checkOpencodeResume(run, catalog, realPorts(), { printCmd: args.printCmd });

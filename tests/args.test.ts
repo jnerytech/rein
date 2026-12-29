@@ -89,6 +89,12 @@ describe('parseArgs', () => {
     expect(launch(['--architect', '--lang', 'en'], { REIN_LANG: 'pt-BR' }).options.lang).toBe('en');
   });
 
+  it('takes a language given by flag or REIN_LANG as chosen for the answers, English too', () => {
+    expect(launch(['--architect', '--lang', 'en']).options.langChosen).toBe(true);
+    expect(launch(['--architect'], { REIN_LANG: 'en' }).options.langChosen).toBe(true);
+    expect(launch(['--architect']).options).not.toHaveProperty('langChosen');
+  });
+
   it('stops parsing at --', () => {
     const { options } = launch(['--architect', '--', '--reviewer']);
     expect(options.persona).toBe('architect');

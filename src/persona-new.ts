@@ -141,16 +141,18 @@ export function personaNewPrompt(name: string | undefined, target: PersonaTarget
 export function personaNewLaunch(
   request: PersonaNewRequest,
   personas: ReadonlySet<string>,
-  lang: string = DEFAULT_LANG,
+  chosen?: string,
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
   maintainer?: MaintainerOffer,
 ): { options: LaunchOptions; target: PersonaTarget } {
+  const lang = chosen ?? DEFAULT_LANG;
   if (!personas.has(CREATOR)) throw usage((t) => t.contextErrors.creatorMissing(CREATOR));
   const target = personaTarget(cwd, request.place, env, request.name);
   const options: LaunchOptions = {
     persona: CREATOR,
     lang,
+    ...(chosen === undefined ? {} : { langChosen: true }),
     permission: request.permission ?? CONTEXT_NEW_PERMISSION,
     session: 'new',
     passthrough: [...creatorModeFlags(request.permission ?? CONTEXT_NEW_PERMISSION), ...CONTEXT_NEW_FLAGS, personaNewPrompt(request.name, target, personas, maintainer)],

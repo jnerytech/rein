@@ -41,6 +41,8 @@ export interface StartOptions {
   cwd?: string;
   /** The definition's file when it is a project team (`.rein/teams`), which the repository chose. */
   projectFile?: string;
+  /** The language of rein's messages when the definition chooses none for the answers (the menu's). */
+  lang?: string;
   /** `--profile`, `--no-env` and `--profiles` (ADR 0018, item 8). */
   profile?: ProfileFlags;
   /** What the checks of its members on opencode settled (`prepareProgramStart`): without it, a team that has one does not start. */
@@ -126,8 +128,8 @@ export function warnNoHost(run: TeamRun, ports: TeamPorts): void {
 }
 
 /** What is said of the team's definition before anything else. */
-function warnDefinition(def: TeamDef, catalog: PersonaCatalog, projectFile: string | undefined, ports: TeamPorts): void {
-  const texts = textsFor(def.lang ?? DEFAULT_LANG);
+function warnDefinition(def: TeamDef, lang: string, catalog: PersonaCatalog, projectFile: string | undefined, ports: TeamPorts): void {
+  const texts = textsFor(lang);
   for (const warning of validateTeam(def, new Set(catalog.keys()), texts.problems)) ports.out.show(attention(warning));
   if (!projectFile) return;
   ports.out.show(attention(texts.teamStart.projectTeam(projectFile), texts.teamStart.projectTeamMode(def.permission ?? 'yolo')));
@@ -141,11 +143,11 @@ const claudeMembers = (def: TeamDef) => numberMembers(def.members).filter((membe
 /** `--print-cmd`: what the start would do, with nothing asked, written or started. */
 function printStart(def: TeamDef, team: string, catalog: PersonaCatalog, cwd: string, opts: StartOptions, ports: TeamPorts): void {
   const { out } = ports;
-  const lang = def.lang ?? DEFAULT_LANG;
+  const lang = def.lang ?? opts.lang ?? DEFAULT_LANG;
   const profiles = startProfiles(team, claudeMembers(def), cwd, opts.profile ?? {}, ports, textsFor(lang), true);
   const others = programMembers(def).map((member) => member.name);
   const programs = others.length > 0 ? settleProgramStart(def, cwd, ports) : undefined;
-  const run = createRun(def, team, cwd, { programs, tuningOf: catalogTuning(catalog, ports), workspaceOf: catalogWorkspace(catalog), profiles }, ports);
+  const run = createRun(def, team, cwd, { lang, programs, tuningOf: catalogTuning(catalog, ports), workspaceOf: catalogWorkspace(catalog), profiles }, ports);
   const account = describeTeamAccount(ports, { kind: 'new', cwd, lang });
   if (account) out.info(comment(account));
   for (const line of profiles.lines) out.info(comment(line));
@@ -210,13 +212,13 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   const { out } = ports;
   const cwd = opts.cwd ?? process.cwd();
   catalog = teamCatalog(def, catalog, opts.projectFile);
-  warnDefinition(def, catalog, opts.projectFile, ports);
+  const lang = def.lang ?? opts.lang ?? DEFAULT_LANG;
+  warnDefinition(def, lang, catalog, opts.projectFile, ports);
   if (opts.printCmd) {
     printStart(def, team, catalog, cwd, opts, ports);
     return;
   }
 
-  const lang = def.lang ?? DEFAULT_LANG;
   // Before anything is made: the folder's account, and what the terminal exports that the team will not use (ADR 0012, section 10).
   const { account } = checkTeamAccount(ports, { kind: 'new', cwd, lang });
 
@@ -230,7 +232,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
 
   const tuningOf = catalogTuning(catalog, ports);
   const workspaceOf = catalogWorkspace(catalog);
-  const make = (taken: string[]): TeamRun => createRun(def, team, cwd, { programs: opts.programs, ownPersonas: ownPersonasOf(def, catalog), tuningOf, workspaceOf, taken, profiles, account: accountLabel(account), mark: account.mark }, ports);
+  const make = (taken: string[]): TeamRun => createRun(def, team, cwd, { lang, programs: opts.programs, ownPersonas: ownPersonasOf(def, catalog), tuningOf, workspaceOf, taken, profiles, account: accountLabel(account), mark: account.mark }, ports);
   startRun(make, def, catalog, { inTmux, programs: opts.programs }, ports);
 }
 

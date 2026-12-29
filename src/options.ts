@@ -179,6 +179,8 @@ export const CLAUDE_FLAG_NAMES: readonly string[] = [
 export interface LaunchOptions {
   persona?: string;
   lang: string;
+  /** `lang` was chosen by the person, so the answers are in it; else in the language they write in (ADR 0016). */
+  langChosen?: true;
   permission: PermissionMode;
   model?: string;
   effort?: string;

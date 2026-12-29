@@ -133,7 +133,9 @@ describe('the text', () => {
     const set = { ...env, REIN_LANG: 'pt_BR' };
     for (const language of [undefined, '']) expect(read('poet', set, language)).toMatchObject({ language: 'pt-BR', text: 'Você é poeta.' });
     expect(read('developer', set).ending).toContain('Brazilian Portuguese');
-    expect(read('developer', set, 'en').ending).not.toContain('Reply to the user');
+    expect(read('developer', set, 'en').ending).toContain('Reply to the user in English.');
+    // A client that asked for none gets no instruction about it.
+    expect(read('developer', env).ending).not.toContain('Reply to the user');
     // As rein's other commands, which refuse such a tag.
     expect(personaText('developer', undefined, { ...env, REIN_LANG: 'nothing at all' })).toBe('bad_language');
   });

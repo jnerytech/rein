@@ -47,7 +47,7 @@ rein setup facts|save|show  What a Claude session runs to draft your setup: noth
 | Opção | Significado |
 | --- | --- |
 | `--persona <name>` | O mesmo que `--<name>` |
-| `--lang <tag>`, `--pt` | Seu idioma (padrão `en`, ou `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas e prompts são em inglês; o idioma é o em que o Claude responde, o dos menus e o das cópias ([Uma cópia para ler](personas.md#uma-cópia-para-ler)). Sem persona e sem outro argumento, qualquer uma das flags abre o [menu](#modo-interativo) nesse idioma. Uma tag que o rein não tem cai para uma com o mesmo idioma, sem diferenciar maiúsculas nem região (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), e depois para `en`, com um aviso |
+| `--lang <tag>`, `--pt` | Seu idioma (padrão `en`, ou `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas e prompts são em inglês; o idioma é o em que o Claude responde, o dos menus e o das cópias ([Uma cópia para ler](personas.md#uma-cópia-para-ler)). Sem ele, o Claude responde no idioma em que você escreve ([Idioma das respostas](#idioma-das-respostas)). Sem persona e sem outro argumento, qualquer uma das flags abre o [menu](#modo-interativo) nesse idioma. Uma tag que o rein não tem cai para uma com o mesmo idioma, sem diferenciar maiúsculas nem região (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), e depois para `en`, com um aviso |
 | `--safe` | Mantém os pedidos de permissão normais do Claude (o mesmo que `--mode default`) |
 | `--repo-only` | Tira o contexto só do repositório: as suas instruções, skills, agentes, plugins e servidores MCP ficam de fora ([Usar só o que o repositório traz](repo-only.md)) |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` ([o que cada um faz](#modos-de-permissão)) |
@@ -336,7 +336,7 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
   instruções esta linha é a primeira, e o menu começa nela até você escolher outra; nos demais ela vem depois de
   **Equipe**. A skill também existe na líder de uma equipe e numa sessão com persona: digite `/rein:setup`.
 - **Persona**: uma sessão do Claude Code. O menu pergunta então a persona (ou **Nenhuma** para o Claude
-  Code puro), o idioma (quando a persona tem mais de um), as permissões, o modelo, o effort, a
+  Code puro), [em que idioma o Claude responde](#idioma-das-respostas), as permissões, o modelo, o effort, a
   sessão e, para uma sessão de persona nova, o nome dela. Para modelo e effort, `padrão (persona: opus)`
   mantém o valor da persona.
 - **Instruções do projeto**: o Claude escreve as instruções deste projeto para uma persona (ou para todas): lê o
@@ -390,15 +390,28 @@ modos de permissão e flags são os mesmos em todo idioma. O menu usa o primeiro
 2. `REIN_LANG`;
 3. `en`.
 
-O `rein` puro abre em inglês sempre: o rein não lembra o idioma. **Mudar o idioma** em um menu vale só
-para aquela execução. Para ter o menu em português sem a flag, defina `REIN_LANG=pt-BR`; para ter certeza
-do inglês, deixe `REIN_LANG` sem definir.
+O `rein` puro abre em inglês sempre: o rein não lembra o idioma. Para ter o menu em português sem a flag,
+defina `REIN_LANG=pt-BR`; para ter certeza do inglês, deixe `REIN_LANG` sem definir.
 
-Um idioma dado por flag ou por `REIN_LANG` é também o idioma em que o Claude responde e o da equipe, inclusive das equipes salvas (como
-em `rein team <name> --lang`; uma equipe salva ou uma run que indica o seu idioma o mantém): o menu não pergunta de novo e oferece **Mudar o idioma**
-antes de iniciar. Uma equipe salva que não indica idioma começa no do menu, e o resumo dela oferece
-**Mudar o idioma** também. Com uma tag que o menu não tem, ele aparece em inglês, com um aviso, e ainda vale para as
-personas que a têm.
+Com uma tag que o menu não tem, ele aparece em inglês, com um aviso, e a tag ainda vale para as respostas do Claude.
+
+### Idioma das respostas
+
+O idioma dos menus e o idioma em que o Claude responde são duas escolhas. Os dois menus perguntam **Em que
+idioma o Claude deve responder?** quando você monta uma sessão ou uma equipe nova:
+
+- **No que eu escrever**, a resposta já marcada: o Claude responde no idioma das suas mensagens.
+- **Português (Brasil)** ou **English**.
+- **Outro**: você digita o código, como `es` ou `fr`.
+
+O resumo diz a resposta (`O Claude responde em: o idioma em que você escrever.`), e **Mudar o idioma das
+respostas do Claude** a muda antes de iniciar, também nas equipes salvas. Uma equipe nova guarda o idioma
+escolhido no arquivo dela (`lang`); um arquivo de equipe sem ele significa o idioma em que você escreve. O
+rein não lembra a resposta de uma sessão única.
+
+Um idioma dado por `--pt`, `--lang` ou `REIN_LANG` é uma escolha: é a resposta já marcada e, fora dos menus,
+é o idioma em que o Claude responde, também nas equipes salvas sem idioma. Código, comentários, mensagens de
+commit e arquivos continuam no idioma que o projeto já usa.
 
 Fora dos menus, o que o terminal diz depois que uma equipe começa ou é retomada está no idioma da equipe, e
 a pergunta sobre um projeto que mudou de lugar está no da sessão. A pergunta **Qual equipe?** e o erro de um

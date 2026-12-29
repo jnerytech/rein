@@ -78,6 +78,7 @@ export function personaCopyLaunch(
   const options: LaunchOptions = {
     persona: CREATOR,
     lang: tag,
+    langChosen: true,
     permission: request.permission ?? CONTEXT_NEW_PERMISSION,
     session: 'new',
     passthrough: [...creatorModeFlags(request.permission ?? CONTEXT_NEW_PERMISSION), ...CONTEXT_NEW_FLAGS, personaCopyPrompt(request.names, paths, languageName(tag)!)],

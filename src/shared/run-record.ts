@@ -150,6 +150,8 @@ export interface TeamRun {
   members: RunMember[];
   options: {
     lang: string;
+    /** The person chose `lang`, so every session answers in it; absent: in the language the person writes in (ADR 0016). */
+    langChosen?: true;
     permission: RunPermission;
     model?: string;
     effort?: string;
@@ -268,7 +270,7 @@ const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState', 'modelCallsOver'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact', 'gateway'],
   member: ['name', 'persona', 'session', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'program', 'lastMail', 'mailCountOwed', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'memory', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls', 'repoOnly', 'ownPersonas'],
+  options: ['lang', 'langChosen', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'memory', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls', 'repoOnly', 'ownPersonas'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 
