@@ -18,7 +18,7 @@ import { QUOTA_WINDOWS } from '../shared/quota.js';
 import { inWorkTree, storageFile } from '../storage.js';
 import { listTeams } from '../team/definition.js';
 import { LEAD_DENIED_COMMANDS } from '../team/lead-settings.js';
-import { CONTRACT, hasPlan, instructionNames, type PlanWorld } from './plan.js';
+import { CONTRACT, hasPlan, heldKey, instructionNames, plannedPersonas, type PlanWorld } from './plan.js';
 
 /** The languages the menus, the personas and the team's texts are written in. */
 const LANGUAGES = ['en', 'pt-BR'];
@@ -35,12 +35,16 @@ export interface FactsPorts {
   release?: string;
 }
 
-const line = (text: string): string => oneLine(clean(text));
+/** What comes from the repository or the machine, on one line; nothing of it when it holds what looks like a key. */
+const line = (text: string): string => (heldKey(text) === undefined ? oneLine(clean(text)) : '(left out: it holds what looks like a key)');
 
 function systemName(platform: NodeJS.Platform, kernel: string): string {
   if (platform === 'linux') return /microsoft/i.test(kernel) ? 'wsl' : 'linux';
   return { darwin: 'macos', win32: 'windows' }[platform as string] ?? platform;
 }
+
+/** A name the session has to give back as it is: one that looks like a key is not listed. */
+const isSayable = (name: string): boolean => heldKey(name) === undefined;
 
 /** How many lines of instructions `name` has in this project; undefined with none, or with a file rein does not use. */
 function instructionLines(world: PlanWorld, name: string): number | undefined {
@@ -81,15 +85,16 @@ export function setupFacts(world: PlanWorld, ports: FactsPorts): object {
     },
     machine: { system: systemName(ports.platform ?? process.platform, ports.release ?? release()), tmux: ports.hasTmux() },
     language: { current: ports.lang, choices: LANGUAGES },
-    context: [...instructionNames()].flatMap((name) => {
+    context: [...instructionNames()].filter(isSayable).flatMap((name) => {
       const lines = instructionLines(world, name);
       return lines === undefined ? [] : [{ name, lines }];
     }),
-    personas: [...catalog.values()].map((persona) => {
+    personas: plannedPersonas(catalog).filter(isSayable).map((name) => {
+      const persona = catalog.get(name)!;
       const { variant } = resolveVariant(persona, DEFAULT_LANG);
-      return { name: persona.name, about: line(variant.description), source: variant.source };
+      return { name, about: line(variant.description), source: variant.source };
     }),
-    teams: teams.map(({ name, def }) => ({ name, members: def.members.map((member) => line(member.persona)) })),
+    teams: teams.filter(({ name }) => isSayable(name)).map(({ name, def }) => ({ name, members: def.members.map((member) => line(member.persona)) })),
     choices: {
       tier: { values: TIERS, default: DEFAULT_TIER },
       permission: { values: PERMISSION_MODES },

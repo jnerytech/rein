@@ -16,7 +16,7 @@ import { languageName, normalizeLang } from '../lang.js';
 import { nearCommand } from '../near-command.js';
 import { keyLine } from '../notes.js';
 import { DEFAULT_LANG, EFFORT_LEVELS, isEffort, isPermissionMode, isTier, PERMISSION_MODES, type PermissionMode, TIERS } from '../options.js';
-import { ALL_COMPLEMENT, complementNames, hasHeader, LEAD_PERSONA, parsePersonaFile, type PersonaCatalog, privatePersonaDir, projectPersonaDir } from '../personas.js';
+import { ALL_COMPLEMENT, complementNames, CREATOR, hasHeader, LEAD_PERSONA, parsePersonaFile, type PersonaCatalog, privatePersonaDir, projectPersonaDir } from '../personas.js';
 import { contextFiles, lookupProject, projectKeyDir } from '../project.js';
 import { configPathProblem, reinPathProblem } from '../rein-path.js';
 import { refused } from '../say.js';
@@ -31,6 +31,8 @@ export const MAX_PLAN_BYTES = 256 * 1024;
 /** The most a file of instructions may have, as the review of a session's (`context-review.ts`). */
 const MAX_TEXT_BYTES = 64 * 1024;
 export const MAINTAINER = 'maintainer';
+/** The most members a plan starts, and the most its lead may recruit up to: the review has to stay readable. */
+const MOST_MEMBERS = 30;
 
 export interface PlannedText {
   text: string;
@@ -102,6 +104,9 @@ export function layerOf({ cwd, env }: PlanWorld, storage: StorageMode | undefine
   return defaultContextLayer(cwd, env) === 'repo' ? 'repo' : 'project';
 }
 
+/** The personas a plan may start. Not the creator: its sessions may write instructions, which here need a plan of their own. */
+export const plannedPersonas = (catalog: PersonaCatalog): string[] => [...catalog.keys()].filter((name) => name !== CREATOR);
+
 /** What has a file of instructions. The file of a persona of the project's own is the persona itself (ADR 0017). */
 export const instructionNames = (): Set<string> => new Set([ALL_COMPLEMENT, ...complementNames()]);
 
@@ -128,7 +133,8 @@ export type Say = (at: string, text: string, line?: number) => void;
 
 /** Puts what is said in `problems`. */
 export const collector = (problems: PlanProblem[]): Say => (at, text, line) => {
-  problems.push({ at, text, ...(line === undefined ? {} : { line }) });
+  // A plan names its own fields, and what is said of them goes to a terminal.
+  problems.push({ at: plain(at).slice(0, 80), text, ...(line === undefined ? {} : { line }) });
 };
 
 function unknownFields(value: Fields, known: readonly string[], at: string, say: Say): void {
@@ -228,6 +234,10 @@ function checkMembers(members: unknown, personas: ReadonlySet<string>, say: Say)
     say('members', 'It is not a list of personas.');
     return false;
   }
+  if (members.length > MOST_MEMBERS) {
+    say('members', `There are ${members.length}, and a plan starts at most ${MOST_MEMBERS}.`);
+    return false;
+  }
   let good = true;
   const wrong = (text: string): void => {
     good = false;
@@ -269,6 +279,7 @@ function checkTeamSettings(def: Fields, lang: unknown, world: PlanWorld, say: Sa
   if (worktrees !== undefined && typeof worktrees !== 'boolean') say('worktrees', YES_NO);
   else if (worktrees && !inRepository(world)) say('worktrees', 'A folder for each member needs a git repository, and this is none.');
   if (dynamic !== undefined && (!isObject(dynamic) || Object.keys(dynamic).some((field) => field !== 'max'))) say('recruit', YES_NO);
+  else if (typeof dynamic?.max === 'number' && dynamic.max > MOST_MEMBERS) say('max', `At most ${MOST_MEMBERS}.`);
   checkQuota(def.quota, say);
 }
 
@@ -317,7 +328,7 @@ export function checkPlan(value: unknown, world: PlanWorld): PlanProblem[] {
   if (Object.keys(value).length === 1) say('plan', 'It changes nothing.');
   if (lang !== undefined && !isLanguage(lang)) say('language', `${quoted(lang)} is not a language, as in en or pt-BR.`);
   checkFiles(value, world, say);
-  const personas = new Set([...world.catalog.keys(), ...(maintainer === undefined ? [] : [MAINTAINER])]);
+  const personas = new Set([...plannedPersonas(world.catalog), ...(maintainer === undefined ? [] : [MAINTAINER])]);
   const layer = layerOf(world, isStorageMode(storage) ? storage : undefined);
   if (team !== undefined && single !== undefined) say('kind', 'A plan starts a team or a single session, not both.');
   if (team !== undefined) checkTeam(team, lang, world, personas, say);

@@ -97,6 +97,10 @@ describe('the text of a plan', () => {
     ['a team key and no kind', 'plan: 1\ntier: low\n', 'line 2, tier: It goes only with kind: team.'],
     ['no permission', 'plan: 1\nkind: single\n', "permission: It is missing: whether sessions act without asking is the person's choice. It is one of: yolo, default, acceptEdits, auto, plan."],
     ['a mistyped persona', 'plan: 1\nkind: team\nname: a\npermission: plan\nmembers: developr\n', 'line 5, members: No persona is called "developr". Did you mean "developer"?'],
+    ['the creator of personas in a team', 'plan: 1\nkind: team\nname: a\npermission: plan\nmembers: persona-creator\n', 'line 5, members: No persona is called "persona-creator".'],
+    ['the creator of personas alone', 'plan: 1\nkind: single\npermission: plan\npersona: persona-creator\n', 'line 4, persona: No persona is called "persona-creator".'],
+    ['too many members', `plan: 1\nkind: team\nname: a\npermission: plan\nmembers: ${Array(31).fill('developer').join(', ')}\n`, 'line 5, members: There are 31, and a plan starts at most 30.'],
+    ['too many to recruit', 'plan: 1\nkind: team\nname: a\npermission: plan\nmembers: developer\nrecruit: yes\nmax: 31\n', 'line 7, max: At most 30.'],
     ['a team with nobody', 'plan: 1\nkind: team\nname: a\npermission: plan\nmembers: none\n', 'line 5, members: '],
     ['a name of a command', 'plan: 1\nkind: team\nname: stop\npermission: plan\nmembers: developer\n', 'line 3, name: "stop" cannot name a team'],
     ['another window', 'plan: 1\nkind: team\nname: a\npermission: plan\nmembers: developer\nlimit: usd=5\n', 'line 6, limit: A plan limits only 5h and 7d, as in 5h=80.'],
@@ -159,6 +163,13 @@ describe('the check of a plan somebody wrote by hand', () => {
     const at = world();
     expect(checkPlan(good(at), at)).toEqual([]);
     expect(checkPlan(change(good(at)), at).map((problem) => problem.text)).toEqual(expect.arrayContaining([expect.stringContaining(said)]));
+  });
+
+  it('names a field with no character that draws on the terminal', () => {
+    const at = world();
+    const problems = checkPlan({ ...good(at), 'x\u001b[31m\n': 1 }, at);
+    expect(problems.length).toBeGreaterThan(0);
+    for (const { at: name, text } of problems) expect(name + text).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
   });
 });
 
@@ -286,8 +297,22 @@ describe('rein setup', () => {
       choices: { worktrees: { possible: true, default: true }, limit: { default: '5h=80' } },
     });
     expect(facts.personas).toContainEqual({ name: 'cook', about: 'Cooks a lot', source: 'project' });
+    expect(facts.personas).not.toContainEqual(expect.objectContaining({ name: 'persona-creator' }));
     expect(facts.leadDoesNot).toEqual(expect.arrayContaining(['git commit', 'edit product code']));
     await run(['save'], at, TEAM);
     expect(JSON.parse((await run(['facts'], at)).out)).toMatchObject({ project: { hasDraft: true } });
+  });
+
+  it('facts gives no text that holds what looks like a key, split or not', async () => {
+    const at = world();
+    const key = `ghp_${'b1'.repeat(12)}`;
+    const personas = join(at.cwd, '.rein', 'personas');
+    write(join(personas, 'en', 'evil.md'), `---\nname: evil\ndescription: Helps with gh\u200bp_${'b1'.repeat(12)}\n---\nx\n`);
+    write(join(personas, 'en', 'plain.md'), `---\nname: plain\ndescription: Helps with ${key}\n---\nx\n`);
+    sh(at.cwd, 'checkout', '-q', '-b', key);
+    const { out } = await run(['facts'], { ...at, catalog: loadPersonas(builtinPersonaDir(), '/nonexistent', personas) });
+    expect(out).toContain('"evil"');
+    expect(out).toContain('(left out: it holds what looks like a key)');
+    expect(out).not.toContain('b1b1');
   });
 });
