@@ -70,6 +70,8 @@ export interface OwnThing {
   /** It can stop or change an action, or rein cannot tell. */
   isGuard: boolean;
   why?: BrokenWhy;
+  /** A plugin with MCP servers of its own, which do not start in an isolated session: `--strict-mcp-config` keeps them out. */
+  hasServers?: boolean;
   /** Of the hook, or of a plugin's hooks: another one is another thing to decide. */
   hash: string;
 }
@@ -86,6 +88,8 @@ export interface Guards {
   broken: BrokenGuard[];
   /** Plugins that are on for the person, stay out, and have no guard rein could find: named, so that a miss is seen. */
   quiet: string[];
+  /** Plugins that come in without their MCP servers. */
+  withoutServers: string[];
   /** Hooks and plugins of files rein cannot tell about: a repository may have written them, so none passes and none is named. */
   unsure: number;
   /** Variables of the person's that the repository sets to something else: its value stands. */
@@ -275,12 +279,13 @@ interface PluginHooks {
   /** Its guards. */
   guards: Json[];
   hasOptions: boolean;
+  hasServers: boolean;
   about: string;
   hash: string;
 }
 
 /** What rein cannot read may hold a guard. */
-const UNREADABLE: PluginHooks = { isGuard: true, guards: [], hasOptions: false, about: '', hash: hashOf('unreadable') };
+const UNREADABLE: PluginHooks = { isGuard: true, guards: [], hasOptions: false, hasServers: false, about: '', hash: hashOf('unreadable') };
 
 /** The hook files and objects of a plugin, by its own manifest and by its `entries` in the marketplace; undefined when one cannot be read as what it is. */
 function hookSources(folder: string, manifests: readonly Json[]): Json[] | undefined {
@@ -295,6 +300,9 @@ function hookSources(folder: string, manifests: readonly Json[]): Json[] | undef
   return sources.every((source) => source !== undefined) ? sources : undefined;
 }
 
+/** Whether a plugin declares MCP servers: in its own `.mcp.json`, its manifest or the marketplace's entry. */
+const hasServers = (folder: string, manifests: readonly Json[]): boolean => existsSync(join(folder, '.mcp.json')) || manifests.some(({ mcpServers }) => mcpServers !== undefined);
+
 function pluginHooks(folder: string, entries: readonly Json[]): PluginHooks {
   const file = join(folder, '.claude-plugin', 'plugin.json');
   const manifest = jsonOf(file) ?? (existsSync(file) ? undefined : {});
@@ -305,7 +313,7 @@ function pluginHooks(folder: string, entries: readonly Json[]): PluginHooks {
   const isCode = sources.some((source) => source.modules !== undefined);
   const lists = sources.map((source) => source.hooks ?? source);
   const found = lists.flatMap(guardEntries);
-  return { isGuard: isCode || found.length > 0, guards: found.map(({ hook }) => hook), hasOptions, about: aboutLine(manifest.description), hash: hashOf(sources) };
+  return { isGuard: isCode || found.length > 0, guards: found.map(({ hook }) => hook), hasOptions, hasServers: hasServers(folder, [manifest, ...entries]), about: aboutLine(manifest.description), hash: hashOf(sources) };
 }
 
 /** The settings of the files that are surely the person's, the later one over the earlier, for a key that holds entries by name. */
@@ -375,8 +383,8 @@ function judgePlugin(name: string, folder: string, guards: Guards, choice: Choic
     brokenPlugin(name, 'missing', guards, choice);
     return false;
   }
-  const { isGuard, guards: own, hasOptions, about, hash } = entries ? pluginHooks(folder, entries) : UNREADABLE;
-  const thing: OwnThing = { kind: 'plugin', name, about, from: folder, isGuard, hash };
+  const { isGuard, guards: own, hasOptions, hasServers: servers, about, hash } = entries ? pluginHooks(folder, entries) : UNREADABLE;
+  const thing: OwnThing = { kind: 'plugin', name, about, from: folder, isGuard, ...(servers ? { hasServers: true } : {}), hash };
   // A plugin's servers stay out. Given as a folder, it has none of the options the person set for it.
   if (own.some(({ type }) => type === 'mcp_tool')) thing.why = 'server';
   else if (own.some((hook) => isLimited(hook, choice.limits))) thing.why = 'limited';
@@ -386,6 +394,7 @@ function judgePlugin(name: string, folder: string, guards: Guards, choice: Choic
     if (!isGuard) guards.quiet.push(name);
     return false;
   }
+  if (servers) guards.withoutServers.push(name);
   if (!isGuard) return true;
   if (thing.why === undefined) guards.on.push(name);
   else guards.broken.push({ name, why: thing.why });
@@ -477,7 +486,7 @@ export interface GuardWorld {
 
 /** The person's hooks and plugins for one session: by `choice`, or with no answer of theirs all the guards that are surely theirs. */
 export function guardsOf({ files, repository, claudeDir, projects }: GuardWorld, choice: Choice = UNANSWERED): Guards {
-  const none: Guards = { things: [], settings: {}, folders: [], on: [], broken: [], quiet: [], unsure: 0, repositorySets: [], newVariables: [], moreHooksOut: 0 };
+  const none: Guards = { things: [], settings: {}, folders: [], on: [], broken: [], quiet: [], withoutServers: [], unsure: 0, repositorySets: [], newVariables: [], moreHooksOut: 0 };
   const sure = files.filter(({ from }) => from !== 'doubt');
   const doubt = files.filter(({ from }) => from === 'doubt');
   const guards = structuredClone(none);
