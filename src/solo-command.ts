@@ -13,7 +13,7 @@ import { flagValue, formatCommand, forwardsFlag, modeOf, PROMPT_FILE_PREFIX, res
 import { dropTypedInput } from './typed-input.js';
 import { launch, type LaunchHooks, prepare } from './launch.js';
 import { menuLanguage } from './menu-language.js';
-import type { MenuTexts } from './menu-texts.js';
+import { textsFor, type MenuTexts } from './menu-texts.js';
 import type { LaunchOptions, PermissionMode } from './options.js';
 import type { ActionOf } from './args.js';
 import type { PersonaCatalog } from './personas.js';
@@ -207,13 +207,31 @@ async function keepResumed(parsed: ActionOf<'launch'>, lastDir: string, texts: M
   return resumed;
 }
 
+/**
+ * The first-start screen of an isolated start (ADR 0036, section 5). True when the person chose their whole setup for this one, and then
+ * the start is not isolated. `opencode`: whether a team of this project has a member on it.
+ */
+export async function choseOwnSetup(options: LaunchOptions, resume: boolean, opencode?: () => Promise<boolean>): Promise<boolean> {
+  if (!options.repoOnly) return false;
+  const { firstStart } = await import('./bring-screen.js');
+  const chosen = await firstStart({ cwd: process.cwd(), texts: textsFor(options.lang), passthrough: options.passthrough, resume, opencode });
+  if (chosen !== 'own') return false;
+  options.repoOnly = false;
+  return true;
+}
+
+/** The personas of the start after the screen: all of the person's where they chose their own setup. `--print-cmd` asks nothing. */
+async function catalogAfterScreen(parsed: ActionOf<'launch'>, resume: boolean, isolated: PersonaCatalog, all: PersonaCatalog, opencode?: () => Promise<boolean>): Promise<PersonaCatalog> {
+  return !parsed.printCmd && (await choseOwnSetup(parsed.options, resume, opencode)) ? all : isolated;
+}
+
 /** Says that claude would read only the first word of the request, with the line that sends it whole where one can be shown. */
 function sayCutShort({ first, args }: NonNullable<ActionOf<'launch'>['cut']>, texts: MenuTexts): void {
   const line = args && formatCommand('rein', args, undefined, undefined, terminalShell());
   printErrWhole(`rein: ${line && first ? texts.mistyped.oneWord(first, line) : texts.mistyped.oneWordNoLine}`);
 }
 
-export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCatalog, bin: string): Promise<void> {
+export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCatalog, bin: string, opencode?: () => Promise<boolean>): Promise<void> {
   const { repoOnly, persona } = parsed.options;
   let catalog = repoOnly ? isolatedPersonas(all, persona) : all;
   // Before a profile gives claude a folder of its own.
@@ -227,6 +245,7 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   const resumed = await keepResumed(parsed, lastDir, texts);
   // Turned on by the conversation that is resumed.
   if (parsed.options.repoOnly !== repoOnly) catalog = isolatedPersonas(all, persona);
+  catalog = await catalogAfterScreen(parsed, resumed !== undefined, catalog, all, opencode);
   const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
   if (note) printWhole(comment(note));
   // Only a session with a persona has project context; --print-cmd records nothing about the project.

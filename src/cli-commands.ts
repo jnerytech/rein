@@ -209,7 +209,7 @@ export async function runCommand(entry: string): Promise<void> {
       await (await import('./menu-command.js')).interactiveCommand(parsed, catalog, bin);
       return;
     case 'launch':
-      await (await import('./solo-command.js')).launchCommand(parsed, catalog, bin);
+      await (await import('./solo-command.js')).launchCommand(parsed, catalog, bin, async () => (await import('./team/opencode-here.js')).hasOpencodeMember(process.cwd()));
       return;
   }
 }

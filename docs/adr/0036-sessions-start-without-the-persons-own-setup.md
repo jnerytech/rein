@@ -130,35 +130,41 @@ For each project rein keeps, in its private folder (mode 0600), a list of what c
 At the first start of a single session or a team in a project, in a terminal, when the person has something to bring. It serves a new project and the first start after the update alike.
 
 ```text
-rein: Sessions here start with what this project has, and not with your own setup.
+This session starts with the project's setup only.
 
-  Your guards, on until you decide:
-    hook    ~/bin/no-force-push.sh     (before each command)
-  A guard of yours that does NOT work here:
-    hook    mcp: policy-check          (its server stays out)
-  Named in this project's texts:
-    skill   release-notes
-    server  postgres                   (a program with your access)
-  Your instructions to rein for every project, out until you bring them:
-    all.md (12 lines), developer.md (4 lines)
-  Stay out: 14 skills, 3 agents, 2 servers, 5 plugins, your CLAUDE.md,
-    and the skills and connectors of your claude.ai account
+  Does not work here
+      hook  policy-check                the server it uses does not start here
 
-  What do you want to do?
-  > Bring the guards, only for me
-    Bring the guards and the 2 named, only for me
+  Comes in, since it protects you
+      hook  ~/bin/no-force-push.sh      before each command
+  With it, 1 variable of yours passes; see which in "Choose one by one".
+
+  The project names it, but it is out
+      server  postgres                  a program with your access
+
+  Stays out
+      3 skills, your CLAUDE.md, your instructions to rein
+      claude.ai connectors (they do not come into an isolated session)
+
+  What do you bring into this project? It is for you alone.
+  To change it later: rein bring
+  > Only my guard
+    The guard and postgres
     Choose one by one
-    Bring nothing
-    Do not isolate this project
-  Later: rein bring
+    Use all that is mine, not isolated, this time
+  Esc: decide next time
 ```
 
-- **Enter brings the guards and nothing else.** A repository can write any name in its texts. With the named ones in the first row, it could have Enter bring a server of the person's, and with it a way from a session that reads this repository to their database.
-- **"Named in this project's texts"** comes from rein, with no model: the exact names in `CLAUDE.md`, the README and the project's instructions. It says what each thing is and where it is from.
-- **The person's instructions to rein for every project are listed by name:** they are their own words, and the easiest loss to miss.
-- **Until the default flips** the first line names the option that was asked for, and the last answer is "Start with my own setup this time". The question about a repository's team file with `repoOnly: true` (ADR 0028, section 1) stays until then, and the screen comes after it.
-- For a guard, "Bring nothing" says in the same line that it stops protecting here.
-- **Esc decides nothing:** guards stay on, the rest stays out, and the next start asks again. Three times at most; then it is a line that names `rein bring`.
+- **Few lines, one question** (the user's taste, the lead's shape of 2026-12-29). Groups apart by a blank line, their titles bold, and a group with nothing is not shown. Each thing on the screen is listed by name; what stays out is counted. Kinds are in the person's language; `hook`, `skill` and `plugin` stay.
+- **Enter brings the guards and nothing else.** A repository can write any name in its texts. With the named ones in the first answer, it could have Enter bring a server of the person's, and with it a way from a session that reads this repository to their database. With no guard, the first answer is "Only the project's setup".
+- **"The project names it"** comes from rein, with no model: the exact names of the person's servers and plugins in `CLAUDE.md`, the README and the project's instructions.
+- **The variables that pass with a guard** are counted under it: any command of the session can read them, and Enter must not accept what was not shown. Their names are in "Choose one by one" and in `rein bring`.
+- **"Choose one by one"** is one list to mark, with no confirmation after it, and Esc goes back to the screen. On a guard it says that unmarked, it stops protecting in this project. It is the only way to bring nothing where there is a guard. The person's instructions to rein for every project are there by persona; file names are only in `rein bring`.
+- **With a member on opencode** (ADR 0021), the instructions say that they go to it too, so to its provider.
+- **The connectors and a plugin's own servers** do not come into an isolated session, and the screen says so only to a person who has them. Where the connectors are all there is, one line says it once, with no question.
+- **Until the default flips** (step 8) the last answer starts this one time with the person's whole setup and keeps no answer. A resume does not offer it: how a conversation started holds. The question about a repository's team file with `repoOnly: true` (ADR 0028, section 1) stays until then, and the screen comes after it.
+- **Esc decides nothing:** guards stay on, the rest stays out, and the next start asks again. Three times at most; then a line names `rein bring`.
+- **A terminal too low for it** gets the longest groups printed above the question, whole, and the question says how many are there.
 - **With the setup by Claude** (ADR 0033) the screen does not come first. `rein setup facts` gives the names and one line of each thing, never a definition or a secret. The draft has a part `bring`, with the name, the kind and for whom, and why the project needs it, from its texts and its history (`setup-history`). The review shows each as a line, with the guards apart: what it is and where it is from in rein's words, and the reason as "Claude says", since a model wrote it after reading the repository. The plan carries names and no text: a copy is edited after, with `rein bring edit`. The yes to that plan answers this screen.
 - **Its place among the questions of a start:** after what Claude Code asks (login, trust, the warning; `src/team/first-answers.ts`), and before a team is saved, the memory's question and the one about the repository's servers. A resume shows it only for an isolated team or conversation.
 - **It adds no question to a start that had the setup.** The whole setup took the person 16 to 30 actions in tester-01's trials of 2026-12-29, so the plan's yes has to answer it.

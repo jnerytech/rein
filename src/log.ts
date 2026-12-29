@@ -100,7 +100,7 @@ export const EVENTS: Readonly<Record<string, Readonly<Record<string, Check>>>> =
   },
   question: {
     how: word('select', 'multiselect', 'confirm', 'text', 'password', 'yesno', 'screen'),
-    q: word('preference', 'fact', 'judge', 'review', 'setup', 'restart', 'translate', 'claude'),
+    q: word('preference', 'fact', 'judge', 'review', 'setup', 'restart', 'translate', 'claude', 'bring'),
     answer: word('yes', 'no', 'choice', 'left', 'cancel', 'closed'),
     ms: count,
   },
