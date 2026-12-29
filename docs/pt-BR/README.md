@@ -52,11 +52,9 @@ No Windows nativo, uma sessão guiada precisa da v2.1.295 ou mais nova (veja [Ed
 
 - **Atualizar:** `npm install -g @jnerytech/rein@latest`. Isso sempre leva à versão mais recente, inclusive
   entre versões menores `0.x` (`0.1` → `0.2`), que o `npm update -g` pode pular. O rein avisa quando há uma [versão nova](usage.md#versões-novas). Com nvm, instale de novo depois de trocar de versão do Node.
-- **Remover:** pare as suas equipes, rode `rein memory uninstall` nos projetos e então `npm uninstall -g @jnerytech/rein`
-  e tire o plugin, se você o instalou ([Remover o rein](usage.md#remover-o-rein)).
+- **Remover:** pare as suas equipes, rode `rein memory uninstall` nos projetos e então `npm uninstall -g @jnerytech/rein` e tire o plugin, se você o instalou ([Remover o rein](usage.md#remover-o-rein)).
 - **Windows nativo:** o rein procura os programas dele só no seu `PATH`, nunca na pasta em que é iniciado. Antes do
-  rein, no `cmd.exe`, o lançador do npm procura o `node` na pasta atual; o PowerShell não. Numa pasta em que você não
-  confia, use o PowerShell, ou defina `NoDefaultCurrentDirectoryInExePath=1` para a sua conta do Windows.
+  rein, no `cmd.exe`, o lançador do npm procura o `node` na pasta atual; o PowerShell não. Numa pasta em que você não confia, use o PowerShell, ou defina `NoDefaultCurrentDirectoryInExePath=1` para a sua conta do Windows.
 
 ## Primeiros passos
 
@@ -75,6 +73,7 @@ rein team --members developer,reviewer   # uma líder aqui, dois membros em segu
   O `/exit` encerra só a líder, o `rein team stop` a equipe, o `rein team resume <name>` a traz de volta ([Equipes](teams.md#onde-a-líder-roda)).
 - Qualquer outra coisa que você digitar vai para o `claude`: `rein --debugger --model opus "why does the build fail?"`.
 - Para deixar a sua configuração fora de um projeto, acrescente `--repo-only`, que a isola ([o que isso faz e não faz](repo-only.md)).
+- As sessões são impedidas de ler por acidente as senhas do seu `.env` ([o que isso não impede](secrets.md)).
 
 ## Como uma equipe funciona
 
@@ -123,6 +122,7 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | [Uso](usage.md) | Opções, modelo e effort, tiers de custo, Remote Control, compactação, o menu, nomes de sessão, variáveis de ambiente |
 | [Contas e gateways](accounts.md) | Que conta cada sessão usa, gateways, chaves, proxies e certificados |
 | [Sessões isoladas](repo-only.md) | `--repo-only`: sessões e equipes que tiram o contexto só do repositório |
+| [Senhas do .env](secrets.md) | Uma sessão usa uma senha sem lê-la, e o que isso não impede |
 | [Personas](personas.md) | A lista completa, suas próprias personas, por que `--append-system-prompt` |
 | [Contexto do projeto](project-context.md) | Arquivos de contexto que contam a toda persona sobre o seu projeto |
 | [Arquivos do projeto](project-files.md) | Onde o rein guarda os seus arquivos, o `.rein/` no git, specs e o board de tarefas |

@@ -201,6 +201,8 @@ What it does not protect:
 ## Limits
 
 - opencode cannot be the lead.
+- Nothing keeps a member on opencode from reading `.env`: it is told to use `rein secret`, and no hook refuses
+  ([Passwords of .env](secrets.md)).
 - The [quota limit](limits.md#the-quota-limit) measures your Claude account. At its stop level members on
   opencode go on, and their messages to Claude sessions wait. A [limit in dollars](limits.md#a-limit-in-dollars)
   counts what they cost too, and stops them with the rest of the team.

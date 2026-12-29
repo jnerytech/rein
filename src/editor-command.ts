@@ -41,7 +41,7 @@ function variable(env: NodeJS.ProcessEnv, name: string): string | undefined {
 }
 
 /** Where Windows keeps `cmd.exe` and Notepad. Never a bare name: the system would search folders that rein does not. */
-function system32(env: NodeJS.ProcessEnv): string {
+export function system32(env: NodeJS.ProcessEnv): string {
   const root = variable(env, 'SYSTEMROOT');
   if (!root || !isFull(root)) throw refused((t) => t.contextErrors.noSystemRoot);
   return win32.join(root, 'System32');
@@ -54,7 +54,7 @@ function words(text: string): string[] {
 }
 
 /** The file that `name` starts: a full path, or a name looked up in PATH. Never one of the current folder. */
-function findProgram(name: string, env: NodeJS.ProcessEnv, isFile: (path: string) => boolean): string | undefined {
+export function findProgram(name: string, env: NodeJS.ProcessEnv, isFile: (path: string) => boolean): string | undefined {
   // '' stands for no folder: `name` is a full path already.
   const asGiven = isFull(name) ? [''] : [];
   const folders = /[\\/:]/.test(name) ? asGiven : pathFolders(env);

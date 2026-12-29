@@ -21,6 +21,7 @@ import type { TeamRun } from '../src/team/registry.js';
 import { leadArgs } from '../src/team/session-args.js';
 import { fakePorts, type FakePorts } from './fakes/ports.js';
 import { tmpDir } from './fakes/tmp.js';
+import { withoutSecretGuard } from './fakes/secret-hooks.js';
 
 // The Windows paths below are full ones on the machine they describe, which need not be this one.
 vi.mock('../src/shared/xdg-folder.js', async (original) => {
@@ -108,7 +109,7 @@ describe('the hooks of a batch', () => {
     const [calls] = hooksOf(modelCallsSettings(t.run(), 'developer-01', t.env, 'win32') as Settings, 'PostToolBatch');
     expect(calls).toEqual({ type: 'command', command: process.execPath, args: [expect.stringMatching(/model-calls-guard\.js$/), turnsDir(RUN, t.env), 'developer-01'] });
     // The lead has no hook on its edits (ADR 0004).
-    expect(hooksOf(settingsOf(leadArgs(t.run(), catalog, undefined, undefined, t.ports)), 'PreToolUse')).toEqual([]);
+    expect(withoutSecretGuard((settingsOf(leadArgs(t.run(), catalog, undefined, undefined, t.ports)).hooks as Record<string, unknown>).PreToolUse)).toEqual([]);
   });
 
   it('elsewhere are the sh lines they were', () => {

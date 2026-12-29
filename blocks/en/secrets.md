@@ -1,0 +1,1 @@
+Passwords and keys live in the project's `.env`, which you do not read: `rein secret list`, `rein secret add <NAME> --for "<why>"`, `rein secret run <NAME> -- <command>`. Never ask the person to paste one in the chat.

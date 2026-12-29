@@ -105,6 +105,16 @@ Usage:
                               Say whether rein's log and Claude Code's debug log are kept, where and
                               how large; on and off change one or both for every project.
                               REIN_LOG=0 turns both off for one command
+  rein secret                 Say whether sessions are kept from reading the passwords of .env
+  rein secret on|off          Change that, for every project; off only at your own terminal
+  rein secret list            The names in the project's .env and .env.local, each set or empty;
+                              never a value
+  rein secret add <NAME> [--for "<why>"]
+                              Add NAME= to the project's .env, for you to fill in; git must ignore it
+  rein secret run <NAME>... -- <command>
+                              Run the command with those values in its environment and hide them in
+                              what it prints; --all instead of names gives it every one, and hides
+                              those of 8 characters or more. It runs with pipes, not a terminal
 ${context}
 
 Options:
@@ -278,6 +288,17 @@ Uso:
                               Diz se o log do rein e o de depuração do Claude Code são guardados,
                               onde e o tamanho; on e off mudam um ou os dois para todos os projetos.
                               REIN_LOG=0 desliga os dois para um comando
+  rein secret                 Diz se as sessões são impedidas de ler as senhas do .env
+  rein secret on|off          Muda isso, para todos os projetos; off só no seu próprio terminal
+  rein secret list            Os nomes no .env e no .env.local do projeto, cada um preenchido ou
+                              vazio; nunca um valor
+  rein secret add <NAME> [--for "<why>"]
+                              Acrescenta NOME= ao .env do projeto, para você preencher; o git precisa
+                              ignorá-lo
+  rein secret run <NAME>... -- <command>
+                              Executa o comando com esses valores no ambiente e os esconde no que ele
+                              imprime; --all no lugar dos nomes entrega todos, e esconde os de 8
+                              caracteres ou mais. Ele roda com pipes, não num terminal
 ${context}
 
 Opções:

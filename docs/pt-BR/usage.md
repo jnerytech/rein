@@ -36,6 +36,7 @@ rein context [...]          Show, write with Claude (new) and edit your context 
 rein project store [...]    Show or move where rein keeps this project's files (see Project files)
 rein profile [...]          Keep your gateway profiles (see Gateway profiles)
 rein memory [...]           Answer the preferences and facts that wait for your yes (see Team notes)
+rein secret [...]           Use the passwords of .env without reading them (see Passwords of .env)
 rein note [<subject>]       Inside a session: write a note of the project (see Team notes)
 rein log [on|off] [rein|claude]
                             Show the two logs, or turn them off and on (see Logs and bug reports)
