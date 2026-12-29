@@ -2,7 +2,7 @@
 id: "0034"
 title: Agents read English, and rein read shows the person a translated copy
 status: proposed
-implementation: not-started
+implementation: partial
 date: 2026-12-28
 related: ["0011", "0015", "0016", "0026", "0031"]
 supersedes: []
@@ -102,15 +102,15 @@ With no terminal, from a session, or with `CI`, it translates nothing and shows 
 
 ### 6. Exact and safe
 
-Before the call, rein takes out each fenced code block and leaves a marker with a random part, so no code is sent or changed. After it, the piece is good only if:
+Before the call, rein takes out each fenced code block and leaves a marker with a random part, so no code is sent or changed. A piece with code left in it, such as a block inside a quote, is not sent and stays in English. After the call, both texts are read with the Markdown reader of the page, and the piece is good only if:
 
 - each marker is there once, in the same order, and no other; none of the prompt's random tags is left;
 - headings with their levels, paragraphs, list items, table rows and columns are as many, in the same order;
-- **block by block** (a paragraph, a list item, a table cell), the inline code, the addresses, the link targets and the digits of the numbers are the same. By piece it is not enough: "5 tries, 30 seconds" could become "30 tries, 5 seconds". Portuguese may change the separator of a number;
+- **block by block** (a paragraph, a list item, a table cell), the inline code, the addresses and the link targets are the same, and the numbers are the same in the same order. By piece it is not enough, nor in any order: "5 tries, 30 seconds" could become "30 tries, 5 seconds". Portuguese may change the separator of a number, and has to in "1,470", which reads there as 1.47;
 - an address that is the visible text of a link is the same too, or it would say one place and lead to another;
 - its length is 0.9 to 1.4 of the source, and for a piece under 300 characters at most the source plus 120;
 - a block that says not, never, no, without or cannot has one of não, nunca, nem, nenhum, nenhuma, nenhuns, nenhumas, nada, ninguém, sem, jamais or tampouco. Text between double quotes in the source does not count: it is often a word of a program, kept in English. A lost "never" is the worst mistake; this sees about half of them (tester-01's trial), so it helps and guarantees nothing;
-- it is not the source again: a piece with more than a few words of prose that comes back unchanged was not translated;
+- it is not the source again, whole or in one of its blocks: a piece with more than a few words of prose that comes back unchanged was not translated;
 - it has no e-mail or address that the source lacks, and no hidden character (`copyHardChars`).
 
 A "not" that was added, a last sentence that was dropped and a word taken in the wrong sense mostly pass all of this. One that fails is asked again once. If it fails again, that piece stays in English and says so. rein also puts back the empty lines at the borders, which the model drops.
@@ -159,7 +159,7 @@ Context and persona copies then come from the same call, after the review kept t
 ## Implementation plan
 
 1. **Try the rest of the prompt, no product code (tester-01).** Done on 2026-12-28: 88 pieces of 10 files, Sonnet at low effort, one run, Portuguese only. Every check but the one of negations refused no good piece; that one refused 12, all false alarms, and 3 with the longer list and quotes left out, a list made on these same pieces. Pieces put together again were the same bytes. 115 seconds with three calls at a time, no limit reached.
-2. **The pieces and the checks.** New `src/copies/pieces.ts` and `check.ts`, pure. Tests: borders, code with headings inside, a piece that came back in English, each check with a text that breaks only it, and source equal to source after cutting and joining.
+2. **The pieces and the checks.** New `src/copies/pieces.ts` and `check.ts`, pure. Tests: borders, code with headings inside, a piece that came back in English, each check with a text that breaks only it, and source equal to source after cutting and joining. Done on 2026-12-29. On the 88 real pieces of step 1 the checks refuse 6: 3 by the negations and 1 by the order of numbers, all good, and 2 with a thousand left as "1,470", which is wrong.
 3. **The call and the store.** New `src/copies/translate.ts` and `store.ts`; the prompt also says to write thousands and decimals with the separators of the language, versions left as they are, and gives the words of this project that were taken wrong (a key is a secret, order as opposed to a wall, quoted lines); the process part of `src/memory/review.ts` moves to a shared file. Tests with a stand-in `claude`: a good answer, two failures, a stop in the middle, a changed source, a stored piece that somebody changed, an edited copy with an `.edited.md` already there, a link in the way, a key split by an invisible character, the deny rules of each kind of session. **security-01 verifies.**
 4. **`rein read`.** `src/read/collect.ts` (the group of context and personas), `command.ts`, `page.ts`, `render.ts`, `player/`, texts, docs. The switch in the project settings (`src/interactive.ts`) and the language line of ADR 0033's setup. Tests: no terminal, turned off, over 20,000 words, a new place after a yes, another claude.ai account, no e-mail in the page, HTML in a translated piece, Esc and Ctrl+C, a context copy that is there already, a project in Portuguese makes no call, the switch to the original with the keyboard. By hand: this project, with the time and usage it took.
 5. **The language agents write in.** `blocks/en`, `blocks/pt-BR` and the templates.
