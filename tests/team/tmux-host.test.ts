@@ -686,6 +686,9 @@ describe('where the lead runs (ADR 0027, section 1)', () => {
   it('takes $TMUX_PANE at its word on native Windows, which has no terminal device to compare', () => {
     const env = { TMUX: '/tmp/msys/default,1,0', TMUX_PANE: '%3' };
     expect(isOwnPane(env, undefined, 'win32')).toBe(true);
+    expect(isOwnPane({ ...env, TERM_PROGRAM: 'tmux' }, undefined, 'win32')).toBe(true);
+    // An editor's terminal, opened from a pane: it inherits the variables and names itself.
+    expect(isOwnPane({ ...env, TERM_PROGRAM: 'vscode' }, undefined, 'win32')).toBe(false);
     expect(isOwnPane({ ...env, TMUX_PANE: undefined }, undefined, 'win32')).toBe(false);
     expect(isOwnPane({ ...env, TMUX: undefined }, undefined, 'win32')).toBe(false);
     expect(isOwnPane(env, undefined, 'linux')).toBe(false);
