@@ -63,16 +63,21 @@ function allInBase(e: SweepEntry, t: SweepTexts): boolean {
 }
 
 /** Nothing was read of a folder that is not there, not confirmed as the member's, or not said yes to. */
-const unread = (e: SweepEntry): boolean => Boolean(e.away || e.refused) || e.unconfirmed !== undefined;
+const unread = (e: SweepEntry): boolean => e.away === true || e.refused === true || e.unconfirmed !== undefined;
 
 /** A row of one member: its name, what is said of it, and for a pipe its branch and folder. */
 const row = (e: SweepEntry, said: Words): Row => ({ cells: [e.member, said], piped: [e.branch, e.path] });
 
+/** What a worktree holds in one line: part by part, or as the sweep said it when it has no parts. */
+function heldText(e: SweepEntry, t: SweepTexts): string | undefined {
+  return e.holds ? heldParts(e.holds, e.base, t).join(', ') : e.work;
+}
+
 /** What a kept worktree holds and why it stays, with how to free one that a submodule keeps. */
 function keptCell(e: SweepEntry, t: SweepTexts): string {
-  const held = unread(e) ? '' : e.holds ? heldParts(e.holds, e.base, t).join(', ') : (e.work ?? '');
-  const hint = e.submodule ? (e.leaving ? t.submoduleLeaving : t.submoduleStays)(e.member) : undefined;
-  return [held, e.note, hint].filter(Boolean).join('; ') || t.notChanged;
+  const free = e.leaving ? t.submoduleLeaving : t.submoduleStays;
+  const said = [unread(e) ? undefined : heldText(e, t), e.note, e.submodule ? free(e.member) : undefined].filter(Boolean);
+  return said.length ? said.join('; ') : t.notChanged;
 }
 
 /** Where the folders of a warning are: one sentence for one folder they share, else each one in its row. */
@@ -108,7 +113,10 @@ function workWarning(entries: readonly SweepEntry[], texts: MenuTexts): Message 
     ...commandsFor(
       headless,
       (all) => (all ? t.keep(listed(headless.map((e) => e.member), texts.prune.and), headless.length) : t.keepFirst),
-      (e) => `git branch ${shellQuote(`keep-${e.member}`)} ${e.holds!.head!.commit!}`,
+      (e) => {
+        const name = `keep-${e.member}`;
+        return `git branch ${shellQuote(name)} ${e.holds!.head!.commit!}`;
+      },
     ),
   ];
   return { mark: 'attention', title: t.notInBase(entries.length, entries[0]!.base, unchecked), ...placed(entries, t), next };
@@ -123,10 +131,8 @@ function doneRow(e: SweepEntry, t: SweepTexts): { row: Row; next?: Next } {
       return { row: row(e, t.unchangedRow(e.base)) };
     case 'removed':
       return { row: row(e, t.removedRow(e.note!)) };
-    case 'discarded': {
-      const held = e.holds ? heldParts(e.holds, e.base, t).join(', ') : e.work;
-      return { row: row(e, [t.discardedRow(held || undefined), e.note].filter(Boolean).join('; ')) };
-    }
+    case 'discarded':
+      return { row: row(e, [t.discardedRow(heldText(e, t)), e.note].filter(Boolean).join('; ')) };
     case 'busy':
       return e.stuck === undefined ? { row: row(e, t.busyRow) } : { row: row(e, t.stuckRow), next: { say: t.goOn(e.member), commands: [`kill -CONT ${e.stuck}`] } };
     case 'kept':

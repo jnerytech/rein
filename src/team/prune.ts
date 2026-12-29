@@ -57,7 +57,10 @@ export function confirmQuestion(entries: PruneEntry[], discard: boolean, texts: 
     older: isOlder(e.run) && olderCanResume(e.run.schemaVersion ?? 0) ? t.stillResumes(LAST_REIN_FOR_OLDER) : undefined,
   }));
   const widest = (column: 'name' | 'folder'): number => Math.max(...rows.map((row) => row[column].length));
-  const list = rows.map((row) => `  ${row.name.padEnd(widest('name'))}  ${row.older ? `${row.folder.padEnd(widest('folder'))}   ${row.older}` : row.folder}`);
+  const list = rows.map((row) => {
+    const where = row.older ? `${row.folder.padEnd(widest('folder'))}   ${row.older}` : row.folder;
+    return `  ${row.name.padEnd(widest('name'))}  ${where}`;
+  });
   return [
     t.toDelete(entries.length),
     '',

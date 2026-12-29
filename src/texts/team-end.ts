@@ -80,7 +80,10 @@ export const teamEndEn = {
     onBranch: (commit: string, name: string): string => `commit ${commit}, on branch ${name}`,
     inTag: (commit: string, name: string): string => `commit ${commit}, in tag ${name}`,
     onNoBranch: (commit: string): string => `commit ${commit}, on no branch`,
-    unchecked: (commit: string | undefined, base: string): string => `${commit === undefined ? 'another commit' : `commit ${commit}`}, rein could not check if it is in ${base}`,
+    unchecked: (commit: string | undefined, base: string): string => {
+      const which = commit === undefined ? 'another commit' : `commit ${commit}`;
+      return `${which}, rein could not check if it is in ${base}`;
+    },
     inProgress: (work: string): string => `in progress: ${work}`,
     resetRow: (base: string): string => `reset to ${base}: its work is merged`,
     unchangedRow: (base: string): string => `already up to date with ${base}`,
@@ -239,7 +242,10 @@ export const teamEndPt: typeof teamEndEn = {
     onBranch: (commit, name) => `commit ${commit}, na branch ${name}`,
     inTag: (commit, name) => `commit ${commit}, na tag ${name}`,
     onNoBranch: (commit) => `commit ${commit}, em nenhuma branch`,
-    unchecked: (commit, base) => `${commit === undefined ? 'outro commit' : `commit ${commit}`}, o rein não conseguiu verificar se está em ${base}`,
+    unchecked: (commit, base) => {
+      const which = commit === undefined ? 'outro commit' : `commit ${commit}`;
+      return `${which}, o rein não conseguiu verificar se está em ${base}`;
+    },
     inProgress: (work) => `em andamento: ${work}`,
     resetRow: (base) => `voltou para ${base}: o trabalho já foi integrado`,
     unchangedRow: (base) => `já está em ${base}`,
