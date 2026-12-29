@@ -51,11 +51,11 @@ export const contextEn = {
       changed: { title: 'Keep the change, or go back to how the file was?', yes: 'Keep the change', yesHint: 'later sessions read it', no: 'Go back', noHint: 'the file returns to how it was', keys: { ...commonEn.keys, back: 'go back' } },
       removed: { title: 'Leave the file removed, or bring it back?', yes: 'Leave it removed', yesHint: 'no session reads it', no: 'Bring it back', noHint: 'the file returns as it was', keys: { ...commonEn.keys, back: 'bring it back' } },
     },
-    summary: ({ kept, restored, removed, stuck }: { kept: number; restored: number; removed: number; stuck: number }): string => {
-      const parts = [`${kept} kept`, ...(restored ? [`${restored} put back`] : []), ...(removed ? [`${removed} removed`] : []), ...(stuck ? [`${stuck} rein could not put back`] : [])];
+    summary: ({ kept, leftRemoved, restored, removed, stuck }: { kept: number; leftRemoved: number; restored: number; removed: number; stuck: number }): string => {
+      const parts = [`${kept} kept`, ...(leftRemoved ? [`${leftRemoved} left removed`] : []), ...(restored ? [`${restored} put back`] : []), ...(removed ? [`${removed} removed`] : []), ...(stuck ? [`${stuck} rein could not put back`] : [])];
       return `Review done: ${parts.join(', ')}.`;
     },
-    outcome: { kept: 'kept', restored: 'put back', removed: 'removed', stuck: 'not put back' },
+    outcome: { kept: 'kept', leftRemoved: 'left removed', restored: 'put back', removed: 'removed', stuck: 'not put back' },
     changedWhileReading: 'The file changed while you were reading it. Here it is again.',
     changedAgain: 'The file kept changing, so the previous text is restored.',
     cannotRestore: (path: string, why: string): string => `rein could not restore ${path} (${why}). Check it by hand.`,
@@ -184,17 +184,18 @@ export const contextPt: typeof contextEn = {
       changed: { title: 'Manter a mudança, ou voltar ao que o arquivo era?', yes: 'Manter a mudança', yesHint: 'as próximas sessões o leem', no: 'Voltar atrás', noHint: 'o arquivo volta ao que era', keys: { ...commonPt.keys, back: 'voltar atrás' } },
       removed: { title: 'Deixar o arquivo removido, ou trazê-lo de volta?', yes: 'Deixar removido', yesHint: 'nenhuma sessão o lê', no: 'Trazer de volta', noHint: 'o arquivo volta como era', keys: { ...commonPt.keys, back: 'trazer de volta' } },
     },
-    summary: ({ kept, restored, removed, stuck }: { kept: number; restored: number; removed: number; stuck: number }): string => {
+    summary: ({ kept, leftRemoved, restored, removed, stuck }: { kept: number; leftRemoved: number; restored: number; removed: number; stuck: number }): string => {
       const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
       const parts = [
         counted(kept, 'mantido', 'mantidos'),
+        ...(leftRemoved ? [counted(leftRemoved, 'deixado removido', 'deixados removidos')] : []),
         ...(restored ? [counted(restored, 'restaurado', 'restaurados')] : []),
         ...(removed ? [counted(removed, 'removido', 'removidos')] : []),
         ...(stuck ? [`${stuck} que o rein não conseguiu restaurar`] : []),
       ];
       return `Revisão terminada: ${parts.join(', ')}.`;
     },
-    outcome: { kept: 'mantido', restored: 'restaurado', removed: 'removido', stuck: 'não restaurado' },
+    outcome: { kept: 'mantido', leftRemoved: 'deixado removido', restored: 'restaurado', removed: 'removido', stuck: 'não restaurado' },
     changedWhileReading: 'O arquivo mudou enquanto você lia. Aqui está de novo.',
     changedAgain: 'O arquivo continuou mudando, então o texto anterior foi restaurado.',
     cannotRestore: (path: string, why: string): string => `o rein não conseguiu restaurar ${path} (${why}). Confira à mão.`,
