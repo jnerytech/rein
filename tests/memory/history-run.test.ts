@@ -1,13 +1,14 @@
 /** The person's words in a run of the curator (ADR 0026, note of 2026-12-28, section 3), on made-up conversations. */
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { transcriptFolder } from '../../src/claude-store.js';
-import { curatorFailure, leftFacts, reviewDue, runReview, type ReviewOptions } from '../../src/memory/auto.js';
+import { chooseMemory, curatorFailure, leftFacts, reviewDue, runReview, setAutoReview, type ReviewOptions } from '../../src/memory/auto.js';
+import { listCandidates } from '../../src/memory/inbox.js';
 import type { Decision } from '../../src/memory/apply.js';
 import { curatorPrompt, type CuratorAsk } from '../../src/memory/curator.js';
 import { callCuratorTool, type Job, type Proposal } from '../../src/memory/curator-tools.js';
-import { recordSession, writeHistoryState } from '../../src/memory/history-record.js';
+import { historyDir, recordSession, writeHistoryState } from '../../src/memory/history-record.js';
 import { askPreferences, listPreferences, preferencesDir, type PreferenceAsked } from '../../src/memory/preferences.js';
 import { forgetHistory, heardOf, keepHeard, newWords, wordsForRun } from '../../src/memory/history-run.js';
 import { startAsked } from '../../src/memory/background.js';
@@ -108,6 +109,20 @@ describe('what a run reads of the person', () => {
 });
 
 describe('what comes of their words', () => {
+  it.each([
+    ['--off', (root: string, env: NodeJS.ProcessEnv) => setAutoReview(false, root, env, false, true)],
+    ['a session\'s --off', (root: string, env: NodeJS.ProcessEnv) => setAutoReview(false, root, env)],
+    ['"without the conversations"', (root: string, env: NodeJS.ProcessEnv) => chooseMemory('without', root, env)],
+  ])('is not written once %s came while the call was going on', async (_, turnOff) => {
+    const w = world();
+    const preference: Proposal = { kind: 'preference', item: 'said:1', name: 'release-day', rule: 'Release on Mondays only.', quote: QUOTE };
+    await w.run(day(29), [], [], { askCurator: async () => (turnOff(w.root, w.env), { proposals: [fact(), preference], calls: 2 }) });
+    expect(heardOf(w.key, w.env)).toEqual({});
+    expect(listCandidates(w.folder)).toEqual([]);
+    expect(listPreferences(preferencesDir(w.key, w.env), 'waiting')).toEqual([]);
+    expect(existsSync(join(historyDir(w.key, w.env), 'positions.json'))).toBe(false);
+  });
+
   it('is a candidate that waits for the person, with the words kept beside it', async () => {
     const w = world();
     await w.run(day(29), [fact()]);

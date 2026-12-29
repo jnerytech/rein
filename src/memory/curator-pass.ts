@@ -13,7 +13,7 @@ import { SAID, type Proposal } from './curator-tools.js';
 import { keepHeard } from './history-run.js';
 import { addCandidate, listCandidates, reworkCandidate } from './inbox.js';
 import { LEFT_OUT, type Said } from './history.js';
-import { SAID_BY } from './history-record.js';
+import { historyState, isRead, SAID_BY } from './history-record.js';
 import { isAccepted, listPreferences, MAX_WAITING, preferencesDir, savePreference } from './preferences.js';
 import type { Look } from './review.js';
 import { curatorPersona } from '../personas.js';
@@ -82,6 +82,8 @@ const squeezed = (text: string): string => text.replaceAll(/\s+/g, ' ');
 function heard(memory: Memory, said: Said, proposal: Exclude<Proposal, { kind: 'drop' }>, now: Date, pass: Pass): void {
   const { folder, key, env } = memory;
   const { quote, name } = proposal;
+  // Turned off while the call went on: nothing of their words is written down any more.
+  if (!isRead(historyState(key, env))) return;
   // In one piece of their words: the line rein writes where it left one out is not theirs.
   if (!quote || !name || !said.said.split(LEFT_OUT).some((part) => squeezed(part).includes(squeezed(quote)))) return;
   const source = `${SAID_BY}, ${new Date(said.at).toISOString().slice(0, 10)}`;

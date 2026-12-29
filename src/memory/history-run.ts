@@ -128,6 +128,8 @@ export function wordsForRun(key: string, { env: processEnv, settings }: Asked, r
   return {
     said: choice.said,
     done: () => {
+      // Turned off while the call went on: what was deleted stays deleted.
+      if (!isRead(historyState(key, processEnv))) return;
       const all = readJson<Record<string, Reached>>(positionsFile(key, env));
       const before = all[account];
       const next: Reached = { read: { ...before?.read, ...choice.read }, over: (before?.over ?? 0) + choice.over, unmarked: choice.unmarked };
