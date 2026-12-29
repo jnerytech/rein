@@ -40,6 +40,21 @@ export function savedProfile(cwd: string, env: NodeJS.ProcessEnv = process.env):
   return typeof name === 'string' && name !== '' ? name : undefined;
 }
 
+/** What the user said about translating the documents of the project `cwd` is in: whether not to, and the places they may go to. */
+export function translationChoice(cwd: string, env: NodeJS.ProcessEnv = process.env): { off: boolean; places: string[] } {
+  const found: unknown = readRecord(recordFile(env, lookupProject(cwd, env).key))?.translation;
+  const { off, places } = (typeof found === 'object' && found !== null ? found : {}) as { off?: unknown; places?: unknown };
+  return { off: off === true, places: isNames(places) ? places : [] };
+}
+
+/** Changes what `change` names of it. */
+export function saveTranslation(cwd: string, change: { off?: boolean; places?: readonly string[] }, env: NodeJS.ProcessEnv = process.env): void {
+  const lookup = lookupProject(cwd, env);
+  const own = lookup.moved ? {} : { name: projectName(lookup.root), path: lookup.root, remote: originRemote(lookup.root) };
+  const { off, places } = { ...translationChoice(cwd, env), ...change };
+  writeRecord(env, lookup.key, { ...own, translation: { ...(off ? { off: true } : {}), ...(places.length ? { places: places.slice(-MAX_ACCEPTED) } : {}) } });
+}
+
 /** Saves the profile this project's sessions use; `undefined` takes it back. */
 export function saveProfile(cwd: string, name: string | undefined, env: NodeJS.ProcessEnv = process.env): void {
   const lookup = lookupProject(cwd, env);

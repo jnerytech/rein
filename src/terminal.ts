@@ -105,6 +105,12 @@ export function printOut(text: string): void {
   else for (const line of fitText(said, width)) console.log(line);
 }
 
+/** Writes `text` over the line the cursor is on, and leaves it there: the progress of a work. An empty text takes the line away. */
+export function printOver(text: string): void {
+  const width = terminalWidth(process.stdout) ?? 80;
+  process.stdout.write(`\r\u001b[K${visible(text).slice(0, width - 1)}`);
+}
+
 /** `printOut` for what is not to be fitted: a command to copy, or a table that has its width already. */
 export function printWhole(text: string): void {
   console.log(visible(text));

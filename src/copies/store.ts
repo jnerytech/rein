@@ -105,6 +105,10 @@ export function readCopy(store: CopyStore, source: CopySource): CopyText | undef
 
 /** Whether there is a copy of `source` as it was before a change. */
 export function hasOldCopy(store: CopyStore, source: CopySource): boolean {
+  return isOldAt(store, source) || (source.group.startsWith('context-') && isOldAt(store, { ...source, group: 'context' }));
+}
+
+function isOldAt(store: CopyStore, source: CopySource): boolean {
   if (!hasPlace(store, source)) return false;
   const read = safeRead(copyFile(store, source), MAX_COPY_BYTES);
   const mark = 'text' in read ? readMark(read.text) : undefined;

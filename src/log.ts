@@ -54,7 +54,7 @@ export const OPTION_NAMES: readonly string[] = [
   '--print-cmd', '--profile', '--profiles', '--program', '--project', '--pt', '--quota', '--quota-margins',
   '--quota-resume', '--recruit-autocompact', '--recruit-effort', '--recruit-model', '--refreshed', '--repo-only',
   '--restarted', '--resume', '--resumed', '--revived', '--run', '--safe', '--save', '--setting-sources', '--settings',
-  '--system-prompt', '--tier', '--user', '--version', '--worktrees', '--yes',
+  '--system-prompt', '--tier', '--user', '--version', '--worktrees', '--yes', '--translate', '--no-translate',
 ];
 
 /** A name from rein's catalogue of texts, such as `contextErrors.link`; `say.ts` makes sure it is one. */
@@ -100,7 +100,7 @@ export const EVENTS: Readonly<Record<string, Readonly<Record<string, Check>>>> =
   },
   question: {
     how: word('select', 'multiselect', 'confirm', 'text', 'password', 'yesno', 'screen'),
-    q: word('preference', 'fact', 'judge', 'review', 'setup', 'restart'),
+    q: word('preference', 'fact', 'judge', 'review', 'setup', 'restart', 'translate'),
     answer: word('yes', 'no', 'choice', 'left', 'cancel', 'closed'),
     ms: count,
   },

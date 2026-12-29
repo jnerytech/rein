@@ -52,7 +52,7 @@ Option 1. A server can use the same page later.
 
 An allow list, each folder as `projectPaths` gives it: specs, research, the sessions' notes, the facts of `memory/facts` (accepted here or not, as the page's heading says), the board of each recorded run and the shared one, the boards kept from deleted runs, and the ADRs. Only regular `.md` files, with no link in any part of the path below the project's root or the private folder.
 
-- **Never opened:** the rest of `runs/`, `worktrees/`, `config.json`, `personas/`, `teams/`, memory candidates and archive. The two indexes of the notes stay out too: the page has its own list.
+- **Never opened:** the rest of `runs/`, `worktrees/`, `config.json`, `personas/` (since ADR 0034, section 8, this project's context files and personas are read), `teams/`, memory candidates and archive. The two indexes of the notes stay out too: the page has its own list.
 - **Left out and named, without the line or the value:** a file where `keyLine` finds what looks like a key. It knows some formats only, so the guides do not promise that no key is there.
 - **Limits:** 1 MB per file, 500 files, 10 MB in all. What passes a limit is named.
 

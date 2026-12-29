@@ -132,10 +132,10 @@ export async function runCommand(entry: string): Promise<void> {
       await profileCommand(parsed);
       return;
     case 'read': {
-      const [{ runRead }, { projectRuns }] = await Promise.all([import('./read/command.js'), import('./team/active-runs.js')]);
+      const { readCommand } = await import('./read-command.js');
       const language = menuLanguage(parsed.lang);
       if (language.notice) printErr(`rein: ${language.notice}`);
-      runRead({ cwd: process.cwd(), env: process.env, lang: language.lang, texts: language.texts.read, runs: projectRuns(process.cwd()) });
+      await readCommand(language, parsed.translate);
       return;
     }
     case 'setup':

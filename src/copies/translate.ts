@@ -21,6 +21,8 @@ import { forgetPieces, hasPlace, keepPiece, pieceKey, prepareStore, readCopy, re
 const MODEL = 'sonnet';
 const AT_ONCE = 3;
 const TRIES = 2;
+/** Pieces of one document that fail in a row: more likely a limit than the text. */
+const MOST_FAILING = 6;
 const CALL_TIMEOUT_MS = 3 * 60 * 1000;
 const MAX_ANSWER_BYTES = 1 << 20;
 
@@ -38,6 +40,8 @@ interface Job {
   key: string;
   /** What is sent: no code, and no empty lines around it. */
   sent: string;
+  /** The document it is of. */
+  of: string;
 }
 
 /** A piece of a document with what is needed to put its translation in place. */
@@ -50,7 +54,7 @@ interface Placed extends Job {
 const numbered = (at: number): string => `[[code-${at.toString(16).padStart(8, '0')}]]`;
 
 /** `piece` as it is sent, or itself when it stays as it is. */
-function placed(piece: Piece, lang: CopyLang, prompt: string): Placed | Piece {
+function placed(piece: Piece, of: string, lang: CopyLang, prompt: string): Placed | Piece {
   if (piece.kept) return piece;
   const { text, blocks } = takeCode(piece.text);
   const { head, body, tail } = bordersOf(text);
@@ -60,7 +64,7 @@ function placed(piece: Piece, lang: CopyLang, prompt: string): Placed | Piece {
   if (!/\p{L}/u.test(sent.replaceAll(MARKER, ''))) return { ...piece, kept: true };
   if (!canTranslate(sent)) return piece;
   const code = new Map(markers.map((marker, at) => [numbered(at), blocks.get(marker)!]));
-  return { key: pieceKey([prompt, MODEL, lang, sent]), sent, piece, put: (back) => putCode(head + back + tail, code) };
+  return { key: pieceKey([prompt, MODEL, lang, sent]), sent, of, piece, put: (back) => putCode(head + back + tail, code) };
 }
 
 /** Why a document is not translated: it is in the person's language, it holds a key, or its copy has no place. */
@@ -89,7 +93,7 @@ export function notSent(store: CopyStore, source: CopySource, lang: CopyLang): N
 export function planCopy(store: CopyStore, source: CopySource, lang: CopyLang): PlannedCopy | undefined {
   if (notSent(store, source, lang) !== undefined) return undefined;
   const prompt = promptText(lang);
-  const pieces = piecesOf(source.text).map((piece) => placed(piece, lang, prompt));
+  const pieces = piecesOf(source.text).map((piece) => placed(piece, source.label, lang, prompt));
   if (readCopy(store, source)) {
     // In use: without this they would be forgotten, and paid for again at the next change.
     for (const { key } of pieces.filter(isPlaced)) readPiece(store, key);
@@ -106,7 +110,7 @@ export function wordsOf(plans: readonly PlannedCopy[]): number {
 }
 
 /** A kept piece that also passes the checks of now. */
-function goodPiece(store: CopyStore, { key, sent }: Job): KeptPiece | undefined {
+function goodPiece(store: CopyStore, { key, sent }: Pick<Job, 'key' | 'sent'>): KeptPiece | undefined {
   const kept = readPiece(store, key);
   return kept && 'back' in kept && faultsOf(sent, kept.back).length > 0 ? undefined : kept;
 }
@@ -144,7 +148,7 @@ function answerOf(output: string): string {
 }
 
 /** Asks for one piece, twice at most when what comes is refused. */
-async function askPiece({ sent }: Job, ports: TranslatePorts, prompt: string): Promise<KeptPiece> {
+async function askPiece({ sent }: Pick<Job, 'sent'>, ports: TranslatePorts, prompt: string): Promise<KeptPiece> {
   const { caller, stop, ask = callClaude } = ports;
   for (let attempt = 1; attempt <= TRIES; attempt++) {
     // New in each call, so no text of a document can close it.
@@ -167,13 +171,17 @@ interface Asked {
   failures: ReadonlyMap<string, string>;
 }
 
-/** Asks for `jobs`, some at once. One piece that fails twice holds back no other; two in a row, or the only one, end it. */
+/**
+ * Asks for `jobs`, some at once. A document the service will not answer holds back no other: it ends when two documents fail in a
+ * row, or too many pieces, or when nothing came at all.
+ */
 async function askAll(jobs: readonly Job[], ports: TranslatePorts): Promise<Asked> {
   const prompt = promptText(ports.lang);
   const waiting = [...jobs];
   const failures = new Map<string, string>();
   let done = 0;
-  let inARow = 0;
+  /** The documents of the pieces that failed since the last one that came. */
+  let failing: string[] = [];
   let ended: Translated['ended'];
   const work = async (): Promise<void> => {
     for (let job = waiting.shift(); job && !ended && !ports.stop.aborted; job = waiting.shift()) {
@@ -183,13 +191,14 @@ async function askAll(jobs: readonly Job[], ports: TranslatePorts): Promise<Aske
           return askPiece(job!, ports, prompt);
         });
         keepPiece(ports.store, job.key, piece);
-        inARow = 0;
+        failing = [];
         done++;
         ports.onPiece?.(done, jobs.length);
       } catch (err) {
         const why = whyOf(err);
         failures.set(job.key, why);
-        if (++inARow > 1) ended ??= { by: 'call', why };
+        failing.push(job.of);
+        if (new Set(failing).size > 1 || failing.length >= MOST_FAILING) ended ??= { by: 'call', why };
       }
     }
   };

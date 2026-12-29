@@ -24,7 +24,7 @@ export type ParsedArgs =
   | { action: 'profile'; argv: string[]; lang?: string }
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
-  | { action: 'read'; lang?: string }
+  | { action: 'read'; lang?: string; translate?: boolean }
   /** `rein report` and `rein log` (ADR 0035). */
   | { action: 'report'; days?: number; claude?: boolean; lang?: string }
   | { action: 'log'; word: 'on' | 'off' | 'status'; which?: 'rein' | 'claude'; lang?: string }
@@ -234,19 +234,21 @@ function parseTeam(after: string[], lang: string | undefined): ParsedArgs {
 }
 
 /**
- * `rein read` takes the language flags alone. With a word after it, it is a request, as `rein read the spec` is; with an
+ * `rein read` takes the language flags and whether to translate. With a word after it, it is a request, as `rein read the spec` is; with an
  * option it does not know, it stops, so no session opens by mistake.
  */
 function parseRead(after: string[], lang: string | undefined): ParsedArgs | undefined {
   if (after.includes('-h') || after.includes('--help')) return { action: 'help', topic: 'read' };
   const taken = takeLanguage(after, lang);
-  const [first] = taken.argv;
-  if (first === undefined) return { action: 'read', ...(taken.lang !== undefined ? { lang: taken.lang } : {}) };
+  const translate = taken.argv.findLast((word) => TRANSLATE_FLAGS.has(word));
+  const first = taken.argv.find((word) => !TRANSLATE_FLAGS.has(word));
+  if (first === undefined) return { action: 'read', ...(taken.lang !== undefined ? { lang: taken.lang } : {}), ...(translate ? { translate: TRANSLATE_FLAGS.get(translate)! } : {}) };
   if (first.startsWith('-')) throw usage((t) => t.commandErrors.unknownOption(JSON.stringify(first), READ_USAGE));
   return undefined;
 }
 
-const READ_USAGE = 'Usage: rein read [--lang <lang>]';
+const TRANSLATE_FLAGS: ReadonlyMap<string, boolean> = new Map([['--translate', true], ['--no-translate', false]]);
+const READ_USAGE = 'Usage: rein read [--lang <lang>] [--translate|--no-translate]';
 
 const REPORT_USAGE = 'Usage: rein report [--days <1-14>] [--lang <lang>]';
 

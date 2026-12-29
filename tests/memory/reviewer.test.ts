@@ -58,7 +58,7 @@ describe('the reviewer', () => {
   ])('does not run for a gateway with %s, and says so in one line', (_, extra) => {
     const { env } = machine({ env: { ...GATEWAY, ...extra } });
     login(env);
-    expect(() => reviewerFor(undefined, env)).toThrow(/^The review is not run: rein sees no key for gateway\.example\.com, and claude would send your claude\.ai login there\.$/);
+    expect(() => reviewerFor(undefined, env)).toThrow(/^Nothing was sent: rein sees no key for gateway\.example\.com, and claude would send your claude\.ai login there\.$/);
   });
 
   it('runs with no key where the address is Anthropic’s own, or a cloud provider is chosen', () => {

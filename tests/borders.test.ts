@@ -44,7 +44,7 @@ const WHAT: Record<Layer, string> = {
 
 /** A new file at the root of src/ is added here; a folder's files take the folder's layer. */
 const ROOT: Partial<Record<Layer, string[]>> = {
-  entry: ['cli', 'cli-commands', 'creator-command', 'help', 'interactive', 'manual', 'menu-command', 'setup-command', 'solo-command'],
+  entry: ['cli', 'cli-commands', 'creator-command', 'help', 'interactive', 'manual', 'menu-command', 'read-command', 'setup-command', 'solo-command'],
   single: ['context-new', 'context-session', 'persona-copy', 'persona-new', 'profile-command', 'profile-menu', 'profile-prompts', 'profile-test', 'solo-hub', 'update-notice'],
   project: [
     'ask-sync', 'auto-check', 'blocks', 'claude-bin', 'claude-call', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'compaction', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
@@ -52,7 +52,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'project-storage',
     'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'report', 'report-claude', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['answer-language', 'args', 'by-code', 'clack', 'command-words', 'context-flags', 'context-view', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'log', 'member-folder', 'menu-language', 'menu-texts', 'message', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'question-screen', 'quota-marks', 'rein-path', 'run-paths', 'say', 'spend-file', 'terminal', 'text-lines', 'typed-input', 'version', 'wrap'],
+  base: ['answer-language', 'args', 'by-code', 'clack', 'command-words', 'context-flags', 'context-view', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'log', 'member-folder', 'menu-language', 'menu-texts', 'message', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'question-screen', 'quota-marks', 'rein-path', 'run-paths', 'say', 'spend-file', 'stop-keys', 'terminal', 'text-lines', 'typed-input', 'version', 'wrap'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],

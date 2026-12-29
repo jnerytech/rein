@@ -75,7 +75,8 @@ Usage:
                               Have Claude write a copy of built-in personas in your language to read. rein
                               never sends it to a model; it is a translation and may differ from the English
   rein team [...]             Start or manage a team of personas (rein team --help)
-  rein read [--lang <lang>]   Write one page with this project's specs, research, notes, task boards and ADRs,
+  rein read [--lang <lang>] [--translate|--no-translate]
+                              Write one page with this project's specs, research, notes, task boards and ADRs,
                               to read and hear in a browser, and say where it is. It opens nothing, and
                               the file stays in rein's own folder: it holds your notes, do not share it
   rein setup                  Show the setup a Claude session left for this project, and apply or delete it. The menus
@@ -246,7 +247,8 @@ Uso:
                               O Claude escreve, para você ler, uma cópia de personas embutidas no seu idioma. O rein
                               nunca a envia a um modelo; é uma tradução e pode diferir do inglês
   rein team [...]             Abre ou gerencia uma equipe de personas (rein team --help)
-  rein read [--lang <lang>]   Grava uma página com as specs, pesquisas, notas, quadros de tarefas e ADRs
+  rein read [--lang <lang>] [--translate|--no-translate]
+                              Grava uma página com as specs, pesquisas, notas, quadros de tarefas e ADRs
                               do projeto, para ler e ouvir no navegador, e diz onde ela está. Não abre
                               nada, e o arquivo fica na pasta do próprio rein: tem as suas notas, não o
                               compartilhe

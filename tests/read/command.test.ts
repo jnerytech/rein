@@ -35,15 +35,15 @@ beforeEach(() => {
 
 // Not the connection the tests may run over.
 const local = (): NodeJS.ProcessEnv => ({ ...process.env, SSH_CONNECTION: '', SSH_TTY: '' });
-const run = (more: Partial<ReadPorts> = {}) => runRead({ cwd: root, env: local(), platform: 'linux', lang: 'en', texts: textsFor('en').read, runs: [], ...more });
+const run = (more: Partial<ReadPorts> = {}) => runRead({ cwd: root, env: local(), platform: 'linux', lang: 'en', texts: textsFor('en'), runs: [], ...more });
 const output = () => said.join('');
 const folder = () => join(base, 'state', 'rein', 'read');
 const written = () => join(folder(), `${projectPaths(root, process.env, () => {}).key}.html`);
 
 describe('rein read', () => {
-  it('writes one page of the documents in its own folder, says where, and changes nothing of the project', () => {
+  it('writes one page of the documents in its own folder, says where, and changes nothing of the project', async () => {
     write(join(root, '.rein', 'specs', 'a.md'), '# The spec\n\nIt says.\n');
-    run();
+    await run();
     const page = readFileSync(written(), 'utf8');
     expect(page.startsWith('<!doctype html>')).toBe(true);
     expect(page).toContain('<title>shop: documents</title>');
@@ -57,44 +57,44 @@ describe('rein read', () => {
       expect(lstatSync(folder()).mode & 0o777).toBe(0o700);
     }
     // Made again over its own page, and nothing is left beside it.
-    run();
+    await run();
     expect(readdirSync(folder())).toHaveLength(1);
   });
 
-  it('writes nothing where there is nothing to read, and names what was left out', () => {
+  it('writes nothing where there is nothing to read, and names what was left out', async () => {
     write(join(root, '.rein', 'specs', 'a.md'), `ghp_${'a'.repeat(30)}`);
-    run();
+    await run();
     expect(output()).toContain('Nothing to read');
     expect(output()).toContain('.rein/specs/a.md: looks like it holds a key');
     expect(output()).not.toContain('ghp_');
     expect(lstatSync(folder(), { throwIfNoEntry: false })).toBeUndefined();
   });
 
-  it('writes through no link where its folder is', () => {
+  it('writes through no link where its folder is', async () => {
     write(join(root, '.rein', 'specs', 'a.md'), '# a\n');
     mkdirSync(join(base, 'elsewhere'));
     mkdirSync(join(base, 'state', 'rein'), { recursive: true });
     symlinkSync(join(base, 'elsewhere'), folder(), 'junction');
-    expect(() => run()).toThrow(/does not write the page/);
+    await expect(run()).rejects.toThrow(/does not write the page/);
     expect(readdirSync(join(base, 'elsewhere'))).toEqual([]);
   });
 
-  it.runIf(!windows)('writes through no link where its file is', () => {
+  it.runIf(!windows)('writes through no link where its file is', async () => {
     write(join(root, '.rein', 'specs', 'a.md'), '# a\n');
     mkdirSync(folder(), { recursive: true });
     writeFileSync(join(base, 'victim'), 'kept');
     symlinkSync(join(base, 'victim'), written());
-    expect(() => run()).toThrow(/does not write the page/);
+    await expect(run()).rejects.toThrow(/does not write the page/);
     expect(readFileSync(join(base, 'victim'), 'utf8')).toBe('kept');
   });
 
-  it('gives the line that fetches the page over SSH', () => {
+  it('gives the line that fetches the page over SSH', async () => {
     write(join(root, '.rein', 'specs', 'a.md'), '# a\n');
-    run({ env: { ...local(), SSH_CONNECTION: '192.0.2.1 5000 192.0.2.7 22' } });
+    await run({ env: { ...local(), SSH_CONNECTION: '192.0.2.1 5000 192.0.2.7 22' } });
     expect(output()).toMatch(/\n {2}scp \S*@192\.0\.2\.7:\S+\.html'? \.\n/);
   });
 
-  it('shows the copies there are, sends nothing, and says what has none', () => {
+  it('shows the copies there are, sends nothing, and says what has none', async () => {
     const english = 'The order is sent when the payment is done, and it is not sent before that.\n';
     for (const name of ['done', 'old', 'none', 'odd name']) write(join(root, '.rein', 'specs', `${name}.md`), english);
     write(join(root, '.rein', 'specs', 'ours.md'), 'O pedido é enviado quando o pagamento termina, e não é enviado antes de uma confirmação.\n');
@@ -107,7 +107,7 @@ describe('rein read', () => {
     copy('old.md', 'It was another text.\n');
     // Written by a session of the persona-creator, in its own folder.
     write(join(store.folder, 'context', 'all.md'), `${copyFirstLine('repo/all.md', english, '2026-12-29')}\nCópia do contexto.\n`);
-    run({ lang: 'pt-BR', texts: textsFor('pt-BR').read });
+    await run({ lang: 'pt-BR', texts: textsFor('pt-BR') });
     const page = readFileSync(written(), 'utf8');
     const of = (path: string) => [...page.matchAll(/<article[^]*?<\/article>/g)].map(([article]) => article).filter((article) => article.includes(`>${path}</p>`));
     expect(of('.rein/specs/done.md')).toEqual([expect.stringContaining('Cópia de done.md.'), expect.stringContaining('The order is sent')]);
@@ -117,13 +117,13 @@ describe('rein read', () => {
     for (const path of ['.rein/specs/ours.md', '.rein/board/board.md']) expect(of(path)[0]).not.toContain('class="copy"');
     expect(page).not.toContain('rein copy of');
     // In English there is nothing of it.
-    run();
+    await run();
     expect(readFileSync(written(), 'utf8')).not.toMatch(/Cópia|class="copy"/);
   });
 
-  it('speaks Portuguese where asked', () => {
+  it('speaks Portuguese where asked', async () => {
     write(join(root, '.rein', 'specs', 'a.md'), '# a\n');
-    run({ lang: 'pt-BR', texts: textsFor('pt-BR').read });
+    await run({ lang: 'pt-BR', texts: textsFor('pt-BR') });
     expect(output()).toContain('O rein gravou uma página com 1 documento:');
     expect(readFileSync(written(), 'utf8')).toContain('<html lang="pt-BR">');
   });
@@ -132,7 +132,9 @@ describe('rein read', () => {
 describe('the words of rein read', () => {
   const parsed = (...argv: string[]) => parseArgs(argv, new Set(['architect']), {});
 
-  it('takes the language flags alone', () => {
+  it('takes the language flags, and whether to translate', () => {
+    expect(parsed('read', '--no-translate')).toEqual({ action: 'read', translate: false });
+    expect(parsed('read', '--translate', '--pt')).toEqual({ action: 'read', lang: 'pt-BR', translate: true });
     expect(parsed('read')).toEqual({ action: 'read' });
     expect(parsed('read', '--pt')).toEqual({ action: 'read', lang: 'pt-BR' });
     expect(parsed('--lang', 'pt-BR', 'read')).toEqual({ action: 'read', lang: 'pt-BR' });
@@ -140,14 +142,14 @@ describe('the words of rein read', () => {
     expect(parsed('help', 'read')).toEqual({ action: 'help', topic: 'read' });
   });
 
-  it('refuses an option it does not know, and sends a request that opens with the word to claude', () => {
+  it('refuses an option it does not know, and sends a request that opens with the word to claude', async () => {
     for (const words of [['read', '--out'], ['read', '--out', 'x.html'], ['read', '-o', 'x.html']]) expect(() => parsed(...words)).toThrow(/Unknown option/);
     for (const request of [['read', 'the', 'spec'], ['read', 'the spec', '--verbose']]) expect(parsed(...request).action).toBe('launch');
   });
 });
 
 describe('the teams whose boards are read', () => {
-  it('are those of this project, started from any of its checkouts', () => {
+  it('are those of this project, started from any of its checkouts', async () => {
     sh(root, '-c', 'user.name=a', '-c', 'user.email=a@b', 'commit', '--allow-empty', '-qm', 'one');
     sh(root, 'worktree', 'add', '-q', join(base, 'away'));
     mkdirSync(join(base, 'other'));

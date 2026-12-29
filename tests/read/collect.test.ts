@@ -86,12 +86,16 @@ describe('what rein read gathers', () => {
   it('takes the context and the personas of the project from both layers, and one written in the language of the page in place of the English one', () => {
     const own = join(projectKeyDir(projectPaths(root, process.env, () => {}).key, process.env), 'personas');
     write(join(own, 'en', 'all.md'), 'private\n');
-    for (const path of ['en/all.md', 'en/developer.md', 'en/baker.md', 'en/miller.md', 'pt-BR/baker.md', 'pt-BR/all.md', 'fr/baker.md']) put(`.rein/personas/${path}`);
+    for (const path of ['en/all.md', 'en/developer.md', 'en/baker.md', 'en/miller.md', 'pt-BR/baker.md', 'pt-BR/all.md', 'pt-BR/cook.md', 'fr/baker.md', 'en/README.md', 'en/Bad Name.md', 'en/.hidden.md', 'en/baker.edited.md']) put(`.rein/personas/${path}`);
     write(join(base, 'config', 'rein', 'personas', 'en', 'mine.md'), 'of every project\n');
     const shown = (lang: 'en' | 'pt-BR') => gathered([], lang).sources.map(({ group, path, copies }) => [group, path, copies]);
     const context = [['instructions', 'personas/en/all.md', 'context-private'], ['instructions', '.rein/personas/en/all.md', 'context-repo'], ['instructions', '.rein/personas/en/developer.md', 'context-repo']];
-    expect(shown('en')).toEqual([...context, ['instructions', '.rein/personas/en/baker.md', 'persona-repo'], ['instructions', '.rein/personas/en/miller.md', 'persona-repo']]);
-    expect(shown('pt-BR')).toEqual([...context, ['instructions', '.rein/personas/en/miller.md', 'persona-repo'], ['instructions', '.rein/personas/pt-BR/baker.md', undefined]]);
+    expect(shown('en')).toEqual([...context, ['instructions', '.rein/personas/en/baker.md', 'persona-repo'], ['instructions', '.rein/personas/en/miller.md', 'persona-repo'], ['instructions', '.rein/personas/pt-BR/cook.md', undefined]]);
+    expect(shown('pt-BR')).toEqual([...context, ['instructions', '.rein/personas/pt-BR/baker.md', undefined], ['instructions', '.rein/personas/pt-BR/cook.md', undefined], ['instructions', '.rein/personas/en/miller.md', 'persona-repo']]);
+    // One that cannot be shown hides nothing.
+    put('.rein/personas/en/cook.md');
+    put('.rein/personas/pt-BR/cook.md', `use ${KEY} here\n`);
+    expect(shown('pt-BR')).toContainEqual(['instructions', '.rein/personas/en/cook.md', 'persona-repo']);
   });
 
   it('follows no run id that is a path', () => {

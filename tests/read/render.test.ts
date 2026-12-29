@@ -60,6 +60,15 @@ describe('a reading copy', () => {
     expectOnlyAllowed(of);
   });
 
+  it('says it once over a list that is in English in parts, and nothing over what comes next', () => {
+    const items = ['- um\n\n', '- the two\n\n', '- três\n\n', '- the four\n\n'];
+    const text = `${items.join('')}## Parte B\n\nFim.\n`;
+    const at = (item: number): [number, number] => [items.slice(0, item).join('').length, items.slice(0, item + 1).join('').length];
+    const { html: of } = copied(text, [at(1), at(3)]);
+    expect(of).toMatch(/^<p class="english" lang="pt-BR">Parte do que vem a seguir ficou em inglês\.<\/p>\n<ul>/);
+    expect(of.match(/class="english"/g)).toHaveLength(1);
+  });
+
   it('is escaped as any document', () => {
     const { html: of } = copied('# <img src=x onerror=alert(1)>\n\n<script>alert(1)</script>\n', []);
     expect(of).not.toMatch(/<script|<img/);
