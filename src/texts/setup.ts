@@ -9,9 +9,9 @@ export const setupEn = {
     plugin: {
       ask: (command: string, remove: string): string =>
         `Add rein's plugin to your Claude Code, for /rein:setup in every project? It goes in your own settings. It runs: ${command}\nTo remove it later: ${remove}`,
-      running: (command: string): string => `Running: ${command}`,
-      added: (remove: string): string => `Added: every new Claude Code session has /rein:setup. To remove it: ${remove}`,
-      failed: (command: string): string => `Claude Code could not add it (no network, or an older version). The start menu offers it again, or run: ${command}`,
+      running: (command: string): string => `Running:\n${command}`,
+      added: (remove: string): string => `Added: every new Claude Code session has /rein:setup.\nTo remove it:\n${remove}`,
+      failed: (command: string): string => `Claude Code could not add it (no network, or an older version).\nThe start menu offers it again, or run:\n${command}`,
     },
     title: (project: string): string => `A Claude session left a setup for ${project}. Nothing has changed yet.`,
     /** The name of each line of the plan. */
@@ -111,9 +111,9 @@ export const setupPt: typeof setupEn = {
     plugin: {
       ask: (command, remove) =>
         `Instalar o plugin do rein no seu Claude Code, para ter o /rein:setup em todo projeto? Fica nas suas configurações. Vai rodar: ${command}\nPara remover depois: ${remove}`,
-      running: (command) => `Rodando: ${command}`,
-      added: (remove) => `Pronto: toda sessão nova do Claude Code tem o /rein:setup. Para remover: ${remove}`,
-      failed: (command) => `O Claude Code não conseguiu instalar (sem rede, ou versão antiga). O menu inicial oferece de novo, ou rode: ${command}`,
+      running: (command) => `Rodando:\n${command}`,
+      added: (remove) => `Pronto: toda sessão nova do Claude Code tem o /rein:setup.\nPara remover:\n${remove}`,
+      failed: (command) => `O Claude Code não conseguiu instalar (sem rede, ou versão antiga).\nO menu inicial oferece de novo, ou rode:\n${command}`,
     },
     title: (project) => `Uma sessão do Claude deixou uma configuração para ${project}. Nada mudou ainda.`,
     fields: {

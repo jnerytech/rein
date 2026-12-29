@@ -70,7 +70,7 @@ export async function offerPlugin(env: NodeJS.ProcessEnv, t: MenuTexts): Promise
     keep(env, 'declined');
     // A key typed before the question was shown answers nothing.
     await dropTypedInput();
-    if ((await askStep(confirm({ message: t.setup.plugin.ask(INSTALL_LINE, REMOVE_LINE) }), t)) === true) addPlugin(env, t);
+    if ((await askStep(confirm({ message: t.setup.plugin.ask(INSTALL_LINE, REMOVE_LINE), active: t.yes, inactive: t.no }), t)) === true) addPlugin(env, t);
   } catch (err) {
     // Ctrl+C leaves rein; anything else of an offer never stops the start.
     if (err instanceof MenuCancelled) throw err;
