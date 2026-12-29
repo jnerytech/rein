@@ -274,10 +274,12 @@ describe('the start of an isolated team', () => {
     expect(said).toEqual([]);
   });
 
-  it('has a line in status', () => {
-    const t = team();
-    printStatus(t.run, t.ports);
-    expect((t.ports as unknown as { info: string[] }).info.join('\n')).toContain('this repository only (--repo-only)');
+  it('has a line in status only where the team is not isolated', () => {
+    for (const repoOnly of [true, false]) {
+      const t = team({ repoOnly });
+      printStatus(t.run, t.ports);
+      expect((t.ports as unknown as { info: string[] }).info.join('\n').includes('not isolated: your own setup comes in'), String(repoOnly)).toBe(!repoOnly);
+    }
   });
 });
 

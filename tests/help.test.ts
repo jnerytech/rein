@@ -20,9 +20,12 @@ describe('rein --help', () => {
     }
   });
 
-  it('shows --repo-only in the short help, the whole one and the one of rein team', () => {
+  it('shows --with-my-setup in the short help, the whole one and the one of rein team, and no --repo-only', () => {
     for (const texts of [en, pt]) {
-      for (const text of [helpText(texts), helpText(texts, 'all'), teamHelpText(true, texts)]) expect(text).toContain('--repo-only');
+      for (const text of [helpText(texts), helpText(texts, 'all'), teamHelpText(true, texts)]) {
+        expect(text).toContain('--with-my-setup');
+        expect(text).not.toContain('--repo-only');
+      }
     }
   });
 

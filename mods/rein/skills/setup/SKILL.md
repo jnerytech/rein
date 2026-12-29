@@ -77,10 +77,15 @@ Write instructions for every session (`all`), and for one of rein's own roles on
 - Never have the lead do what `leadDoesNot` lists; say who does it instead.
 - A member cannot ask the person; it asks the lead. A session alone works in the person's checkout.
 
+When `isolation.isolated` is true, sessions start without the person's own setup, and `isolation.things` is what of theirs could come in. Draft a `bring` part from it, and ask nothing about it: rein's screen shows each line, and their yes to the plan answers it.
+
+- Keep every guard (`guard: true`), unless the person said it should not run here.
+- Add another thing only when the project needs it, from its texts and its history. Say why in one line: the person reads it as what you say.
+- `for` is `me`. Use `everyone`, which writes it into the repository, only when the person asked for that and the thing has `everyone: true`.
+
 Then ask what is left, in one `AskUserQuestion` call:
 
 - Whether to add a maintainer: one session that takes a change from the code to a green CI.
-- For a team, when the facts have `choices.isolated`, but not when its files go in the repository and a chosen role is a persona of their own (`source` `user` in the facts): "Isolated: only what this repository gives?" Say what a yes leaves out (their own skills, plugins, hooks, MCP servers and CLAUDE.md), that a hook or plugin of theirs that can stop an action stays on, and what it saves: sessions start alike and with less to read. Suggest yes, unless they or the project named something of their own that the work needs.
 
 On a yes to the maintainer, ask which of push, release, deploy, delete, migrate and CI permissions it may do without asking. Its text is a whole persona file: between two `---` lines `name: maintainer`, `description:`, `model: opus`, `effort: medium`, `workspace: worktree`; then the job, the check commands the project has, numbered steps from `git status` to delivering the way the project uses git, and what done means. List each thing it may not do on its own under `## Ask the user before`.
 
@@ -103,7 +108,6 @@ recruit: no
 tier: medium
 permission: auto
 worktrees: yes
-isolated: yes
 limit: 5h=80
 
 === all ===
@@ -111,6 +115,9 @@ The whole new text of the file.
 
 === persona maintainer ===
 The whole persona file, front lines included.
+
+=== bring ===
+{"kind": "server", "name": "postgres", "for": "me", "why": "the tests read from it"}
 PLAN_0000
 ```
 
@@ -119,8 +126,9 @@ In place of `PLAN_0000` use the `planTag` that `rein setup facts` gave, new each
 - `permission` is always in a team or single plan.
 - `conversation` is always there: the language this conversation is in, as `en` or `pt-BR`. rein's screens show the plan in it.
 - `language` only when the person named one, as `en` or `pt-BR`. Without it the sessions answer in the language the person writes in.
-- One session: `kind: single`, with `persona`, `language`, `permission`, `model` and `effort`; no `name`, `members`, `recruit`, `worktrees`, `isolated` or `limit`.
-- `isolated` only for a team, when the facts have `choices.isolated`: `yes` or `no`, as the person answered. With `files: repo`, `yes` goes with no persona of the person's own.
+- One session: `kind: single`, with `persona`, `language`, `permission`, `model` and `effort`; no `name`, `members`, `recruit`, `worktrees` or `limit`.
+- `bring` only when `isolation.isolated` is true: one thing a line, with `kind` and `name` as `isolation.things` has them, `for` and `why`. No part at all brings their guards alone; an empty one brings nothing.
+- With `files: repo`, a team takes no persona of the person's own (`source` `user` in the facts) while `isolation.isolated` is true.
 - At most 30 members, and `persona-creator` is never one.
 - `files` is `repo` or `private`; `git` only with `repo`. `repo` needs a git repository: with none, use `private`, or propose `git init` first. `recruit: yes` may add `max: 8`. `limit` is `5h=80`, `7d=60`, both as `5h=80,7d=60`, or `none`.
 - For a team already running, leave out `kind`: the plan takes only `files`, `git` and sections (`language` goes only with `kind`). For its cost level, members or limit, give the person `rein team set` or `rein team add`.

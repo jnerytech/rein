@@ -1,3 +1,4 @@
+import { setProjectIsolated } from '../../src/isolation.js';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -135,7 +136,7 @@ describe('team menu: the first screen', () => {
   });
 
   it('with a team to resume and saved teams, offers the three groups and starts on resuming', async () => {
-    const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    const run = claimNewRun({ ...teamFromPersonas(['developer']), repoOnly: true }, 'team', cwd, {}, realPorts());
     saveTeamFile(userTeams(), 'mine', developerTeam);
     answers = ['resume', ESC, 'resume', run.run, 'resume'];
 
@@ -189,18 +190,18 @@ describe('team menu: the first screen', () => {
   });
 
   it('returns the context flag when the user picks to update the context first', async () => {
-    const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    const run = claimNewRun({ ...teamFromPersonas(['developer']), repoOnly: true }, 'team', cwd, {}, realPorts());
     answers = ['resume', run.run, 'context'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ kind: 'resume', run: { run: run.run }, context: true });
   });
 
   it('carries the context choice out before the resume, for both menus: with no terminal it refuses and resumes nothing', async () => {
-    const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    const run = claimNewRun({ ...teamFromPersonas(['developer']), repoOnly: true }, 'team', cwd, {}, realPorts());
     await expect(carryOutChoice({ kind: 'resume', run, context: true }, catalog, 'en')).rejects.toThrow('needs a terminal');
   });
 
   it("resumes as it is, or with another tier that goes to the result and is written nowhere, and Esc goes back to the list", async () => {
-    const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    const run = claimNewRun({ ...teamFromPersonas(['developer']), repoOnly: true }, 'team', cwd, {}, realPorts());
     const before = JSON.stringify(realPorts().runs.read(run.run));
 
     answers = ['resume', run.run, 'resume'];
@@ -262,7 +263,7 @@ describe('team menu: going back to a team that runs', () => {
 
   /** A team whose member runs, so the team does; `lead` says whether its lead's tmux session runs too. */
   function running(lead = true) {
-    const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    const run = claimNewRun({ ...teamFromPersonas(['developer']), repoOnly: true }, 'team', cwd, {}, realPorts());
     if (lead) up.add(leadSessionId(run.run));
     up.add(run.members[0]!.host.id);
     return run;
@@ -445,7 +446,6 @@ describe('team menu: building a team', () => {
       'Change members',
       'Change what language Claude answers in',
       'Change cost tier',
-      'Isolated',
       'Change advanced options',
       'Change name or saving',
       'Cancel',
@@ -701,19 +701,16 @@ describe('team menu: advanced options', () => {
     expect(built(result).lead).toBeUndefined();
   });
 
-  it('are not where isolation is: the review offers it, and says on or off with what is left out', async () => {
+  it('say nothing of isolation: the review says what the project has, and offers no row for it', async () => {
     const review = () => unfold(notes.filter((n) => n.includes('Every session runs')).at(-1));
-    answers = [...upTo, 'open', 'done', 'dynamic', 'user', 'repoOnly', true, 'launch'];
-    expect(built(await runTeamMenu(catalog, cwd)).repoOnly).toBe(true);
-    expect(labels(asked.find((q) => q.message === 'Set which?')!)).not.toContain('Isolated');
-    const offered = asked.filter((q) => q.message === 'Launch?').map((q) => q.options!.find((o) => o.value === 'repoOnly')!);
-    expect(offered.map((o) => [o.label, o.hint])).toEqual([['Isolated', 'off: your own setup comes in'], ['Isolated', 'on: only what this repository gives']]);
-    expect(unfold(notes.find((n) => n.includes('Every session runs'))!)).toContain('Isolated: no. Your own skills, plugins, hooks, MCP servers and CLAUDE.md files come in.');
-    expect(review()).toContain('Isolated: yes. Your own skills, plugins, MCP servers, CLAUDE.md files and other hooks are left out; your guards (hooks that can stop an action) stay on.');
-    expect(review()).not.toContain('--repo-only');
-    answers = [...upTo, 'skip', 'dynamic', 'user', 'repoOnly', ESC, 'launch'];
+    answers = [...upTo, 'skip', 'dynamic', 'user', 'launch'];
     expect(built(await runTeamMenu(catalog, cwd)).repoOnly).toBeUndefined();
-    expect(review()).toContain('Isolated: no.');
+    expect(review()).toContain('Isolated: yes. Of your own setup, only what this project brings in (rein bring).');
+    expect(setProjectIsolated(cwd, process.env, false)).toBe(true);
+    answers = [...upTo, 'skip', 'dynamic', 'user', 'launch'];
+    await runTeamMenu(catalog, cwd);
+    expect(review()).toContain('Isolated: no. All of your own setup comes in.');
+    expect(asked.filter((q) => q.message === 'Launch?').flatMap((q) => q.options!.map((o) => o.label))).not.toContain('Isolated');
   });
 
   it('set the permission mode of every session, say it in the review, and leave yolo unless asked', async () => {
@@ -866,7 +863,7 @@ describe('team menu: in pt-BR', () => {
     const result = await run();
     expect(result).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(step('Iniciar uma equipe salva').options![0]!.hint).toContain('inválida: Persona desconhecida "nobody" para o membro "x-01".');
-    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma das respostas do Claude', 'Mudar o tier de custo', 'Isolada', 'Cancelar']);
+    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma das respostas do Claude', 'Mudar o tier de custo', 'Cancelar']);
     expect(notes[0]).toContain('O Claude responde em: Português (Brasil).');
   });
 
@@ -889,7 +886,7 @@ describe('team menu: in pt-BR', () => {
     answers = ['saved', 'mine', 'launch'];
     expect(await runTeamMenu(catalog, cwd, { language: language() })).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(notes.at(-1)).toContain('O Claude responde em: Português (Brasil).');
-    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma das respostas do Claude', 'Mudar o tier de custo', 'Isolada', 'Cancelar']);
+    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma das respostas do Claude', 'Mudar o tier de custo', 'Cancelar']);
   });
 
   it("keeps a saved team's own language, and remembers none", async () => {

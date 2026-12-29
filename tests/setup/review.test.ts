@@ -346,13 +346,13 @@ describe('the review of a setup', () => {
     const at = world();
     const shown = async () => (await review(at, ['later'])).screens[0]!.lines.join(' ').replaceAll(/\s+/g, ' ');
     // A plan does not decide it; the person's choice for the project does.
-    draft(at, `${TEAM}isolated: no\n`);
-    expect(await shown()).toContain('yes: only what this repository gives');
+    draft(at, TEAM);
+    expect(await shown()).toContain('yes: of your own setup, only what this project brings in');
     expect(await shown()).not.toContain('does NOT work there');
     write(userSettingsFile(at.env), '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"mcp_tool","server":"policy"}]}]},"enabledPlugins":{"grd@mk":true}}');
     expect(await shown()).toMatch(/does NOT work there: PreToolUse \(Bash\), policy, grd@mk\./);
     expect(setProjectIsolated(at.cwd, at.env, false)).toBe(true);
-    expect(await shown()).toContain('no: your own skills');
+    expect(await shown()).toContain('no: all of your own setup comes in');
     expect(await shown()).not.toContain('does NOT work there');
   });
 

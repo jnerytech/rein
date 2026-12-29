@@ -14,7 +14,7 @@ import { tildePath } from './file-place.js';
 import { plain, readRegular } from './fs-util.js';
 import type { MenuTexts } from './menu-texts.js';
 import type { Message } from './message.js';
-import { askOnScreen, type Part, quoted, wrapped } from './question-screen.js';
+import { askOnScreen, type Part, quoted, roomLeft, wrapped } from './question-screen.js';
 import { refusal } from './secret-file.js';
 
 export interface DraftContext {
@@ -68,21 +68,44 @@ function changes(before: string, after: string): string[] {
 
 const block = (lines: string[], above: string): Part => ({ lines, above });
 
+const emptiesOf = (t: Words) => (count: number): string => t.empties(count);
+const quotedBlock = (title: string, body: string, t: Words): Part[] => {
+  const lines = quoted(body, emptiesOf(t));
+  return [title, block(lines, t.above(lines.length))];
+};
+
+/** The files of a copy, each with its size. */
+export function filesOf({ files }: Pick<CopyDraft, 'files'>, t: Words): string[] {
+  const replaced = `  ${t.replaces}`;
+  return files.flatMap(({ path, bytes, replaces }) => wrapped(`  ${plain(path)}  ${size(bytes)}${replaces ? replaced : ''}`));
+}
+
+/** The main file of a text where the person has it: of a skill, which is a folder, its `SKILL.md`. */
+export const sourceFile = ({ kind, from }: Pick<Found, 'kind' | 'from'>): string => (kind === 'skill' || kind === 'account-skill' ? join(from, 'SKILL.md') : from);
+
+/**
+ * What everyone gets, before the yes: the definition of a server whole, and a text as far as the screen holds it, with where to read
+ * the rest. rein finds no password in plain words, and says so (ADR 0036, section 3).
+ */
+function everyoneGets(thing: Found, text: string, above: readonly Part[], t: Words): Part[] {
+  if (thing.kind === 'server') return [...quotedBlock(t.definition, text, t), ...wrapped(t.looksOnly)];
+  const lines = quoted(text, emptiesOf(t));
+  const after = wrapped(t.looksOnly);
+  const room = roomLeft([...above, t.asWritten, ...after], 3);
+  if (lines.length <= room) return [t.asWritten, ...lines, ...after];
+  const shown = Math.max(3, room - 3);
+  return [t.asWritten, ...lines.slice(0, shown), ...wrapped(t.more(lines.length - shown, shownPath(sourceFile(thing)))), ...after];
+}
+
 /** What a draft says of itself, as the lines of the question. */
 function draftParts(thing: Found, who: For, draft: CopyDraft, text: string, texts: MenuTexts): Part[] {
   const t = texts.bring.draft;
   const everyone = who === 'everyone';
-  const empties = (count: number): string => t.empties(count);
-  const quotedBlock = (title: string, body: string): Part[] => {
-    const lines = quoted(body, empties);
-    return [title, block(lines, t.above(lines.length))];
-  };
-  const replaced = `  ${t.replaces}`;
-  const files = draft.files.flatMap(({ path, bytes, replaces }) => wrapped(`  ${plain(path)}  ${size(bytes)}${replaces ? replaced : ''}`));
+  const files = filesOf(draft, t);
   const personal = draft.personal.flatMap(({ file, line, what }) => wrapped(`  ${plain(file)}:${line}  ${texts.memory.judge.why.what(what)}`));
   const keys = draft.keys.map(({ file, line }) => (line === undefined ? plain(file) : `${plain(file)}:${line}`)).join(', ');
   const before = draft.before !== undefined && draft.before !== text && thing.kind !== 'claude-md' ? changes(draft.before, text) : [];
-  return [
+  const parts: Part[] = [
     (everyone ? t.forEveryone : t.forMe)(thing.kind, plain(thing.name)),
     '',
     t.to(shownPath(draft.to)),
@@ -93,10 +116,9 @@ function draftParts(thing: Found, who: For, draft: CopyDraft, text: string, text
     ...(draft.variables.length ? [t.variables(draft.variables.map(plain).join(', '))] : []),
     ...(personal.length ? [t.personal, block(personal, t.above(personal.length))] : []),
     ...(keys && !everyone ? [t.keys(keys)] : []),
-    ...(before.length ? quotedBlock(t.changes, before.join('\n')) : []),
-    // The whole definition of a server that everyone gets: no check finds every password.
-    ...(everyone && thing.kind === 'server' ? [...quotedBlock(t.definition, text), t.checkArguments] : []),
+    ...(before.length ? quotedBlock(t.changes, before.join('\n'), t) : []),
   ];
+  return everyone ? [...parts, ...everyoneGets(thing, text, parts, t)] : parts;
 }
 
 /** `text` after the person's editor, from a file of their own that goes again. */

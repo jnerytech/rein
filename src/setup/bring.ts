@@ -4,7 +4,7 @@
  * their yes as the first-start screen writes an answer, which that yes then is.
  */
 import { join } from 'node:path';
-import { draftFor } from '../bring-copy.js';
+import { type CopyDraft, draftFor } from '../bring-copy.js';
 import { FOR_EVERYONE, refusedWords } from '../bring-draft.js';
 import { bringDir, type BringKind, COPIED_KINDS, isNamed, isSame, NAMED_KINDS } from '../bring.js';
 import { type Found, foundFor, type ToBring } from '../bring-found.js';
@@ -30,8 +30,9 @@ export interface Bringing extends PlannedBring {
   thing: Found;
   /** It comes in by a copy that is not there yet: where it is written. */
   to?: string;
-  /** Of a server for everyone: the definition as it goes into the repository. */
-  definition?: string;
+  /** Of a copy for everyone: the text as it goes into the repository, and its files. */
+  text?: string;
+  files?: CopyDraft['files'];
   /** Files of a copy of the person's own that are deleted with what they changed in them. */
   dropped: string[];
 }
@@ -114,12 +115,12 @@ export function checkBring(value: unknown, world: PlanWorld, say: Say): void {
 const isCopied = ({ kind, for: who }: PlannedBring): boolean => who === 'everyone' || !isNamed(kind);
 
 /** What writing the copy of `one` would do; throws where rein does not write it. */
-function copyOf(one: PlannedBring, thing: Found, { cwd, env }: PlanWorld): Pick<Bringing, 'to' | 'definition' | 'dropped'> {
+function copyOf(one: PlannedBring, thing: Found, { cwd, env }: PlanWorld): Pick<Bringing, 'to' | 'text' | 'files' | 'dropped'> {
   if (!isCopied(one) || thing.for === one.for) return { dropped: [] };
   const draft = draftFor(cwd, env, thing, one.for);
   const { refused: why } = draft;
   if (why) throw refused(({ bring }) => `${thing.kind} ${plain(thing.name)}: ${refusedWords(why, bring)}`);
-  return { to: draft.to, dropped: draft.dropped, ...(one.kind === 'server' && one.for === 'everyone' ? { definition: draft.text } : {}) };
+  return { to: draft.to, dropped: draft.dropped, ...(one.for === 'everyone' ? { text: draft.text, files: draft.files } : {}) };
 }
 
 /** What a yes to the plan would bring, or undefined where it changes nothing that comes in. */

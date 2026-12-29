@@ -1,4 +1,5 @@
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { isProjectIsolated } from '../src/isolation.js';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -605,11 +606,28 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Specs in git: no',
       'Board: one per team',
       ...(WINDOWS ? [] : [`Worktrees: ${defaultWorktrees()} (the default)`]),
+      'Isolated from your own setup: yes',
       'What comes in from outside',
       'Memory curator: on',
       'Profiles',
     ]);
     expect(hasEscHint(screen)).toBe(true);
+  });
+
+  it('switches the isolation of the project, and from inside a session says that it is not kept', async () => {
+    project();
+    const label = () => asked.filter((a) => a.message === 'Project settings').map((a) => a.options!.find((o) => o.value === 'isolation')!.label);
+    answers = around('isolation', 'isolation', 'isolation');
+    await runInteractive(catalog, 'claude', cwd);
+    expect(label().map((text) => text!.split(': ')[1])).toEqual(['yes', 'no', 'yes', 'no']);
+    expect(isProjectIsolated(cwd, process.env)).toBe(false);
+    asked.length = 0;
+    vi.stubEnv('CLAUDECODE', '1');
+    answers = around('isolation');
+    await runInteractive(catalog, 'claude', cwd);
+    vi.unstubAllEnvs();
+    expect(label().map((text) => text!.split(': ')[1])).toEqual(['no', 'no']);
+    expect(isProjectIsolated(cwd, process.env)).toBe(false);
   });
 
   it('has the translation of the documents where the menu is in Portuguese, and switches it', async () => {
@@ -928,6 +946,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Specs no git: não',
       'Board: um por equipe',
       ...(WINDOWS ? [] : [`Pasta das worktrees: ${defaultWorktrees()} (o padrão)`]),
+      'Isolado da sua configuração pessoal: sim',
       'O que entra de fora',
       'Curador da memória: ligado',
       'Documentos traduzidos para você ler: sim',

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bringDir, readBringList } from '../src/bring.js';
+import { isProjectIsolated } from '../src/isolation.js';
 import { draftFor } from '../src/bring-copy.js';
 import { foundFor } from '../src/bring-found.js';
 import { firstStart, type FirstStart } from '../src/bring-screen.js';
@@ -118,7 +119,7 @@ describe('the first start of an isolated project', () => {
       'Only my guard',
       'The guard and postgres',
       'Choose one by one',
-      'Use all that is mine, not isolated, this time',
+      'Use all that is mine, not isolated',
       'To change it later: rein bring',
       'Esc: decide next time',
     ]) expect(screen, part).toContain(part);
@@ -214,9 +215,11 @@ describe('the first start of an isolated project', () => {
     expect(existsSync(join(bringDir(repo, env), 'mine', 'skills', 'notes'))).toBe(false);
   });
 
-  it('starts with the whole setup of the person when that is chosen, and keeps no answer', async () => {
-    const { answer, list } = world();
+  it('keeps for the project that the person chose their whole setup, and answers nothing else', async () => {
+    const { answer, list, repo, env } = world();
     expect((await answer([DOWN, DOWN, DOWN, ENTER])).got).toBe('own');
+    // Kept for the project, so no start after this one is isolated, and none shows the screen.
+    expect(isProjectIsolated(repo, env)).toBe(false);
     expect(list().answered).toBe(false);
   });
 

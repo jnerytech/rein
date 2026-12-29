@@ -1,4 +1,5 @@
 /** `rein bring` (ADR 0036, section 3): what it lists, what `add` and `remove` change, and who may change it. */
+import { setProjectIsolated } from '../src/isolation.js';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -53,6 +54,17 @@ afterEach(() => {
 });
 
 describe('rein bring', () => {
+  it('says in the list that the project is not isolated, and that a team that runs takes a change with /restart', async () => {
+    const { repo, env, run } = world();
+    expect(await run()).not.toContain('not isolated');
+    const found = foundFor(repo, env);
+    const said = (around: Parameters<typeof listMessages>[3]) => listMessages(found, 'shop', MENU_TEXTS.en, around).map((message) => message.title).join('\n');
+    expect(said({ running: true })).toContain('type /restart in it');
+    expect(said({})).not.toContain('/restart');
+    expect(setProjectIsolated(repo, env, false)).toBe(true);
+    expect(await run()).toContain('This project is not isolated: its sessions have all of your setup.');
+  });
+
   it('lists what comes in and what stays out, with no definition and no key', async () => {
     const { run } = world();
     const list = await run();

@@ -88,6 +88,24 @@ describe('bringing a copy', () => {
     expect(list()).toEqual([['skill', 'notes', 'everyone']]);
   });
 
+  it('for everyone, shows the text that goes: whole when it fits, else its beginning and where to read the rest', async () => {
+    // The box and the wrapping of the question cut a sentence and a path anywhere.
+    const joined = (screen: string): string => screen.replace(/[│\s]/g, '');
+    const short = await world().run(['add', 'skill', 'notes', '--everyone'], ESC);
+    expect(short.screen).toContain('Do it.');
+    expect(joined(short.screen)).toContain('knownkeyformats');
+    const rules = Array.from({ length: 100 }, (_, index) => `rule number ${index + 1}.`).join('\n');
+    const { run } = world({ 'home/.claude/skills/notes/SKILL.md': `${SKILL}${rules}\n` });
+    const { screen } = await run(['add', 'skill', 'notes', '--everyone'], ESC);
+    expect(screen).toContain('rule number 1.');
+    expect(screen).not.toContain('rule number 100.');
+    expect(screen).toMatch(/\d+ lines more\. All of it:/);
+    expect(joined(screen)).toContain('.claude/skills/notes/SKILL.md');
+    const mine = await run(['add', 'skill', 'notes'], ESC);
+    expect(mine.screen).not.toContain('rule number 1.');
+    expect(joined(mine.screen)).not.toContain('knownkeyformats');
+  });
+
   it('writes nothing on Esc, and stops on Ctrl+C', async () => {
     const { run, list, mine } = world();
     expect((await run(['add', 'skill', 'notes'], ESC)).said).toContain('Nothing was written.');
@@ -124,7 +142,7 @@ describe('bringing a copy', () => {
   it('shows a server for everyone as it will be written, and asks to check the arguments', async () => {
     const { run, repo } = world();
     const { screen, said } = await run(['add', 'server', 'db', '--everyone'], UP, UP, ENTER);
-    for (const part of ['made-up-word', '${DB_PASSWORD}', 'Each person sets these variables: DB_PASSWORD.', 'Check the arguments for passwords']) expect(screen).toContain(part);
+    for (const part of ['made-up-word', '${DB_PASSWORD}', 'Each person sets these variables: DB_PASSWORD.', 'rein looks only for known key formats']) expect(screen).toContain(part);
     expect(screen).not.toContain('made-up-secret-123');
     expect(said).toContain('The server db is in.');
     expect(readFileSync(join(repo, '.mcp.json'), 'utf8')).not.toContain('made-up-secret-123');

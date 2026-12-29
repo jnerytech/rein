@@ -2,6 +2,7 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { setProjectIsolated } from '../../src/isolation.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { lookupProject, projectKeyDir } from '../../src/project.js';
 import { checkPlan, contextPath, deletePlan, hashOf, hasPlan, type PlanWorld, readPlan, savePlan, type SetupPlan } from '../../src/setup/plan.js';
@@ -72,19 +73,18 @@ describe('the text of a plan', () => {
     });
   });
 
-  it('becomes an isolated team, but not one of the repository\'s with a persona of the person\'s own', () => {
+  it('keeps a persona of the person\'s own out of an isolated team of the repository\'s, and takes no word about isolation', () => {
     const at = world();
-    const team = (more: string) => `plan: 1\nkind: team\nname: a\npermission: plan\nmembers: developer\n${more}`;
-    expect(planOf(team('files: repo\ngit: yes\nisolated: yes\n'), at).team?.def.repoOnly).toBe(true);
-    expect(planOf(team('files: private\nisolated: no\n'), at).team?.def.repoOnly).toBe(false);
-    expect(problemsOf(team('files: repo\ngit: yes\nisolated: maybe\n'), at)).toHaveLength(1);
-    expect(planOf(team('files: private\nisolated: yes\n'), at).team?.def.repoOnly).toBe(true);
-    expect(problemsOf('plan: 1\nkind: single\npermission: plan\nisolated: yes\n', at)).toEqual([expect.stringContaining('only with kind: team')]);
+    const team = (more: string) => `plan: 1\nkind: team\nname: a\npermission: plan\nmembers: developer, mine\n${more}`;
     const own = join(at.cwd, '..', 'own');
     write(join(own, 'en', 'mine.md'), '---\nname: mine\ndescription: d\n---\nWork.\n');
     const here = { ...at, catalog: loadPersonas(builtinPersonaDir(), own) };
-    expect(problemsOf(team('files: repo\ngit: yes\nisolated: yes\n').replace('developer', 'developer, mine'), here)).toEqual([expect.stringContaining('"mine" is a persona of the person')]);
-    expect(planOf(team('files: private\nisolated: yes\n').replace('developer', 'developer, mine'), here).team?.def.repoOnly).toBe(true);
+    expect(problemsOf(team('files: repo\ngit: yes\n'), here)).toEqual([expect.stringContaining('"mine" is a persona of the person')]);
+    expect(planOf(team('files: private\n'), here).team?.def).not.toHaveProperty('repoOnly');
+    // The person's choice for the project decides it, and no plan does.
+    expect(problemsOf(team('files: private\nisolated: no\n'), here)).toEqual([expect.stringContaining('isolated')]);
+    expect(setProjectIsolated(at.cwd, at.env, false)).toBe(true);
+    expect(planOf(team('files: repo\ngit: yes\n'), here).team?.name).toBe('a');
   });
 
   it('becomes a single session', () => {

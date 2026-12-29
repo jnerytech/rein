@@ -159,6 +159,9 @@ function height(parts: readonly Part[], below: number): number {
   return parts.reduce<number>((sum, part) => sum + (typeof part === 'string' ? rowsOf(part, room) : part.lines.reduce((all, line) => all + rowsOf(line, room), 0)), below + 4);
 }
 
+/** How many lines more than `parts` and their answers the screen holds. */
+export const roomLeft = (parts: readonly Part[], answers: number): number => (process.stderr.rows || 24) - height(parts, answers) - 2;
+
 /** `parts` with what does not fit the terminal printed above, the longest quoted part first, until the question fits. */
 function fitted(parts: readonly Part[], below: number, headings: ReadonlySet<string>): string[] {
   const rows = process.stderr.rows || 24;
