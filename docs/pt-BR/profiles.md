@@ -19,7 +19,7 @@ Avançado: você não precisa desta página para usar uma equipe.
 
 Um **perfil** é o endereço de um gateway de modelos (um servidor que a sua empresa mantém na frente dos modelos), a chave dele e os nomes que o gateway dá a cada modelo. Você o escreve num arquivo de texto com nomes `REIN_`. Uma sessão iniciada com o perfil manda o trabalho para esse gateway, e não para o seu login do claude.ai.
 
-Use perfis quando você trabalha com um gateway da empresa, ou com mais de um. Para um só gateway definido na sua pasta do Claude Code, veja [Contas e gateways](accounts.md#uma-sessão-solo).
+Use perfis quando você trabalha com um gateway da empresa, ou com mais de um. Para um só gateway definido na sua pasta do Claude Code, veja [Contas e gateways](accounts.md#uma-sessão-avulsa).
 
 ## Crie um perfil
 
@@ -73,7 +73,7 @@ Ponha o perfil no seu arquivo de usuário quando puder. Uma chave que é de um s
 
 ## Os nomes que um perfil pode definir
 
-O perfil chamado `empresa-a` usa nomes que começam com `REIN_EMPRESA_A_`. Linhas sem nome no meio (`REIN_GATEWAY_URL`) formam o perfil `env`. Um nome tem letras minúsculas, dígitos e hífens, e na chave vai em maiúsculas com sublinhados. `env`, `default`, `gateway`, `model`, `tool`, `config` e `profile` já estão em uso.
+O perfil chamado `empresa-a` usa nomes que começam com `REIN_EMPRESA_A_`. Linhas sem nome no meio (`REIN_GATEWAY_URL`) formam o perfil `env`. Um nome tem letras minúsculas, dígitos e hífens, e no nome da variável vai em maiúsculas, com sublinhados. `env`, `default`, `gateway`, `model`, `tool`, `config` e `profile` já estão em uso.
 
 | Nome | Significado |
 | --- | --- |
@@ -85,14 +85,14 @@ O perfil chamado `empresa-a` usa nomes que começam com `REIN_EMPRESA_A_`. Linha
 | `REIN_KEY_MODE` | `helper` (o padrão) ou `token`: como a chave chega ao Claude Code, veja [abaixo](#o-que-o-rein-faz-para-proteger-a-chave). Não vale com `openai`: o rein o recusa |
 | `REIN_GATEWAY_API` | `anthropic` (o padrão) ou `openai`: a API que o gateway fala, veja [abaixo](#use-um-gateway-que-fala-a-api-da-openai) |
 | `REIN_THINKING` | `on` ou `off`, só com `openai`: pede ao modelo que raciocine antes, ou que não raciocine. Sem a linha, o rein não diz nada sobre isso e o servidor decide. O raciocínio deixa as respostas mais lentas |
-| `REIN_CONFIG_DIR` | A pasta do Claude Code do perfil, para uma sessão solo. Lido só do seu arquivo de usuário. O seu `~/.claude/CLAUDE.md` não é lido ali: veja [como mantê-lo](accounts.md#a-conta-de-uma-equipe) |
+| `REIN_CONFIG_DIR` | A pasta do Claude Code do perfil, para uma sessão avulsa. Lido só do seu arquivo de usuário. O seu `~/.claude/CLAUDE.md` não é lido ali: veja [como mantê-lo](accounts.md#a-conta-de-uma-equipe) |
 | `REIN_PROFILE` | O perfil que os arquivos escolhem por padrão. Sem ele, `env` quando os arquivos têm `REIN_GATEWAY_URL` |
 
 O `REIN_GATEWAY_URL` ou o `REIN_GATEWAY_KEY` do próprio terminal não é uma fonte: o rein o ignora e avisa. Um valor ruim faz parar a sessão que usa aquele perfil, e a mensagem nomeia o arquivo e a linha, nunca o valor. Um perfil que nenhuma sessão usa pode estar quebrado: o `rein profile list` só mostra o problema dele.
 
 ## Qual perfil uma sessão usa
 
-O rein pega o primeiro destes que responde. Vale para uma sessão solo, para os guiados `rein context new`, `rein persona new` e `rein persona copy`, e para a líder e os membros de uma equipe.
+O rein pega o primeiro destes que responde. Vale para uma sessão avulsa, para os guiados `rein context new`, `rein persona new` e `rein persona copy`, e para a líder e os membros de uma equipe.
 
 1. `--profile <nome>` no comando.
 2. O perfil do projeto, salvo com `rein profile use <nome>`.
@@ -168,7 +168,7 @@ Se o gateway recusa um modelo, compare o `REIN_MODEL_<FAMÍLIA>` com a lista do 
 
 ## Perfis numa equipe
 
-A equipe tem um perfil padrão e cada membro pode ter o seu. O rein calcula os perfis uma vez, quando a equipe começa, no seu checkout principal. Os membros nunca leem um `.env` do worktree deles.
+A equipe tem um perfil padrão e cada membro pode ter o seu. O rein calcula os perfis uma vez, quando a equipe começa, no seu checkout principal. Os membros nunca leem um `.env` da worktree deles.
 
 ```sh
 rein team --members developer,reviewer --profile empresa-a --profiles reviewer=empresa-b
@@ -184,7 +184,7 @@ rein team add developer --profile empresa-b
 - **Uma equipe retomada mantém as contas.** Em `resume`, `refresh` e `add`, o rein lê os arquivos de novo e compara o nome e o endereço de cada perfil. Se o endereço mudou, ele para, e num terminal pergunta uma vez se é o mesmo gateway num endereço novo, mostrando o endereço inteiro e dizendo que a chave vai para lá. Se o perfil ou a chave sumiu, ele para e nomeia o arquivo. Uma equipe que começou sem perfil nunca pega o que os arquivos têm agora.
 - **Um perfil `openai` funciona numa equipe.** Cada processo sobe o seu próprio tradutor, veja [acima](#use-um-gateway-que-fala-a-api-da-openai).
 - **As ideias de nome seguem o perfil.** O menu pede nomes de equipe ao Claude (haiku). Com um perfil, o pedido vai para o gateway e a chave dele, nunca para a sua conta, e só quando o perfil nomeia um modelo. Se o gateway recusar, ou a pergunta de primeiro uso do perfil ainda estiver por vir, o rein oferece as ideias dele.
-- **Veja quem usa o quê.** `rein team status` e `rein team list` mostram o perfil da equipe com o host, e o [hub](hub.md) mostra uma coluna de conta com o perfil de cada sessão; a sessão sem perfil mostra o login dela (`gateway <host>`, `Anthropic API key`), e a sessão solo mostra ao lado do modelo. Um login no claude.ai não é nomeado, e a coluna fica de fora enquanto todas as sessões estão nele.
+- **Veja quem usa o quê.** `rein team status` e `rein team list` mostram o perfil da equipe com o host, e o [hub](hub.md) mostra uma coluna de conta com o perfil de cada sessão; a sessão sem perfil mostra o login dela (`gateway <host>`, `Anthropic API key`), e a sessão avulsa mostra ao lado do modelo. Um login no claude.ai não é nomeado, e a coluna fica de fora enquanto todas as sessões estão nele.
 
 ## O que o rein faz para proteger a chave
 
@@ -229,11 +229,11 @@ Os outros arquivos que o rein escreve (prompts, configurações, cota) também s
 | gateway `openai` | Não disponível |
 
 No modo `helper`, uma sessão em segundo plano lê a chave dos seus arquivos a cada chamada, como qualquer outra. A
-exceção é uma sessão iniciada com `--settings <arquivo>`, com ou sem perfil, veja [Contas e gateways](accounts.md#uma-sessão-solo).
+exceção é uma sessão iniciada com `--settings <arquivo>`, com ou sem perfil, veja [Contas e gateways](accounts.md#uma-sessão-avulsa).
 
 No modo `token` a chave está só no ambiente da sessão. O serviço de segundo plano do Claude Code e um servidor tmux que já está rodando têm ambientes próprios. A sessão destacada não recebe a chave. Um token de outro gateway que esse servidor tmux guarde iria para o gateway do perfil. Um serviço de segundo plano que a sessão inicie fica com a chave e a empresta a sessões posteriores. Com um gateway `openai`, o tradutor do rein para quando o rein termina, então uma sessão destacada fica sem gateway.
 
-Por isso o rein recusa `--bg`, `--background` e `--tmux` com um perfil assim. Ele também desliga a visão de agentes do Claude Code nessas sessões, solo ou de equipe: `claude agents`, `/bg` e um `claude --bg` que o agente rode. Isso evita acidentes. Não impede um agente que remova de propósito a variável que desliga a visão de agentes, nem um que rode `claude --tmux` por conta própria, que a variável não cobre. Um perfil no modo `helper` evita os dois: ele tem segundo plano, e a chave dele não está no ambiente.
+Por isso o rein recusa `--bg`, `--background` e `--tmux` com um perfil assim. Ele também desliga a visão de agentes do Claude Code nessas sessões, avulsas ou de equipe: `claude agents`, `/bg` e um `claude --bg` que o agente rode. Isso evita acidentes. Não impede um agente que remova de propósito a variável que desliga a visão de agentes, nem um que rode `claude --tmux` por conta própria, que a variável não cobre. Um perfil no modo `helper` evita os dois: ele tem segundo plano, e a chave dele não está no ambiente.
 
 **Se você já usou uma dessas.** Versões anteriores do rein deixavam essas sessões irem para o segundo plano. Para um perfil `token`:
 
@@ -246,7 +246,7 @@ Por isso o rein recusa `--bg`, `--background` e `--tmux` com um perfil assim. El
 Você pode fazer tudo isso sem decorar um comando. Toda tela que escreve ou inicia algo mostra a linha "O mesmo na linha de comando: ...", e assim você aprende o comando no caminho. Esc volta um passo, e nada é escrito antes de você confirmar a última pergunta sobre salvar ou copiar.
 
 - **Perfis.** Escolha "Perfis" no menu do `rein`. Enquanto não há um arquivo de perfis, ele é o último item de "Configurações do projeto"; fora de um projeto, crie o primeiro com `rein profile add`. A lista mostra o nome, o endereço e o arquivo de cada perfil, o motivo quando um tem problema, por que um arquivo é recusado, não pode ser lido ou tem uma linha quebrada, e "usado neste projeto" no que este projeto usa. "Perfil novo" faz as mesmas perguntas do `rein profile add`, com a chave num campo oculto, e "Importar de um .env" pergunta qual arquivo e quais perfis, mostra cada endereço e pergunta antes de copiar. Escolha um perfil para editar, usar neste projeto, testar os modelos agora ou remover.
-- **Uma sessão solo ou guiada.** Antes de uma sessão de persona e antes das guiadas (Instruções do projeto, Nova persona), um passo "Qual perfil para esta sessão?" começa no perfil que a ordem acima dá. "Sem perfil: a minha própria conta" usa a sua conta. O passo é pulado quando você não tem perfil, quando passou `--profile` e quando retoma uma sessão salva.
+- **Uma sessão avulsa ou guiada.** Antes de uma sessão de persona e antes das guiadas (Instruções do projeto, Persona nova), um passo "Qual perfil para esta sessão?" começa no perfil que a ordem acima dá. "Sem perfil: a minha própria conta" usa a sua conta. O passo é pulado quando você não tem perfil, quando passou `--profile` e quando retoma uma sessão salva.
 - **Uma equipe.** Iniciar uma equipe pergunta "Perfil padrão da equipe" e, com dois ou mais perfis, "Perfis dos membros": uma linha por membro, começando em "igual ao da equipe". Os dois passos ficam na revisão, em "Mudar os perfis". O `rein team add` pergunta "Perfil do membro novo" só quando a equipe tem um perfil e você tem dois ou mais.
 
 ## Comandos

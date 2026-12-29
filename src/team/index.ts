@@ -29,7 +29,6 @@ import {
 } from './commands.js';
 import { printList } from './status-view.js';
 import { isLeadInTmux } from './run-state.js';
-import { attention } from '../message.js';
 import { endLeftoverServers } from './leftovers.js';
 import { randomTeamName, takenTeamNames } from './random-name.js';
 import { AmbiguousRunError, findMember, refuseOlder, type TeamRun } from './registry.js';
@@ -259,7 +258,7 @@ async function chooseResumable(id: string | undefined): Promise<TeamRun> {
 function goBack(run: TeamRun): void {
   const ports = realPorts();
   if (isLeadInTmux(run, ports)) process.exitCode = attachMember(run, run.lead.session, ports);
-  else ports.out.show(attention(textsFor(run.options.lang).leadTmux.inTerminal(run.run)));
+  else ports.out.show(textsFor(run.options.lang).leadTmux.inTerminalShown(run.run));
 }
 
 /**

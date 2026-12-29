@@ -276,7 +276,7 @@ function askSettings(cwd: string, state: SettingsState, { profilesHere, translat
 /**
  * The "Project settings" screen (ADR 0007 §6b): where this project's files live, whether git
  * ignores `.rein/` and tracks the specs, which board teams get (ADR 0011), and where their worktrees
- * go (ADR 0005, section 9; not on Windows, where teams do not run). It runs the same functions as
+ * go (ADR 0005, section 9; not on native Windows, where the place cannot be chosen). It runs the same functions as
  * `rein project store`, so the results are the same lines. While there is no profile, "Profiles" is
  * its last item (ADR 0025, section 5). Esc returns to Start.
  */

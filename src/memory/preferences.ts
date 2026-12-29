@@ -9,6 +9,7 @@ import { byCode } from '../by-code.js';
 import { readBlock } from '../blocks.js';
 import { removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
 import type { MenuTexts } from '../menu-texts.js';
+import type { Message } from '../message.js';
 import { DEFAULT_LANG } from '../options.js';
 import { lookupProject, projectKeyDir } from '../project.js';
 import { clean } from '../shared/clean-text.js';
@@ -30,6 +31,10 @@ export interface Preference {
   author: string;
   /** When the user last left its question without a yes or a no. */
   later?: string;
+  /** When the user kept it, until a start said so: a session can open a terminal too. */
+  kept?: string;
+  /** What it replaced, for `rein memory undo <name>`. */
+  was?: { rule: string; source: string; author: string };
 }
 
 /** `cancel` is `later` from a user who also leaves what the question was part of (Ctrl+C). */
@@ -53,19 +58,28 @@ export const preferenceFile = (dir: string, state: PreferenceState, name: string
 /** One line with nothing that does not show: what the user is asked about is what loads. */
 export const ruleLine = (text: string): string => clean(text).replaceAll(/\s+/g, ' ').trim();
 
+/** The rule, the source and the author of a stored preference, each as one line. */
+function wordsOf(stored: Partial<Preference>): { rule: string; source: string; author: string } | undefined {
+  const rule = ruleLine(String(stored.rule ?? ''));
+  if (!rule || [...rule].length > MAX_RULE) return undefined;
+  const short = (text: string | undefined): string => ruleLine(String(text ?? '')).slice(0, MAX_RULE);
+  return { rule, source: short(stored.source), author: short(stored.author) };
+}
+
 function readOne(dir: string, state: PreferenceState, name: string): Preference | undefined {
   const read = safeRead(preferenceFile(dir, state, name), MAX_FILE_BYTES);
   if (!('text' in read)) return undefined;
   try {
     const stored = JSON.parse(read.text) as Partial<Preference>;
-    const rule = ruleLine(String(stored.rule ?? ''));
-    if (!rule || [...rule].length > MAX_RULE) return undefined;
+    const words = wordsOf(stored);
+    if (!words) return undefined;
+    const was = stored.was && wordsOf(stored.was);
     return {
       name,
-      rule,
-      source: ruleLine(String(stored.source ?? '')).slice(0, MAX_RULE),
-      author: ruleLine(String(stored.author ?? '')).slice(0, MAX_RULE),
+      ...words,
       ...(typeof stored.later === 'string' && { later: stored.later }),
+      ...(typeof stored.kept === 'string' && { kept: stored.kept }),
+      ...(was && { was }),
     };
   } catch {
     return undefined;
@@ -109,6 +123,7 @@ const isDue = ({ later }: Preference, now: Date): boolean => !later || !(now.get
 export interface AskPreferences {
   texts: MenuTexts['memory'];
   say(line: string): void;
+  show(message: Message): void;
   /** Asks the user. Left out where nobody can give a yes: a session, `-p`, no terminal. */
   ask?: (asked: PreferenceAsked) => Promise<PreferenceAnswer>;
   /** Asks about those left unanswered too, as `rein memory` does. */
@@ -127,7 +142,7 @@ export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: As
   const now = io.now ?? new Date();
   const due = io.all ? waiting : waiting.filter((one) => isDue(one, now));
   if (!io.ask || !due.length) {
-    io.say(io.texts.waiting(waiting.length));
+    io.show(io.texts.waiting(waiting.length));
     return false;
   }
   const count = { kept: 0, discarded: 0, later: 0, full: 0 };
@@ -157,7 +172,8 @@ async function askOne(
 ): Promise<'kept' | 'discarded' | 'later' | 'full' | 'leave' | 'cancel'> {
   const accepted = listPreferences(dir, 'accepted');
   const others = accepted.filter((one) => one.name !== preference.name);
-  const replaced = accepted.find((one) => one.name === preference.name)?.rule;
+  const old = accepted.find((one) => one.name === preference.name);
+  const replaced = old?.rule;
   if (others.reduce((sum, one) => sum + one.rule.length, preference.rule.length) > MAX_RULES) {
     io.say(io.texts.full(preference.name, join(dir, 'accepted')));
     return 'full';
@@ -169,9 +185,29 @@ async function askOne(
     return 'later';
   }
   // The text that was shown, not the file as it is now.
-  if (answer === 'yes') savePreference(dir, 'accepted', { ...preference, later: undefined });
+  if (answer === 'yes') savePreference(dir, 'accepted', { ...preference, later: undefined, kept: now.toISOString(), ...(old ? { was: { rule: old.rule, source: old.source, author: old.author } } : {}) });
   answered(dir, preference);
   return answer === 'yes' ? 'kept' : 'discarded';
+}
+
+/** The preferences kept since a start last said so, by name, and the day of the last one. Said once: they are marked as told. */
+export function takeKept(dir: string): { day: string; names: string[] } | undefined {
+  const kept = listPreferences(dir, 'accepted').filter((one) => one.kept);
+  if (!kept.length) return undefined;
+  for (const one of kept) savePreference(dir, 'accepted', { ...one, kept: undefined });
+  return { day: kept.map((one) => one.kept!).toSorted(byCode).at(-1)!.slice(0, 10), names: kept.map((one) => one.name) };
+}
+
+export const isKept = (dir: string, name: string): boolean => FILE_NAME.test(`${name}.json`) && readOne(dir, 'accepted', name) !== undefined;
+
+/** Takes back the yes to `name`: it waits again, unless a newer proposal of the name does, and what it replaced loads again. */
+export function takeBack(dir: string, name: string): { before: boolean } {
+  const one = readOne(dir, 'accepted', name)!;
+  const { was } = one;
+  if (!readOne(dir, 'waiting', name)) savePreference(dir, 'waiting', { ...one, was: undefined, kept: undefined });
+  if (was) savePreference(dir, 'accepted', { name, ...was });
+  else removeFile(preferenceFile(dir, 'accepted', name));
+  return { before: was !== undefined };
 }
 
 /** Whether `rule` is the accepted text of the preference `name` already. */

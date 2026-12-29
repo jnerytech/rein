@@ -64,7 +64,7 @@ describe('attach lead', () => {
     const f = fixture({ hosted: false });
     expect(() => attachMember(f.run(), 'lead', f.ports)).toThrow(`rein team resume ${f.id}`);
     f.ports.claude.live.set(f.run().lead.session, 'idle');
-    expect(() => attachMember(f.run(), 'lead', f.ports)).toThrow('open in a terminal, not in tmux');
+    expect(() => attachMember(f.run(), 'lead', f.ports)).toThrow("open outside rein's tmux sessions");
     expect(f.ports.host.attached).toEqual([]);
   });
 
@@ -166,11 +166,38 @@ describe('stop', () => {
     expect(said(f.ports)).toContain(`The lead is still running in tmux. End it from your own terminal:\n    rein team stop ${f.id}\n`);
   });
 
-  it('says nothing of a lead that is in a terminal', () => {
+  it('says nothing of a lead that is closed', () => {
     const f = fixture({ hosted: false });
     stopRun(f.run(), f.ports);
     expect(said(f.ports)).toContain(`Team ${f.id} is stopped: 1 member.`);
     expect(said(f.ports)).not.toContain('the lead');
+  });
+
+  it.each([
+    { lang: 'en', title: (run: string) => `Team ${run} is stopped, except for its lead: 1 member stopped.`, open: 'The lead is still open.' },
+    { lang: 'pt-BR', title: (run: string) => `A equipe ${run} foi encerrada, menos a líder: 1 membro encerrado.`, open: 'A líder continua aberta.' },
+  ])('says that a lead outside its tmux sessions is still open, and how to close it, in $lang', ({ lang, title, open }) => {
+    const f = fixture({ hosted: false });
+    f.ports.claude.live.set(f.run().lead.session, 'idle');
+    stopRun({ ...f.run(), options: { ...f.run().options, lang } }, f.ports);
+    expect(said(f.ports)).toContain(title(f.id));
+    expect(said(f.ports)).toContain(open);
+    expect(said(f.ports)).toContain('\n    /exit');
+    expect(said(f.ports)).toContain(`\n    rein team resume ${f.id}`);
+  });
+
+  it('does not call the team stopped but for its lead when a member was left running too', () => {
+    const f = fixture({ hosted: false });
+    f.ports.claude.live.set(f.run().lead.session, 'idle');
+    f.ports.runs.update(f.id, (r) => {
+      r.members[0]!.host = { kind: 'other' } as unknown as (typeof r.members)[number]['host'];
+    });
+    stopRun(f.run(), f.ports);
+    expect(f.ports.warnings.join('\n')).toContain('was not stopped');
+    expect(said(f.ports)).not.toContain('except for its lead');
+    expect(said(f.ports)).toContain(`Stopped 0 member sessions of team ${f.id}.`);
+    expect(said(f.ports)).toContain('The lead is still open.');
+    expect(said(f.ports)).toContain('\n    /exit');
   });
 
   it.each([

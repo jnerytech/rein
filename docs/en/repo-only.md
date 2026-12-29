@@ -1,9 +1,9 @@
-# Use only what the repository gives
+# Isolated: use only what the repository gives
 
 [← rein](../../README.md) · [Português (Brasil)](../pt-BR/repo-only.md)
 
-`--repo-only` starts a session, or a team, with the context of one repository. Your own instructions, skills, agents,
-plugins and MCP servers stay out. Use it when sessions have to behave the same for everyone who works on the repository,
+`--repo-only` makes a session, or a team, **isolated**: it takes the context of one repository. Your own instructions,
+skills, agents, plugins and MCP servers stay out. Use it when sessions have to behave the same for everyone who works on the repository,
 or when your own setup gets in the way of the project.
 
 What you keep in rein for this project comes in, also when it is only on your machine: its context files, its accepted

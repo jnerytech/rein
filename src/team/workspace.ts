@@ -226,7 +226,7 @@ function warnOnce(ports: TeamPorts, lines: readonly string[]): void {
 
 /**
  * What the rules of ADR 0005, section 9.6 say of `folder`, a run's folder of worktrees: why rein makes nothing
- * there, and what to warn of. Nothing on Windows, where teams do not run.
+ * there, and what to warn of. Nothing on native Windows, whose modes and mounts these rules cannot read.
  */
 function judgeRunFolder(
   folder: string,
@@ -449,7 +449,7 @@ function makingRefusal(run: TeamRun, member: RunMember, spec: WorktreeSpec, port
  * copied there: it cannot on a Windows drive, nor where mode 700 does not hold.
  */
 function makeRunFolder(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: TeamPorts): { exposed: boolean; windowsDrive: boolean } {
-  // Teams do not run on native Windows, which has none of this.
+  // Native Windows has no modes for these rules to read.
   if ((ports.platform ?? process.platform) === 'win32') return { exposed: false, windowsDrive: false };
   const texts = textsFor(run.options.lang).place;
   const machine = machineOf(ports.machine);

@@ -256,7 +256,7 @@ export const projectCode = (env: NodeJS.ProcessEnv, cwd: string): string => crea
 export function logFiles(dir: string): { day: string; file: string; size: number }[] {
   let names: string[];
   try {
-    names = readdirSync(dir).filter((name) => DAY_FOLDER.test(name)).sort();
+    names = readdirSync(dir).filter((name) => DAY_FOLDER.test(name)).sort((a, b) => (a < b ? -1 : 1));
   } catch {
     return [];
   }
@@ -417,9 +417,12 @@ export function commandWords(argv: readonly string[]): string[] {
 
 function language(argv: readonly string[], env: NodeJS.ProcessEnv): string | undefined {
   const at = argv.indexOf('--lang');
-  const named = argv.includes('--pt') ? 'pt' : (argv.find((arg) => arg.startsWith('--lang='))?.slice(7) ?? (at < 0 ? env.REIN_LANG : argv[at + 1]));
+  const joined = argv.find((arg) => arg.startsWith('--lang='))?.slice(7);
+  const apart = at < 0 ? env.REIN_LANG : argv[at + 1];
+  const named = argv.includes('--pt') ? 'pt' : (joined ?? apart);
   if (!named) return undefined;
-  return /^pt/i.test(named) ? 'pt-BR' : /^en/i.test(named) ? 'en' : 'other';
+  if (/^pt/i.test(named)) return 'pt-BR';
+  return /^en/i.test(named) ? 'en' : 'other';
 }
 
 function terminalName(env: NodeJS.ProcessEnv): unknown {
@@ -457,7 +460,10 @@ export function logRun(argv: readonly string[], env: NodeJS.ProcessEnv = process
 export async function logQuestion<T>(how: string, asked: Promise<T>, left: (answer: unknown) => boolean): Promise<T> {
   const since = Date.now();
   const answer = await asked;
-  logEvent('question', { how, answer: left(answer) ? 'cancel' : typeof answer === 'boolean' ? (answer ? 'yes' : 'no') : 'choice', ms: Date.now() - since });
+  let said = 'choice';
+  if (left(answer)) said = 'cancel';
+  else if (typeof answer === 'boolean') said = answer ? 'yes' : 'no';
+  logEvent('question', { how, answer: said, ms: Date.now() - since });
   return answer;
 }
 

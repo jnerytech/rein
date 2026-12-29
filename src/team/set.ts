@@ -21,7 +21,6 @@ import { activeMembers, memberCwd, refuseOlder, type RunMember, type TeamRun, st
 import { catalogTuning, type TuningOf } from './run-factory.js';
 import { isLeadUp } from './run-state.js';
 import { choosePlace, mayReadFolder, requireFolder, requirePlaces, runWorktreesDir, worktreeBase, type NoWorktrees } from './workspace.js';
-import { refused } from '../say.js';
 import { withPath } from '../terminal.js';
 import { catalogFor } from './repo-only.js';
 

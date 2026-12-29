@@ -76,7 +76,7 @@ a limit in dollars. It stops for good once you have set a limit for any team.
   the lead's pane says so once per member and wake, with what to run: `rein team attach <member>` and type there, or `rein team quota --continue` to try again.
 - **In the menu.** The new-team menu has the limit in the advanced options (`5h=80,7d=60`, `usd=20`; empty for none). The menu of a team to resume shows
   "Go on after the quota stop" while the team is held, which is `rein team quota --continue`.
-  The hub shows `team 5h 44/80% · 7d 37/60% · $4.10/$20` in its top line, at the stop level when its window resets, and after that why the team is still held.
+  The [hub](hub.md) shows the limit in its top line.
 - **Changing it.** `rein team quota [<run>]` takes `--limit`, `--margins`, `--resume`, `--max-resumes`,
   `--max-wait-hours`, `--off` and `--continue`. A session of Claude Code, or a command with no terminal to answer in, can tighten the limit but
   cannot loosen it (a higher limit, no limit for a window, smaller margins, more resumes, `--off`, `--continue`): run those yourself in a terminal.

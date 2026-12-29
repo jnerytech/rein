@@ -54,7 +54,7 @@ linha sugere um limite em dólares. Ela some de vez depois que você põe um lim
 - **A parada.** No nível de parada o mesmo hook encerra o turno de cada membro no próximo lote de chamadas ao modelo. Dois minutos depois, o
   processo da líder fecha as sessões dos membros que ainda trabalham, e encerra um membro no opencode que ficou travado com a sessão
   fechada ([opencode](opencode.md)). O hook lê um arquivo pequeno, `<run>/quota/state.json`, que todo processo do rein
-  mantém; um arquivo apagado ou editado é escrito de novo e `rein team quota` avisa. Os membros têm negado editá-lo e rodar `rein team quota` (regras de permissão); o que vale é que uma sessão não afrouxa o limite, e um arquivo alterado é escrito de novo.
+  mantém; um arquivo apagado ou editado é escrito de novo e `rein team quota` avisa. Os membros são proibidos de editá-lo e de rodar `rein team quota` (regras de permissão); o que vale é que uma sessão não afrouxa o limite, e um arquivo alterado é escrito de novo.
   Uma equipe com `disableAllHooks` nas suas configurações (as suas, as do projeto ou as gerenciadas) não começa nem retoma com limite: os hooks é que a param.
 - **Seguir.** `rein team quota --continue` (de outro terminal: o atalho `!` do Claude Code não serve para ele) acorda os membros:
   o processo de cada um digita uma linha fixa na sua própria sessão ociosa. Do nível de parada, toda janela precisa estar abaixo da sua linha de ponto de salvamento,
@@ -78,7 +78,7 @@ linha sugere um limite em dólares. Ela some de vez depois que você põe um lim
   o painel da líder avisa uma vez por membro e por acordar, com o que rodar: `rein team attach <membro>` e digitar lá, ou `rein team quota --continue` para tentar de novo.
 - **No menu.** O menu de nova equipe tem o limite nas opções avançadas (`5h=80,7d=60`, `usd=20`; vazio para nenhum). O menu de uma equipe a retomar mostra
   "Seguir depois da parada por cota" enquanto a equipe está retida, que é `rein team quota --continue`.
-  O hub mostra `equipe 5h 44/80% · 7d 37/60% · $4.10/$20` na linha de cima, no nível de parada quando a janela zera e, depois disso, por que a equipe continua presa.
+  O [hub](hub.md) mostra o limite na linha de cima.
 - **Mudar.** `rein team quota [<run>]` aceita `--limit`, `--margins`, `--resume`, `--max-resumes`,
   `--max-wait-hours`, `--off` e `--continue`. Uma sessão do Claude Code, ou um comando sem terminal para responder, pode apertar o limite mas
   não afrouxá-lo (limite maior, janela sem limite, margens menores, mais retomadas, `--off`, `--continue`): rode esses você mesmo, num terminal.
@@ -126,7 +126,7 @@ rein team quota --limit usd=       # tira o limite
   Um valor que para de chegar também é percebido, e o nome sai quando ele volta: uma sessão do Claude Code que roda
   ferramentas duas vezes sem um valor novo da linha de status, ou um membro no opencode cujo custo não é lido por três
   minutos. Depois de `/clear` o nome fica, pois o que a sessão antiga não mostrou se perdeu. Não são percebidos: um turno
-  sem chamada de ferramenta depois que a linha de status morreu, uma sessão que também tenha os ganchos desligados, uma que
+  sem chamada de ferramenta depois que a linha de status morreu, uma sessão que também tenha os hooks desligados, uma que
   nunca mostrou valor ao lado de outra anterior que mostrou, e um membro cujo próprio processo travou. O limite é um freio
   contra surpresas, não um muro contra um membro que escreva números falsos. Enquanto a visão de transcrição do Claude Code (ctrl+o) está aberta, a linha de status não é
   desenhada, então esse gasto não é contado e a sessão é apontada; volta ao normal quando a visão é fechada.
@@ -139,11 +139,11 @@ rein team quota --limit usd=       # tira o limite
 
 ## O limite de chamadas ao modelo em um turno
 
-Um modelo pode entrar em laço dentro de um único prompt: a mesma chamada, a mesma falha, por centenas de chamadas, e nenhum turno termina.
+Um modelo pode entrar em loop dentro de um único prompt: a mesma chamada, a mesma falha, por centenas de chamadas, e nenhum turno termina.
 Cada sessão de uma equipe conta as chamadas ao modelo (as rodadas do agente) do turno em que está (turno é o que um prompt começa), e o rein age em dois números.
 Um lote de ferramentas em paralelo é uma chamada só, e as chamadas de subagentes não contam:
 
-- **Aviso, em 100 chamadas.** A sessão é avisada uma vez, naquele turno, para conferir se não está em laço.
+- **Aviso, em 100 chamadas.** A sessão é avisada uma vez, naquele turno, para conferir se não está em loop.
 - **Parada, em 200 chamadas.** Um **membro** é mandado, com as palavras fixas do rein, parar e escrever à líder (`SendMessage`) o que tentou, o que falhou e por que
   acha que está preso, e não repetir a mesma abordagem. No resto do turno só mensagens passam; qualquer outra chamada encerra o turno.
   A líder recebe a mensagem como qualquer outra e decide: outra abordagem, outro membro ou uma pergunta a você.

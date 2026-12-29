@@ -1,15 +1,15 @@
-# Usar só o que o repositório traz
+# Isolada: usar só o que o repositório traz
 
 [← rein](README.md) · [English](../en/repo-only.md)
 
-`--repo-only` inicia uma sessão, ou uma equipe, com o contexto de um repositório só. As suas instruções, skills, agentes,
-plugins e servidores MCP ficam de fora. Use quando as sessões precisam agir igual para todos que trabalham no
+`--repo-only` torna uma sessão, ou uma equipe, **isolada**: ela usa o contexto de um repositório só. As suas instruções,
+skills, agentes, plugins e servidores MCP ficam de fora. Use quando as sessões precisam agir igual para todos que trabalham no
 repositório, ou quando a sua própria configuração atrapalha o projeto.
 
 O que você guarda no rein para este projeto entra, mesmo quando está só na sua máquina: os arquivos de contexto, as
 preferências aceitas e as personas dele. Uma persona sua que você nomeia também entra.
 
-**Isto não é uma caixa de segurança (sandbox).** A opção não protege contra código malicioso: não limita o que uma sessão pode fazer.
+**Não é um sandbox de segurança.** A opção não protege contra código malicioso: não limita o que uma sessão pode fazer.
 Leia [o que ela não protege](#o-que-ela-não-protege) antes de confiar nela.
 
 ## Iniciar uma sessão ou uma equipe
@@ -23,13 +23,13 @@ rein team <name> --repo-only                           # uma equipe salva
 
 - **Uma equipe:** toda sessão da equipe tem a opção, e `resume`, `refresh` e `add` a seguem. Não dá para mudá-la depois
   do início. O `rein team status` diz que a sua configuração pessoal fica de fora; num pipe, `contexto: só este repositório (--repo-only)`. Uma sessão da líder ou de um
-  membro que você retoma sozinha, fora da equipe, mantém a opção como uma sessão sozinha (abaixo).
+  membro que você retoma sozinha, fora da equipe, mantém a opção como uma sessão avulsa (abaixo).
 - **No menu da equipe:** **Isolada**, no resumo de uma equipe nova e na tela de uma equipe salva, ligada ou desligada.
   O resumo diz o que fica de fora nos dois casos. Ligar ali vale como digitar a opção.
 - **Com o `/rein:setup`:** o Claude sugere a opção para uma equipe nova. O plano do
   rein tem uma linha, **Isolada**, e diz acima das respostas o que fica de fora. Aplicar o plano inicia a equipe sem outra
   pergunta; os próximos inícios perguntam, como [abaixo](#a-partir-de-uma-equipe-salva).
-- **Uma sessão sozinha** não tem item no menu: digite `--repo-only`. A retomada o mantém: o rein registra, fora do
+- **Uma sessão avulsa** não tem item no menu: digite `--repo-only`. A retomada o mantém: o rein registra, fora do
   repositório, quais sessões foram abertas com ele, e `--last`, `--continue`, `--resume <id>` e o menu o ligam de novo e
   avisam. Uma sessão que um `/clear` ou um fork começou a partir de uma delas também o mantém. Para trabalhar sem ele,
   comece uma sessão nova.
@@ -120,7 +120,7 @@ O rein ainda não tem uma lista do que entra da sua configuração pessoal. Até
 | Uma skill, um agente ou um comando | Copie para `.claude/skills/`, `.claude/agents/` ou `.claude/commands/` do repositório |
 | Um servidor MCP | Ponha a definição no `.mcp.json` da raiz do repositório, com cada segredo como `${NAME}`, e defina essa variável no seu terminal. O rein [pergunta uma vez](#aprovar-os-servidores-mcp-do-repositório) |
 | As suas instruções, do seu `CLAUDE.md` ou dos arquivos do rein para todos os projetos | Copie a parte necessária para os [arquivos de contexto](project-context.md) do projeto, que podem ficar só na sua máquina |
-| Um plugin | Numa sessão sozinha, digite `--plugin-dir <pasta>`. Para uma equipe ainda não há jeito |
+| Um plugin | Numa sessão avulsa, digite `--plugin-dir <pasta>`. Para uma equipe ainda não há jeito |
 
 - **Faça commit do que você pôs no repositório** quando uma equipe trabalha nele: membros nas próprias
   [worktrees](worktrees.md) recebem só o que está em commit. Todos que usam o repositório passam a ter aquilo, então
@@ -164,7 +164,7 @@ ou uma chave nesse arquivo nunca é usada: a sessão usa a sua própria conta, e
 Um membro no [opencode](opencode.md) recebe os arquivos de contexto deste projeto, nenhuma preferência sua e nenhum
 servidor MCP do repositório.
 
-**O que você digita** para a sessão passa, e o início de uma sessão sozinha lista: `--mcp-config`, `--plugin-dir`,
+**O que você digita** para a sessão passa, e o início de uma sessão avulsa lista: `--mcp-config`, `--plugin-dir`,
 `--plugin-url`, `--add-dir`, `--settings`, `--agents` e `--chrome`.
 
 **O que nada consegue impedir:**
@@ -214,7 +214,7 @@ Let the sessions of this project start "repo-server" (the 7 lines above)?
   nomeia.
 - O rein pergunta sobre o `.mcp.json` da pasta em que você inicia, e o das pastas acima dela até a raiz do repositório.
   Vale o mais próximo. Depois, cada sessão confere os arquivos da própria pasta contra o seu sim. Uma
-  definição que o branch de um membro mudou ou acrescentou fica de fora e é nomeada, e o membro inicia.
+  definição que a branch de um membro mudou ou acrescentou fica de fora e é nomeada, e o membro inicia.
 - O rein pergunta sobre no máximo 20 servidores por início. Os outros ficam de fora.
 - Ficam de fora sem pergunta: uma definição que usa uma variável da sua conta ou do modelo, uma grande demais para mostrar
   inteira (mais de 100 linhas ou 8 KB) e um servidor com nome igual ao do próprio rein.
@@ -227,7 +227,7 @@ Let the sessions of this project start "repo-server" (the 7 lines above)?
   permissão que perguntam antes de rodar um comando: um membro que consegue editar o script consegue fazê-lo rodar no
   próximo início, sem o pedido de permissão para o comando.
 - **A cópia de cada membro.** Um caminho relativo numa definição conta a partir da pasta da sessão. Um membro na própria
-  [worktree](worktrees.md) roda o arquivo que o branch dele tem lá.
+  [worktree](worktrees.md) roda o arquivo que a branch dele tem lá.
 - **Uma proteção sua que o início diz que não funciona.** Veja [As suas proteções](#as-suas-proteções). As suas regras
   `deny` e `ask` valem do mesmo jeito. Um hook de que o projeto precisa deve ficar no repositório.
 - **A própria sessão.** Ela pode ler qualquer arquivo, rodar programas e acessar a rede, conforme as permissões. O seu

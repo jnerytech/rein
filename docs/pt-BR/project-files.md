@@ -31,7 +31,7 @@ arquivos fora do repositório (`external`):
 | As [notas da equipe](team-notes.md), compartilhadas pelas equipes dele | `.rein/memory/` | `~/.config/rein/projects/<key>/memory/` |
 | Os boards de [runs podadas](team-lifecycle.md#apagar-runs-antigas) | `.rein/boards/<run>.md` | `~/.config/rein/projects/<key>/boards/<run>.md` |
 | As suas [equipes salvas](teams.md#onde-as-equipes-ficam-guardadas), num projeto git | `.rein/teams/` | `~/.config/rein/teams/` |
-| Os seus [templates de board e de spec](teams.md#equipes), se você os adiciona | `.rein/templates/` | `.rein/templates/` |
+| Os seus [templates de board e de spec](teams.md#a-líder-só-coordena), se você os adiciona | `.rein/templates/` | `.rein/templates/` |
 
 Um projeto que guarda os ADRs em `docs/adr/` continua usando essa pasta nos dois modos.
 
@@ -180,12 +180,12 @@ item abaixo num repositório git novo e confere que o `git status` fica vazio e 
 | [Relatórios de pesquisa](#relatórios-de-pesquisa) | uma sessão do pesquisador | `.rein/research/`, com o próprio `.gitignore` (modo `repo`) | Não |
 | Specs, board do projeto, boards arquivados | a líder de uma equipe, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: cada uma também tem um `.gitignore` próprio | Não |
 | O board de uma run | `rein team` | `.rein/runs/<run>/` (modo `repo`), com `.gitignore` próprio | Não |
-| Modelos de board e de spec | você | `.rein/templates/` nos dois modos | Não |
+| Templates de board e de spec | você | `.rein/templates/` nos dois modos | Não |
 | As worktrees dos membros, [a menos que fiquem em outro lugar](worktrees.md#o-lugar-padrão) | `rein team` | `.rein/worktrees/`, com o seu próprio `.gitignore` | Não |
 | A escolha de armazenamento | `rein project store` | `.rein/config.json` | Não, a menos que o seu repositório o versione |
 | [Logs](logs.md) | comandos e sessões do `rein` | `.rein/logs/` (modo `repo`), com o próprio `.gitignore` | Não |
 
-No modo `external`, os modelos e as equipes do projeto continuam em `.rein/`, então o rein ainda escreve o
+No modo `external`, os templates e as equipes do projeto continuam em `.rein/`, então o rein ainda escreve o
 `.rein/.gitignore` quando uma sessão começa num projeto que tem `.rein/`. Fora do git não há
 o que ignorar. Dois casos aparecem no git de propósito: você escolheu versionar o `.rein/` (`rein project store --no-gitignore`),
 e as specs quando você escolheu que o git as versione.

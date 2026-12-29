@@ -46,7 +46,7 @@ rein log on           # os dois de novo
 REIN_LOG=0 rein       # nenhum dos dois, neste comando
 ```
 
-As mesmas duas chaves estão em **Configurações do projeto** no menu do `rein`. Cada chave vale para todos os projetos.
+As mesmas duas opções de ligar e desligar estão em **Configurações do projeto** no menu do `rein`. Cada uma vale para todos os projetos.
 
 Desligar um log mantém os arquivos que já existem. O rein continua removendo os logs antigos do Claude Code quando uma
 sessão começa, mas não remove mais os do próprio rein: para removê-los, apague a pasta.

@@ -11,8 +11,8 @@ e um build numa sessão nunca pegue as mudanças de outra.
 - **Quem.** A líder, o devops, o reviewer e o pm trabalham no seu checkout (`workspace: main` na
   persona deles). Toda outra persona, as personalizadas incluídas, ganha uma worktree. Uma persona sua escolhe
   com `workspace: main` ou `workspace: worktree` no frontmatter.
-- **Membros no opencode.** Um isolado (Linux e WSL) ganha uma pasta com um repositório próprio em vez de uma worktree,
-  seja qual for a persona: ali o `git` diz `not a git repository`, então olhe a branch dele pelo seu projeto. O `rein team copy` não faz
+- **Membros no opencode.** Onde o rein consegue rodá-lo separado do resto da máquina (Linux e WSL), ele ganha uma pasta
+  com um repositório próprio em vez de uma worktree, seja qual for a persona: ali o `git` diz `not a git repository`, então olhe a branch dele pelo seu projeto. O `rein team copy` não faz
   cópia dessa pasta: o que o membro colocou em commit está na branch dele, e o resto fica na pasta. Veja [Membros no opencode](opencode.md).
 - **Onde.** Na `.rein/worktrees/<run>/<member>` do projeto, a menos que você
   [escolha outro lugar](#escolhendo-onde-as-worktrees-ficam), na branch `rein/<run>/<member>`. O git não vê essa pasta.
@@ -55,8 +55,8 @@ projeto por dentro quando você escolheu uma pasta para todos. Uma pasta é um c
 sozinho, e **Configurações do projeto** no menu, mostram o lugar e de quem é a escolha; o menu muda a deste projeto.
 
 A escolha é só sua. O rein a guarda na sua configuração (`~/.config/rein/`), então um repositório ou uma variável de
-ambiente não a definem, e `--worktrees` é recusado dentro de uma sessão do Claude Code. Equipes não rodam no Windows
-nativo, então ali ele também é recusado.
+ambiente não a definem, e `--worktrees` é recusado dentro de uma sessão do Claude Code. No Windows nativo o rein
+também o recusa.
 
 Uma escolha nova vale a partir da próxima equipe. Uma equipe mantém o lugar com que começou por toda a vida, também
 para os membros adicionados depois, então as conversas deles continuam.

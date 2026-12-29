@@ -169,8 +169,9 @@ terminal or a dropped SSH connection does not end it.
   folder (see [A team's account](accounts.md#a-teams-account)): in another one it stops and says both ways.
 - **Two terminals** on the same lead show the same screen, and both can type.
 - **End it:** `/exit` in the lead, or `rein team stop <run>`, which ends the whole team. Run from a session of the
-  team, `stop` leaves the lead up, so that it can report, and says how to end it. A lead that fails leaves its last
-  lines in your terminal.
+  team, `stop` leaves the lead up, so that it can report, and says how to end it. `stop` does not close a lead that runs
+  outside rein's tmux sessions, in your terminal or in a pane of your own tmux: it says the lead is still open, and you
+  end it with `/exit`. A lead that fails leaves its last lines in your terminal.
 
 The lead runs in your terminal itself, not in tmux, in these cases:
 
@@ -450,9 +451,8 @@ subshell that first `cd`s to the folder the session starts in (the worktree, or 
 `tmux set-option` that keeps an exited pane visible, and a `#   which runs:` line with the member's
 `claude` command; then the lead's: the tmux command of its session, what runs in it, and the attach (a lead that
 runs in the terminal shows its `claude` command). Lines starting with `#` describe what rein would record.
-The `-e` variables are the ones rein forwards, empty when not set in your shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
-`REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `PATH`. No account variable is
-among them (see "Session defaults" above and [A team's account](accounts.md#a-teams-account)), so an address, an API key or a
+The `-e` variables are the ones rein forwards (see [Session defaults](#how-the-sessions-talk-and-run)), empty when not set
+in your shell. No account variable is among them (see [A team's account](accounts.md#a-teams-account)), so an address, an API key or a
 token never appears there. Where rein would ask about an account your terminal exports, or stop, a `#` line says so.
 For example, in a git repository (paths shortened, `-e` and `claude` flags abbreviated):
 
@@ -683,20 +683,19 @@ asks you at each start: see [From a saved team](repo-only.md#from-a-saved-team).
   Node, or a profile file of a member has them in its path: rein says which path, and starts nothing.
 - In PowerShell, write a list in quotes: `rein team --members 'developer,reviewer' --quota '5h=80,7d=60'`.
   Without them PowerShell hands rein `developer reviewer`, with a space, which rein reads as the same list.
-- **Before your first team, rein opens Claude Code for what only you can answer:** the login, whether you trust the
-  folder, and the warning of yolo mode. It says which are missing and asks first. Claude Code's questions start on **No,
-  exit**. Answer, type `/exit`, and rein goes on by itself. That session loads nothing of the project and has no tools:
-  it is there for the questions alone. rein answers none of them. If you say no to one, the team does not start, and rein
-  says why. In a script, and inside a session, rein opens nothing and says what to run.
-- Claude Code must already trust the folder, because background members cannot answer the trust prompt.
-  In a git repository it is the repository's root that counts (worktrees and subfolders follow it; a
-  trusted parent folder does not); outside git, the folder or a parent. If it isn't trusted, run
-  `claude` at that root once and accept the prompt.
-- In yolo mode, Claude Code asks you once to accept that it skips permission checks, and members in the background
-  cannot answer. Read the warning, and accept it only if you agree. One acceptance covers the later sessions with the same Claude Code folder. A new team in another
-  mode, as with `--safe`, needs none of this. While rein can see that nobody has accepted it, it starts no member and
-  says what to run. It cannot always see that: on native Windows it never can, nor where a company policy or a
-  settings file that it cannot read may hold the answer. It then warns and starts the team:
+- **Members in the background cannot answer Claude Code's first questions:** whether you trust the folder and, in yolo
+  mode, whether you accept that it skips permission checks. Before a new team, rein says which answers are missing, the
+  login included, and offers to open Claude Code for you. Claude Code's questions start on **No, exit**. Read the
+  warning, and accept it only if you agree. Then type `/exit`, and rein goes on. That session loads nothing of the project
+  and has no tools, and rein answers none of the questions. If you say no to one, the team does not start, and rein says
+  why. In a script, and inside a session, rein opens nothing and says what to run.
+- **Trust.** In a git repository it is the repository's root that counts: worktrees and subfolders follow it, and a
+  trusted parent folder does not. Outside git, the folder or a parent counts. To accept it yourself, run `claude` at
+  that root once.
+- **The yolo warning.** One acceptance covers the later sessions with the same Claude Code folder. A new team in another
+  mode, as with `--safe`, needs none. While rein can see that nobody has accepted it, it starts no member and says what
+  to run. It cannot always see that: on native Windows it never can, nor where a company policy or a settings file that
+  it cannot read may hold the answer. It then warns and starts the team:
   `rein cannot tell whether Claude Code's warning about skipped permission checks was accepted.` If members stay at
   `starting`, accept the warning in `rein --developer`, then run `rein team stop` and `rein team resume <team>`.
 - Ending the lead does not stop the members (their work may be half done); rein prints the

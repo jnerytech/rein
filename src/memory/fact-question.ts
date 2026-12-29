@@ -8,6 +8,7 @@ import { insideSession } from '../connection.js';
 import { safeRead, writeJsonAtomic } from '../fs-util.js';
 import { git, runGit } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
+import type { Message } from '../message.js';
 import { keyLine, notesProblem, oneLine, summary } from '../notes.js';
 import { lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { clean } from '../shared/clean-text.js';
@@ -46,6 +47,7 @@ export interface FactsAsked {
 export interface AskFacts {
   texts: MenuTexts['memory'];
   say(line: string): void;
+  show(message: Message): void;
   /** Left out: nobody to ask. */
   ask?: (asked: FactsAsked) => Promise<FactsAnswer>;
   /** `rein memory`: the user came to answer, so what was said no to or left for later is asked too. */
@@ -173,7 +175,7 @@ export async function askFacts(cwd: string, env: NodeJS.ProcessEnv, io: AskFacts
   const open = pending.filter((fact) => !said(fact)?.no);
   const due = io.all ? pending : pending.filter((fact) => isDue(said(fact), now));
   if (!io.ask || !due.length) {
-    if (open.length) io.say(texts.waiting(open.length));
+    if (open.length) io.show(texts.waiting(open.length));
     return false;
   }
   const facts = due.map((fact) => {

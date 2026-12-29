@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import type { Message } from '../../src/message.js';
-import { acceptFacts, factHash, factsOf, reviewDir } from '../../src/memory/accepted.js';
+import { acceptFacts, factHash, factsOf, keptByHand, reviewDir } from '../../src/memory/accepted.js';
 import type { Decision, Why } from '../../src/memory/apply.js';
 import { judgeNotices, leftFacts, reviewCounts } from '../../src/memory/auto.js';
 import { judgeLeft, type JudgeIo } from '../../src/memory/judge.js';
@@ -30,7 +30,13 @@ function project() {
   const shown: Message[] = [];
   const waiting: Record<string, unknown> = {};
   const state = join(reviewDir(p.key, p.env), 'state.json');
-  const save = (): void => write(state, JSON.stringify({ waiting }));
+  const drops: Record<string, unknown> = {};
+  const save = (): void => write(state, JSON.stringify({ waiting, drops }));
+  /** A fact that loads, which the curator would take out. */
+  const drop = (name: string, reason = 'the file is gone', body = 'old text') => {
+    drops[name] = { hash: fact(name, body), reason };
+    save();
+  };
   /** A candidate that a review left, with why and with what it proposed. */
   const left = (name: string, body = 'new text', { why = { code: 'silent' }, read = true, proposal, target, ...more }: More & { why?: Why; read?: boolean; proposal?: Decision; target?: string } = {}) => {
     p.put('inbox', name, body, { author: 'developer-02', source: 'a test', ...more });
@@ -61,7 +67,7 @@ function project() {
   const facts = (): string[] => factsOf(p.folder, p.key, p.env).accepted.map((one) => one.name);
   const inbox = (): string[] => listCandidates(p.folder).map((one) => one.name);
   const stillLeft = (): string[] => leftFacts(p.folder, p.key, p.env).map((one) => one.candidate.name);
-  return { ...p, asked, shown, left, fact, run, facts, inbox, stillLeft, titles: () => shown.map((message) => message.title) };
+  return { ...p, asked, shown, left, drop, fact, run, facts, inbox, stillLeft, titles: () => shown.map((message) => message.title) };
 }
 
 describe('what is asked about', () => {
@@ -289,20 +295,71 @@ describe('the answers', () => {
   });
 });
 
+describe('a fact the curator would take out', () => {
+  it('is asked about after what a review left, with its reason, and a yes archives it under one undo', async () => {
+    const p = project();
+    p.drop('hub', 'src/hub.ts is gone');
+    p.left('new');
+    expect(await p.run('keep', 'discard')).toBe(false);
+    expect(p.asked.map((one) => [one.question.id, one.question.kind, one.question.look])).toEqual([['new', 'offer', undefined], ['hub', 'drop', 'src/hub.ts is gone']]);
+    expect([p.facts(), p.has('facts/hub.md'), p.has('archive/hub.md')]).toEqual([['new'], false, true]);
+    expect(p.titles()).toEqual(['Facts: 1 kept, 1 discarded, 0 waiting.']);
+    undoReview(p.folder, p.key, WHO, '2026-12-28', p.env);
+    expect(p.facts()).toEqual(['hub']);
+    expect(p.has('archive/hub.md')).toBe(false);
+    await p.run();
+    expect(p.asked).toEqual([]);
+  });
+
+  it('stays when the person says so, is theirs from then on, and is not asked again', async () => {
+    const p = project();
+    p.drop('hub');
+    await p.run('keep');
+    expect(p.facts()).toEqual(['hub']);
+    expect(listReviews(p.key, p.env)).toEqual([]);
+    const [there] = factsOf(p.folder, p.key, p.env).accepted;
+    expect(keptByHand(p.key, p.env)(there!)).toBe(true);
+    await p.run();
+    expect(p.asked).toEqual([]);
+  });
+
+  it('waits when nobody decides, and is not asked about once it changed or while another answer would change it', async () => {
+    const p = project();
+    p.drop('hub', 'gone', 'Node 24');
+    p.drop('other');
+    await p.run('later', 'later');
+    expect(p.asked).toHaveLength(2);
+    expect(judgeNotices(p.root, p.env, true, NOW)).toEqual({ waiting: 2 });
+    p.put('facts', 'other', 'written again');
+    p.left('node', 'Node 26', { proposal: { id: 'node', outcome: 'merge', fact: 'hub', find: 'Node 24', with: 'Node 26' }, target: factHash(p.text('facts/hub.md')) });
+    await p.run();
+    expect(p.asked.map((one) => one.question.id)).toEqual(['node']);
+  });
+
+  it('is left alone when it changed while the question was open, and shows no reason with a key', async () => {
+    const p = project();
+    p.drop('hub', `use ${KEY}`);
+    await p.run(() => (p.put('facts', 'hub', 'changed'), 'discard'));
+    expect(p.asked[0]!.question.look).toBeUndefined();
+    expect(p.text('facts/hub.md')).toContain('changed');
+    expect(p.titles()[0]).toBe(TEXTS.judge.changed('hub'));
+  });
+});
+
 describe('what a start says of them', () => {
-  const notices = (p: ReturnType<typeof project>, reviewed = false, now = NOW) => judgeNotices(p.root, p.env, TEXTS, reviewed, now);
+  const notices = (p: ReturnType<typeof project>, reviewed = false, now = NOW) => judgeNotices(p.root, p.env, reviewed, now);
   const later = (days: number) => new Date(NOW.getTime() + days * 24 * 60 * 60 * 1000);
 
   it('how many wait, with a review’s message and then every 14 days', () => {
     const p = project();
-    expect(notices(p)).toEqual([]);
+    expect(notices(p)).toEqual({ waiting: 0 });
     p.left('a');
-    expect(notices(p)).toEqual([TEXTS.judge.waiting(1)]);
-    expect(notices(p, false, later(13))).toEqual([]);
-    expect(notices(p, true, later(13))).toEqual([TEXTS.judge.waiting(1)]);
-    expect(notices(p, false, later(28))).toEqual([TEXTS.judge.waiting(1)]);
+    expect(notices(p)).toEqual({ waiting: 1 });
+    expect(notices(p, false, later(13))).toEqual({ waiting: 0 });
+    expect(notices(p, true, later(13))).toEqual({ waiting: 1 });
+    expect(notices(p, false, later(28))).toEqual({ waiting: 1 });
     rmSync(join(p.folder, 'inbox', 'a.md'));
-    expect(notices(p, true, later(60))).toEqual([]);
+    expect(notices(p, true, later(60))).toEqual({ waiting: 0 });
   });
 
   it('tells of each run that kept something with its own undo', async () => {
@@ -311,7 +368,7 @@ describe('what a start says of them', () => {
     p.left('b');
     await p.run('keep', 'later');
     await p.run('keep');
-    expect(notices(p)).toContain(TEXTS.judge.keptSince({ day: '2026-12-28', count: 2, undo: ['2026-12-28-2', '2026-12-28'] }));
+    expect(notices(p)).toMatchObject({ kept: { day: '2026-12-28', count: 2, undo: ['2026-12-28-2', '2026-12-28'] } });
   });
 
   it('tells once what was kept by hand', async () => {
@@ -319,7 +376,7 @@ describe('what a start says of them', () => {
     p.left('a');
     p.left('b');
     await p.run('keep', 'later');
-    expect(notices(p)).toContain(TEXTS.judge.keptSince({ day: '2026-12-28', count: 1, undo: ['2026-12-28'] }));
-    expect(notices(p)).toEqual([]);
+    expect(notices(p)).toMatchObject({ kept: { day: '2026-12-28', count: 1, undo: ['2026-12-28'] } });
+    expect(notices(p)).toEqual({ waiting: 0 });
   });
 });

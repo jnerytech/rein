@@ -187,6 +187,19 @@ describe('the screen of a fact a review left', () => {
     }
   });
 
+  it('says what the curator wrote of a candidate, and asks whether a fact it would take out stays', async () => {
+    size(50);
+    const left = flat((await ask(question('text', { look: 'src/hub.ts is gone' }))).screen);
+    expect(left).toContain('would discard it. It wrote: > src/hub.ts is gone');
+    const drop = question('text', { kind: 'drop', look: 'src/hub.ts is gone' });
+    const { got, screen } = await ask(drop, [UP, ENTER]);
+    expect(got).toBe('discard');
+    for (const words of ['Fact 1 of 6: does it stay?', 'would take it out. It wrote: > src/hub.ts is gone', 'Take it out']) expect(flat(screen)).toContain(words);
+    expect(flat(screen)).not.toContain('The review said nothing');
+    expect((await ask(drop)).got).toBe('later');
+    expect(flat((await ask(drop, [ENTER], { lang: 'pt-BR' })).screen)).toContain('ele fica?');
+  });
+
   it('prints a text taller than the terminal above the question, and says how long it is', async () => {
     size(24);
     const body = Array.from({ length: 52 }, (_, i) => `line ${i + 1}`).join('\n');

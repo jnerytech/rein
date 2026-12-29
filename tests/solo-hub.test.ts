@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { LaunchOptions } from '../src/options.js';
+import { memoryForSolo } from '../src/memory/progress.js';
 import { EFFORT_ENV, exportForHub, HUB_LANG_ENV, withSetupSkill, withSoloHub } from '../src/solo-hub.js';
 import { buildClaudeArgs } from '../src/command.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
@@ -55,5 +56,15 @@ describe('the rein hub in a single session', () => {
     exportForHub(['--model', 'opus'], 'en', env);
     expect(env[HUB_LANG_ENV]).toBe('en');
     expect(env[EFFORT_ENV]).toBeUndefined();
+  });
+
+  it('tells the hub where the run of the memory is seen, only for a session with a persona, and never of another session', () => {
+    const env: NodeJS.ProcessEnv = { REIN_HUB_MEMORY: '/of/another', REIN_HUB_NODE: '/node', REIN_HUB_PROFILE: 'theirs' };
+    exportForHub([], 'en', env, memoryForSolo({}, '/nonexistent', env));
+    expect([env.REIN_HUB_MEMORY, env.REIN_HUB_NODE, env.REIN_HUB_PROFILE]).toEqual([undefined, undefined, undefined]);
+    exportForHub([], 'en', env, memoryForSolo({ persona: 'developer', profile: { name: 'work' } }, '/nonexistent', env));
+    expect(env.REIN_HUB_PROFILE).toBe('work');
+    expect(env.REIN_HUB_MEMORY).toMatch(/[\\/]review[\\/]progress\.json$/);
+    expect(env.REIN_HUB_NODE).toBe(process.execPath);
   });
 });

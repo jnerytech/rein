@@ -30,7 +30,6 @@ import {
   lookupProject,
   linkProject,
   ignoreReinDir,
-  EN_STORAGE_TEXTS,
   projectStorage,
   movedHint,
   contextFiles,
@@ -227,7 +226,8 @@ export function prepareContextFile(cwd: string, target: ContextTarget, env: Node
     const project = lookupProject(cwd, env);
     if (!project.moved) recordProject(project, env, texts, (line) => out.push(line));
   }
-  out.push(asRein(`${t.layers[layer]}: ${path}${target.exists ? ` (${t.exists})` : ''}`));
+  const exists = target.exists ? ` (${t.exists})` : '';
+  out.push(asRein(`${t.layers[layer]}: ${path}${exists}`));
   if (layer === 'repo' && isIgnored(path)) out.push(asRein(t.staysHere));
   return out;
 }

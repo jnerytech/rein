@@ -40,8 +40,10 @@ export const contextEn = {
     exists: 'already there',
     staysHere: 'git ignores .rein/, so this stays on this machine until you have git track it.',
     notRecorded: (why: string): string => `Could not record this project: ${why}`,
-    repoAdds: (file: string, lines: string, persona: string | undefined): string =>
-      `The repository adds project context ${file} (${lines}). It applies to ${persona === undefined ? 'every session' : `every ${persona} session`} here. Review it before you continue.`,
+    repoAdds: (file: string, lines: string, persona: string | undefined): string => {
+      const sessions = persona === undefined ? 'every session' : `every ${persona} session`;
+      return `The repository adds project context ${file} (${lines}). It applies to ${sessions} here. Review it before you continue.`;
+    },
     looksMoved: (path: string): string => `This looks like the project formerly at ${path}.`,
     keepContext: 'To keep its context:',
     nothingChanged: 'Nothing changed.',
@@ -205,8 +207,10 @@ export const contextPt: typeof contextEn = {
     exists: 'já existe',
     staysHere: 'o git ignora o .rein/, então isto fica só nesta máquina até o git passar a versionar a pasta.',
     notRecorded: (why) => `Não foi possível registrar este projeto: ${why}`,
-    repoAdds: (file, lines, persona) =>
-      `O repositório acrescenta o contexto de projeto ${file} (${lines}). Ele vale para ${persona === undefined ? 'toda sessão' : `toda sessão de ${persona}`} aqui. Revise antes de continuar.`,
+    repoAdds: (file, lines, persona) => {
+      const sessions = persona === undefined ? 'toda sessão' : `toda sessão de ${persona}`;
+      return `O repositório acrescenta o contexto de projeto ${file} (${lines}). Ele vale para ${sessions} aqui. Revise antes de continuar.`;
+    },
     looksMoved: (path) => `Este parece ser o projeto que ficava em ${path}.`,
     keepContext: 'Para manter o contexto dele:',
     nothingChanged: 'Nada mudou.',

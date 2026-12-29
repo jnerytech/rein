@@ -49,7 +49,7 @@ então cada projeto precisa do seu, e um membro em um provedor não vê a chave 
 Para retirar uma chave:
 
 ```sh
-rein opencode logout nvidia    # pergunta e então apaga; sem um terminal para perguntar, some --yes
+rein opencode logout nvidia    # pergunta e então apaga; sem um terminal para perguntar, acrescente --yes
 ```
 
 Apaga o login salvo e as conversas dos membros deste projeto nesse provedor, inclusive as de membros removidos:
@@ -115,18 +115,18 @@ publicar com os seus logins. Isso precisa do `ip` (do iproute2) e do `perl`, num
   porque o opencode precisa dele.
 - O rein trata só os arquivos de publicação conhecidos de npm, Yarn, Python e Rust.
 - Ele não tem Docker, `sudo`, nem repositório ou pacote privado.
-- Ele não consegue alterar o arquivo `.git` do seu worktree.
+- Ele não consegue alterar o arquivo `.git` da sua worktree.
 - Ele precisa de uma equipe com [worktrees](worktrees.md), num projeto com git que não seja uma cópia rasa ou
   parcial.
 - Ele trabalha num repositório próprio. O `git` que você rodar na pasta dele responde `not a git repository`:
-  veja o trabalho dele pelo branch, no projeto.
+  veja o trabalho dele pela branch, no projeto.
 
 **No macOS, no Windows nativo ou num Linux que não permite o isolamento, o rein só evita enganos.** Ele diz o
 motivo, e o membro só entra depois que você aceitar.
 
 **O que ele deixa no trabalho roda com os seus logins quando alguém executa.** Um script, um teste, um hook do git
 ou uma etapa de instalação de um pacote pode conter qualquer coisa, e fora do isolamento nada o segura. Peça a
-um membro Claude que leia o branch dele antes que alguém instale, compile ou teste.
+um membro Claude que leia a branch dele antes que alguém instale, compile ou teste.
 
 **Ele não pede permissão, qualquer que seja o [modo de permissão](usage.md#modos-de-permissão) da equipe.** `--safe` e
 `--mode` valem para as sessões do Claude Code. Este membro só é contido pelo que esta seção diz.

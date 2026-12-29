@@ -22,6 +22,9 @@ const MAX_ANSWER_BYTES = 1 << 20;
 /** At list prices, three times a usual run; Claude Code ends the run there. */
 const MAX_USD = 1;
 
+/** How often the panel is told how far it is. */
+const WATCH_MS = 2000;
+
 const LEFT_OUT = '[a line with something personal was left out]';
 
 /** `text` without its lines with something personal. */
@@ -84,10 +87,12 @@ export interface CuratorAsk {
   facts: readonly FactFile[];
   who: Personal;
   persona: { body: string; effort?: string };
+  /** Told how many items have a proposal, while the call goes on. */
+  dealt?: (count: number) => void;
 }
 
 /** Runs the curator once and returns what it proposed. */
-export async function askCurator(caller: Caller, { dir, root, items, facts, who, persona }: CuratorAsk): Promise<CuratorRun> {
+export async function askCurator(caller: Caller, { dir, root, items, facts, who, persona, dealt }: CuratorAsk): Promise<CuratorRun> {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // Not guessable by who wrote an item or a file, so no text of theirs can close a tag.
   const tag = randomBytes(4).toString('hex');
@@ -105,6 +110,7 @@ export async function askCurator(caller: Caller, { dir, root, items, facts, who,
     '--mcp-config', JSON.stringify({ mcpServers: { [CURATOR_SERVER]: { command: process.execPath, args: [server, files.job] } } }),
     '--allowedTools', CURATOR_TOOLS.map((tool) => `mcp__${CURATOR_SERVER}__${tool.name}`).join(','),
   ]);
+  const watch = setInterval(() => dealt?.(new Set(readLog(job.log).flatMap((one) => one.proposal?.item ?? [])).size), WATCH_MS);
   let output: unknown;
   let failed: string | undefined;
   try {
@@ -112,6 +118,8 @@ export async function askCurator(caller: Caller, { dir, root, items, facts, who,
   } catch (err) {
     failed = (err as Error).message;
     output = (err as { output?: unknown }).output;
+  } finally {
+    clearInterval(watch);
   }
   const logged = readLog(job.log);
   const usd = costOf(output);

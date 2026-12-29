@@ -37,7 +37,7 @@ usar siglas ou IDs de tarefa, e explique as que usar ([texto, em inglês](../../
 
 As personas que pensam (architect, reviewer, debugger, pm, researcher, game-designer) planejam, investigam e julgam; as personas
 que executam (developer, gameplay-developer, tester, devops, tech-writer, security, technical-artist, 3d-artist, audio-designer) mudam o projeto e reportam o que mudaram e
-como verificaram, o que as torna boas membros de equipe. A líder só coordena (veja
+como verificaram, o que as torna bons membros de equipe. A líder só coordena (veja
 [A líder só coordena](teams.md#a-líder-só-coordena)).
 
 Mais um arquivo, [memory-curator](../../personas/en/memory-curator.md), não é membro nem sessão: o rein o roda sozinho
@@ -158,8 +158,8 @@ stderr toda vez que roda, quando:
 
 - `name:` está ausente, ou não é o nome do arquivo;
 - o nome não são letras minúsculas, números e hífens, começando por uma letra ou um número;
-- o nome é uma flag do rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `no-env`, `persona`,
-  `plain`, `print-cmd`, `profile`, `pt`, `repo-only`, `safe`, `version`) ou do Claude Code, que o rein repassa (como
+- o nome é uma flag do rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `no-env`, `no-translate`, `persona`,
+  `plain`, `print-cmd`, `profile`, `pt`, `repo-only`, `safe`, `translate`, `version`) ou do Claude Code, que o rein repassa (como
   `model`, `permission-mode`, `settings` ou `add-dir`, e as flags que a ajuda dele não mostra). O rein conhece as flags do
   Claude Code 2.1.358: uma que uma versão posterior acrescente ainda pode ser nome de persona até o rein ser atualizado;
 - não há prompt depois do frontmatter.
@@ -175,7 +175,7 @@ continua valendo.
 | `model` | Um alias do Claude Code (`opus`, `sonnet`, `haiku`, `opusplan`) ou um id de modelo completo (`claude-opus-5-6`, com `[1m]` se você quiser). O rein não confere o nome; o Claude Code confere quando a sessão começa. |
 | `effort` | `low`, `medium`, `high`, `xhigh` ou `max`. |
 | qualquer um | `default`: sem padrão, então vale o do Claude Code. |
-| `workspace` | Em uma equipe em um repositório git: `worktree` (padrão, o membro ganha a sua própria [git worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees)) ou `main` (ele trabalha no seu checkout). Não tem efeito numa sessão sozinha nem numa equipe sem worktrees. Qualquer outro valor é ignorado com um aviso, e vale o padrão. |
+| `workspace` | Em uma equipe em um repositório git: `worktree` (padrão, o membro ganha a sua própria [git worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees)) ou `main` (ele trabalha no seu checkout). Não tem efeito numa sessão avulsa nem numa equipe sem worktrees. Qualquer outro valor é ignorado com um aviso, e vale o padrão. |
 
 `tier-low:` e `tier-high:` também são opcionais, e dizem com o que a persona roda no [tier de custo](usage.md#tiers-de-custo)
 low ou high de uma equipe: um modelo e um effort em uma linha, cada um como na tabela acima. O `medium` não tem
@@ -214,7 +214,7 @@ subagentes e quando trabalhar inline, de [`blocks/en/claude-code.md`](../../bloc
 pasta do próprio projeto para ADRs, veja [Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)), `{{BOARD}}` e `{{SPECS_DIR}}` (o
 arquivo de board da equipe e a pasta de specs do projeto, como a run os registra; fora de uma
 equipe, uma descrição simples), `{{SPEC_TEMPLATE}}` (o caminho do template de spec curta, veja
-[Equipes](teams.md#equipes)), e, para a líder, `{{TEAM}}` e
+[Equipes](teams.md#a-líder-só-coordena)), e, para a líder, `{{TEAM}}` e
 `{{REIN_MANUAL}}`.
 
 ## Por que `--append-system-prompt`

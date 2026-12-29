@@ -43,7 +43,7 @@ export function setLogSwitch(env: NodeJS.ProcessEnv, on: boolean, which?: 'rein'
 }
 
 /** A part of a file name: the letters, digits and hyphens of `word`. */
-const namePart = (word: string): string => word.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-+|-+$/g, '').slice(0, 60) || 'session';
+const namePart = (word: string): string => word.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '').slice(0, 60) || 'session';
 
 /**
  * The file Claude Code is to write its debug log to, for the session `session` of `who` that starts in `cwd`, made first

@@ -6,11 +6,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { acceptFacts, factsOf, loadedFacts, reviewDir } from '../../src/memory/accepted.js';
-import { BATCH, introduce, runReview, setAutoReview, takeMessage, type ReviewOptions } from '../../src/memory/auto.js';
+import { BATCH, introduce, runReview, setAutoReview, takeMessage, wording, type ReviewOptions } from '../../src/memory/auto.js';
 import type { Decision } from '../../src/memory/apply.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { writeIndex } from '../../src/notes.js';
-import { memoryProject } from '../fakes/memory.js';
+import { memoryProject, wordsOf } from '../fakes/memory.js';
 import { fakeProgram } from '../fakes/program.js';
 import { sh, write } from '../fakes/repo.js';
 
@@ -92,20 +92,34 @@ describe('a review that runs by itself', () => {
       { id: 'fact-03', outcome: 'leave', reason: 'a person has to' },
       ...discards(4),
     ]);
-    const line = 'memory: 1 fact added, 8 discarded, 1 left for you. Undo: `rein memory undo 2026-12-25`';
-    expect(await r.run()).toMatchObject({ ran: true, line });
+    const said = { added: 1, discarded: 8, left: 1, undo: '2026-12-25', uncommitted: false };
+    expect(await r.run()).toMatchObject({ ran: true, said });
     expect(factsOf(r.folder, r.key, r.env).accepted.map((fact) => fact.name)).toEqual(['fact-01']);
-    expect(takeMessage(r.root, r.env)).toBe(line);
-    expect(takeMessage(r.root, r.env)).toBe('');
+    expect(takeMessage(r.root, r.env)).toMatchObject(said);
+    expect(takeMessage(r.root, r.env)).toBeUndefined();
     expect(r.held()).toBe(false);
   });
 
-  it('says it in the language of whoever starts next', async () => {
-    const r = review();
-    r.candidates(10);
-    r.decide([{ id: 'fact-01', outcome: 'create' }, ...discards(2)]);
-    await r.run();
-    expect(takeMessage(r.root, r.env, MENU_TEXTS['pt-BR'].memory)).toBe('memória: 1 fato adicionado, 9 descartados, 0 deixados para você. Para desfazer: `rein memory undo 2026-12-25`');
+  it('is worded in the language of whoever starts next, result first and each command on a line of its own', () => {
+    const said = { added: 2, changed: 0, replaced: 1, names: ['ci'], discarded: 3, left: 1, undo: '2026-12-25', usd: 0.4, uncommitted: true, switchOff: true };
+    expect(wordsOf(wording(said, MENU_TEXTS.en.memory)).split('\n')).toEqual([
+      "rein reviewed the project's memory: 2 facts added, 1 replaced, 3 discarded.",
+      '',
+      '  Replaced: ci.',
+      '  The changes are not committed.',
+      '  It cost US$ 0.40 at list price.',
+      '',
+      '  To undo this review:',
+      '    rein memory undo 2026-12-25',
+      '',
+      '  To stop rein from doing this by itself:',
+      '    rein memory curate --off',
+    ]);
+    const pt = wordsOf(wording(said, MENU_TEXTS['pt-BR'].memory));
+    expect(pt).toContain('O rein revisou a memória do projeto: 2 fatos novos, 1 trocado, 3 descartados.');
+    expect(pt).toContain('US$ 0,40');
+    const nothing = { added: 0, changed: 0, replaced: 0, discarded: 0, left: 2, uncommitted: false, switchOff: false };
+    expect(wordsOf(wording(nothing, MENU_TEXTS.en.memory))).toBe("rein looked at the project's memory and changed nothing.");
   });
 
   it('says the files are not committed where git sees .rein/', async () => {
@@ -113,13 +127,13 @@ describe('a review that runs by itself', () => {
     write(join(r.root, '.rein', '.gitignore'), '# mine\n');
     r.candidates(10);
     r.decide([{ id: 'fact-01', outcome: 'create' }, ...discards(2)]);
-    expect(await r.run()).toMatchObject({ line: 'memory: 1 fact added, 9 discarded, 0 left for you; not committed. Undo: `rein memory undo 2026-12-25`' });
+    expect(await r.run()).toMatchObject({ said: { added: 1, discarded: 9, left: 0, uncommitted: true } });
   });
 
   it('runs with 10 candidates or one older than 14 days, at most 15 at a time', async () => {
     const r = review();
     r.candidates(9);
-    expect(await r.run()).toMatchObject({ ran: false, why: expect.stringContaining('fewer than 10') });
+    expect(await r.run()).toMatchObject({ ran: false, why: 'few' });
     r.candidates(20);
     await r.run();
     expect(r.asked()).toHaveLength(BATCH);
@@ -133,10 +147,10 @@ describe('a review that runs by itself', () => {
     const r = review();
     r.candidates(10);
     r.decide('die');
-    expect(await r.run()).toMatchObject({ ran: true, line: 'memory: the run failed: claude ended with 3' });
-    expect(takeMessage(r.root, r.env)).toContain('failed');
+    expect(await r.run()).toMatchObject({ ran: true, said: { failed: 'claude ended with 3' } });
+    expect(takeMessage(r.root, r.env)).toEqual({ failed: 'claude ended with 3' });
     r.decide([]);
-    expect(await r.run()).toMatchObject({ ran: false, why: 'it already ran today' });
+    expect(await r.run()).toMatchObject({ ran: false, why: 'today' });
     expect(await r.run({ now: TOMORROW })).toMatchObject({ ran: true });
   });
 
@@ -148,7 +162,7 @@ describe('a review that runs by itself', () => {
     const r = review();
     r.candidates(10);
     r.decide(answer);
-    expect(await r.run()).toMatchObject({ line: 'memory: the run failed: claude gave no answer in the format asked for' });
+    expect(await r.run()).toMatchObject({ said: { failed: 'claude gave no answer in the format asked for' } });
     expect(r.has('facts')).toBe(false);
     expect(r.has('inbox/fact-01.md')).toBe(true);
   });
@@ -182,19 +196,19 @@ describe('a review that runs by itself', () => {
     await r.run();
     // The curator looks at them once.
     expect(await r.run({ now: TOMORROW })).toMatchObject({ ran: true });
-    expect(await r.run({ now: AFTER })).toMatchObject({ ran: false, why: expect.stringContaining('fewer than') });
+    expect(await r.run({ now: AFTER })).toMatchObject({ ran: false, why: 'few' });
   });
 
   it.each<[why: string, options: Partial<ReviewOptions>, said: string]>([
-    ['it is off', {}, 'it is off'],
-    ['in CI', { env: { CI: 'true' } }, 'CI'],
+    ['it is off', {}, 'off'],
+    ['in CI', { env: { CI: 'true' } }, 'ci'],
     ['over the quota', { overQuota: true }, 'quota'],
-    ['another runs', { lock: () => { throw new Error('held'); } }, 'another review'],
+    ['another runs', { lock: () => { throw new Error('held'); } }, 'running'],
   ])('does not run when %s', async (why, options, said) => {
     const r = review();
     r.candidates(10);
     if (why === 'it is off') setAutoReview(false, r.root, r.env);
-    expect(await r.run({ ...options, env: { ...r.env, ...options.env } })).toMatchObject({ ran: false, why: expect.stringContaining(said) });
+    expect(await r.run({ ...options, env: { ...r.env, ...options.env } })).toMatchObject({ ran: false, why: said });
     // A person's own runs whatever stops the one by itself, but the quota and two at once.
     const own = await r.run({ auto: false, ...options, env: { ...r.env, ...options.env } });
     expect(own.ran).toBe(!['another runs', 'over the quota'].includes(why));
@@ -215,8 +229,11 @@ describe('a review that runs by itself', () => {
   it('goes on three times a day when sessions start it, and always in a terminal', async () => {
     const r = review();
     const inside = { auto: false, env: { ...r.env, CLAUDECODE: '1' } };
-    for (let i = 0; i < 3; i++) expect((await r.run(inside)).ran).toBe(true);
-    expect(await r.run(inside)).toMatchObject({ ran: false, why: expect.stringContaining('Run it in a terminal') });
+    for (let i = 0; i < 3; i++) {
+      r.put('inbox', 'fact-01', `body ${i}`);
+      expect((await r.run(inside)).ran).toBe(true);
+    }
+    expect(await r.run(inside)).toMatchObject({ ran: false, why: 'often' });
     expect((await r.run({ auto: false })).ran).toBe(true);
     expect((await r.run({ ...inside, now: TOMORROW })).ran).toBe(true);
   });
@@ -245,7 +262,7 @@ describe('a review that runs by itself', () => {
     r.decide(left);
     await r.run();
     await r.run({ now: TOMORROW });
-    expect(await r.run({ now: AFTER })).toMatchObject({ ran: false, why: expect.stringContaining('fewer than 10') });
+    expect(await r.run({ now: AFTER })).toMatchObject({ ran: false, why: 'few' });
     for (let i = 1; i <= 10; i++) r.put('inbox', `fact-${String(i).padStart(2, '0')}`, `body ${i}, corrected`, { modified: '2026-12-25T12:00:00.000Z' });
     expect(await r.run({ now: AFTER })).toMatchObject({ ran: true });
     expect(r.asked()).toHaveLength(10);
@@ -255,7 +272,7 @@ describe('a review that runs by itself', () => {
     const r = review();
     r.candidates(1);
     await r.run({ auto: false, ask: async () => (setAutoReview(false, r.root, r.env), { decisions: [] }) });
-    expect(await r.run({ now: TOMORROW })).toEqual({ ran: false, why: 'it is off here' });
+    expect(await r.run({ now: TOMORROW })).toEqual({ ran: false, why: 'off' });
   });
 
   it('sends nothing with a key or something personal, and no member’s candidate of another program', async () => {
@@ -271,7 +288,7 @@ describe('a review that runs by itself', () => {
     const done = await r.run();
     const { prompt } = r.sent();
     for (const secret of [key, '192.168.1.20', 'from opencode', 'not accepted yet', '10.1.2.3']) expect(prompt).not.toContain(secret);
-    expect(done).toMatchObject({ line: expect.stringContaining('2 left for you') });
+    expect(done).toMatchObject({ said: { left: 12 } });
     expect(r.has('inbox/a-key.md')).toBe(true);
   });
 

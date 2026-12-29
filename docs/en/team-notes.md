@@ -139,7 +139,8 @@ Each one is shown on its own, its exact text first and then its name, who propos
 arrows: **Keep**, **Discard** or **Decide later**, where the choice starts, so Enter alone keeps nothing. Esc or Ctrl+D
 leaves that one and the rest waiting, and Ctrl+C does too and cancels the start. A start asks again about what waits
 after 14 days, and `rein memory` asks at once. The accepted ones, 3,000 characters in all, come first in the prompt of every later Claude Code session of
-the project with a persona. A member on opencode does not get them. To remove one, delete its file in the folder `accepted`.
+the project with a persona. A member on opencode does not get them. The next start says once which
+ones were kept, with the command that takes each back: `rein memory undo <name>`, typed in your terminal.
 
 A session's file tools are denied that folder. A command it runs in a shell can still write there, as in the files of
 your instructions: the rule keeps order, it is not a wall.
@@ -193,7 +194,7 @@ A review starts in the background when there are 10 candidates, or one older tha
 you no longer count. It also starts when something waits for the curator. rein looks when a session
 with a persona or a team starts or resumes, and when a team's session writes a candidate. It runs at most once a day
 for a project, a failed attempt included, never two at once, and not with `-p` or `--print-cmd`, in CI, or for a team
-whose [quota limit](limits.md#the-quota-limit) warns or is reached. The first start of a project in your terminal says once that rein does this, and how to turn it off. Nothing waits for it, and the next start says in one line what it did and what it cost at list price.
+whose [quota limit](limits.md#the-quota-limit) warns or is reached. The first start of a project in your terminal says once that rein does this, and how to turn it off. Nothing waits for it, and the next start says what it did, what it cost at list price and how to undo it.
 
 **It starts by itself only on a Claude plan with a fixed price** (Pro, Max or Team). With an API key, a gateway, a cloud
 provider, a Claude Console or Claude Enterprise login, or one rein cannot tell, it may be billed by use. There a start says,
@@ -202,7 +203,7 @@ terminal, lets it start by itself there too. A run costs at most US$ 1.00 at lis
 
 By itself it only adds a fact, discards a candidate or marks one as already known. It replaces a fact only when the
 fact's own check no longer finds its text, the new one's does, and you did not keep the old one yourself. Any other change to a fact waits for you, and so does
-dropping one. A run you start follows the same rules: it only needs no trigger and no day. From inside a session it can be started three times a day at most.
+dropping one. A run you start follows the same rules: it only needs no trigger and no day. From inside a session it can be started three times a day at most; there [`/curate`](hub.md#the-memory-and-curate) starts it, and a line of the hub says how far it is. `rein memory status` adds up what the runs cost, by month.
 
 **Nobody checks what it adds:** a false candidate can become a fact with no person in between. The reviewer has no
 tools, a fact approves nothing, and each review can be taken back. To switch it off or on again:
@@ -235,6 +236,10 @@ Esc and Ctrl+D leave the rest for later, and Ctrl+C does too and ends the comman
 All that one run keeps is one entry of `rein memory undo`. What you kept or discarded does not return to this list,
 not even after an undo. If a file changed while its question was open, or a review is running, that answer is not
 applied and rein says so.
+
+The curator can also say that a fact you load today no longer holds. After those candidates, `rein memory` shows each one
+with its reason and asks whether it stays. **Keep** leaves it as it is, and no review changes it by itself from then on.
+**Take it out** moves its file to `archive/`, and `rein memory undo` brings it back. Until you answer, it goes on loading.
 
 A start never asks about these. It says how many wait, with a review's message and then at most every 14 days, and
 once after you kept some, with the command that undoes it. rein gives no session, option or tool a way to answer, and
@@ -271,8 +276,8 @@ waits, one line says how many facts there are.
 | `rein memory` | Asks about the preferences, what a review left for you and the facts that wait |
 | `rein memory status` | Lists the facts to check, the candidates, what is not loaded and what the reviews did |
 | `rein memory curate` | Looks after the memory now: the curator, then the review |
-| `rein memory curate --off` or `--on` | Whether that also runs by itself; `--all-projects` for every project |
-| `rein memory undo [<review>]` | Takes back a review, the last one when none is named |
+| `rein memory curate --off` or `--on` | Whether that also runs by itself; `--all-projects` for every project. Only you turn it on, outside any session |
+| `rein memory undo [<review>]` | Takes back a review, the last one when none is named. With the name of a preference you kept, takes your yes back: it waits again, and what it replaced loads |
 
 rein keeps what each of the last 10 reviews changed, outside the repository. Undo puts back only the files that are
 still as the review left them; the candidates it dealt with do not return to the inbox.
@@ -289,7 +294,7 @@ who has no rein, whether accepted here or not. With rein's files outside the rep
 
 The first time a session with a persona, or a team, starts or resumes in a git repository where `.rein/` is hidden from
 git, rein writes a few files of its memory there. Where git would see them, it writes none until you run
-`rein memory install`. It asks nothing, also where nobody can answer, and says so in one line with the command that undoes it. It
+`rein memory install`. It asks nothing, also where nobody can answer, and says so, with the command that undoes it. It
 does this once for each project on a machine. rein only writes files: it never stages, commits or pushes them.
 
 The files are for `claude` opened without rein. rein's own sessions have the same from rein and need none of them.

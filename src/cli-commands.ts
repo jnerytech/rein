@@ -12,7 +12,7 @@ import { menuLanguage } from './menu-language.js';
 import { textsFor } from './menu-texts.js';
 import { complementNames, curatorPersona, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { privatePersonasOf } from './project.js';
-import { printErr, printOut, printWhole, terminalWidth } from './terminal.js';
+import { printErr, printOut, printWhole, showMessage, terminalWidth } from './terminal.js';
 import { version } from './version.js';
 
 /** `rein memory curate`: the account and the profile are those of this terminal or session. */
@@ -25,7 +25,7 @@ async function curateMemory(argv: string[], lang: string | undefined): Promise<v
     import('./solo-command.js'),
   ]);
   const team = process.env.REIN_TEAM_RUN;
-  printOut(
+  showMessage(
     await runMemoryCurate(argv, {
       // Two at once never: a lock of a process that died is taken over.
       lock: (file) => takeLock(file, () => refused((t) => t.commandErrors.reviewRunning), { timeoutMs: 0, staleMs: 10_000 }),
@@ -34,7 +34,7 @@ async function curateMemory(argv: string[], lang: string | undefined): Promise<v
         return { reviewer: reviewerFor(profile), ...(profile ? { origin: profile.origin.text } : {}), ...(profile?.close ? { close: () => profile.close!() } : {}) };
       },
       overQuota: team !== undefined && (await import('./team/review.js')).isOverQuota(team),
-    }),
+    }, undefined, undefined, undefined, menuLanguage(lang).texts),
   );
 }
 
@@ -101,8 +101,28 @@ async function memoryCommand(parsed: ActionOf<'memory'>): Promise<void> {
   } else if (parsed.argv[0] === 'curate') await curateMemory(parsed.argv.slice(1), parsed.lang);
   else {
     const { runMemory } = await import('./memory/command.js');
-    printOut(runMemory(parsed.argv, undefined, undefined, undefined, menuLanguage(parsed.lang).texts));
+    for (const message of runMemory(parsed.argv, undefined, undefined, undefined, menuLanguage(parsed.lang).texts)) showMessage(message);
   }
+}
+
+async function readDocs(parsed: ActionOf<'read'>): Promise<void> {
+  const { readCommand } = await import('./read-command.js');
+  const language = menuLanguage(parsed.lang);
+  if (language.notice) printErr(`rein: ${language.notice}`);
+  await readCommand(language, parsed.translate);
+}
+
+async function projectCommand(parsed: ActionOf<'project'>): Promise<void> {
+  const [{ runProject }, { activeMemberCount, activeRuns }] = await Promise.all([import('./project-command.js'), import('./team/active-runs.js')]);
+  const { texts } = menuLanguage(parsed.lang);
+  const ask = terminalAsk();
+  runProject(parsed.argv, {
+    activeRuns,
+    activeMembers: activeMemberCount,
+    texts: texts.storage,
+    place: texts.place,
+    ...(ask ? { terminal: { ask, words: texts.connection } } : {}),
+  });
 }
 
 /** `entry` is the file `rein` runs from, which another program is told to start. */
@@ -133,13 +153,9 @@ export async function runCommand(entry: string): Promise<void> {
     case 'profile':
       await profileCommand(parsed);
       return;
-    case 'read': {
-      const { readCommand } = await import('./read-command.js');
-      const language = menuLanguage(parsed.lang);
-      if (language.notice) printErr(`rein: ${language.notice}`);
-      await readCommand(language, parsed.translate);
+    case 'read':
+      await readDocs(parsed);
       return;
-    }
     case 'setup':
       await (await import('./setup-command.js')).setupCommand(parsed, catalog, bin);
       return;
@@ -174,19 +190,9 @@ export async function runCommand(entry: string): Promise<void> {
       await runOpencode(parsed.argv, parsed.lang ?? process.env.REIN_LANG, { cwd: process.cwd(), env: process.env, terminal: Boolean(process.stdin.isTTY && process.stdout.isTTY), openMembers: (provider) => openMembersOn(provider, process.cwd()) });
       return;
     }
-    case 'project': {
-      const [{ runProject }, { activeMemberCount, activeRuns }] = await Promise.all([import('./project-command.js'), import('./team/active-runs.js')]);
-      const { texts } = menuLanguage(parsed.lang);
-      const ask = terminalAsk();
-      runProject(parsed.argv, {
-        activeRuns,
-        activeMembers: activeMemberCount,
-        texts: texts.storage,
-        place: texts.place,
-        ...(ask ? { terminal: { ask, words: texts.connection } } : {}),
-      });
+    case 'project':
+      await projectCommand(parsed);
       return;
-    }
     case 'interactive':
       await (await import('./menu-command.js')).interactiveCommand(parsed, catalog, bin);
       return;

@@ -12,17 +12,22 @@ const TAIL_BYTES = 5 * 1024 * 1024;
 export const MOST_LINES = 1000;
 
 const TOOLS = new Set(['Agent', 'Bash', 'Edit', 'Glob', 'Grep', 'NotebookEdit', 'PowerShell', 'Read', 'Skill', 'Task', 'WebFetch', 'WebSearch', 'Write']);
-const tool = (name: string): string => (TOOLS.has(name) ? name : name.startsWith('mcp__') ? 'mcp' : 'other');
+function tool(name: string): string {
+  if (TOOLS.has(name)) return name;
+  return name.startsWith('mcp__') ? 'mcp' : 'other';
+}
 const CODES = new Set(['EACCES', 'ECONNREFUSED', 'ECONNRESET', 'ENOENT', 'ENOTFOUND', 'EPERM', 'ETIMEDOUT', 'tool_error', 'tool_shell_error', 'tool_timeout_error']);
 const code = (word: string | undefined): string => (word !== undefined && CODES.has(word) ? word : 'other');
 const STALLS = new Set(['api_first_byte', 'api_stream', 'hook', 'tool_dispatch_end', 'tool_dispatch_start']);
+
+const lasted = (ms: string | undefined): string => (ms === undefined ? '' : ` ms=${ms}`);
 
 /** A known kind of line: what its message looks like, and what of it is said. */
 const KINDS: readonly [RegExp, (found: RegExpExecArray) => string][] = [
   [/^API error \(attempt (\d{1,3})\/\d{1,3}\): (\d{3})\b/, ([, attempt, status]) => `api-error status=${status} attempt=${attempt}`],
   [/^MCP server "([^"]{0,200})" Connection failed(?: \(([A-Z]{2,20})\))?/, ([, name, why]) => `mcp-failed server=${name!.startsWith('rein-team') ? 'rein' : 'other'} code=${code(why)}`],
   [/^(\w{1,80}) tool error \((\d{1,9})ms\): code=(\w{1,40})\b/, ([, name, ms, why]) => `tool-error tool=${tool(name!)} code=${code(why)} ms=${ms}`],
-  [/^\[Stall\] (\w{1,40}) (?:.*?durationMs=(\d{1,9}))?/, ([, what, ms]) => `stall at=${STALLS.has(what!) ? what : 'other'}${ms === undefined ? '' : ` ms=${ms}`}`],
+  [/^\[Stall\] (\w{1,40}) (?:.*?durationMs=(\d{1,9}))?/, ([, what, ms]) => `stall at=${STALLS.has(what!) ? what : 'other'}${lasted(ms)}`],
   [/^(\w{1,80}) tool permission denied\b/, ([, name]) => `permission-denied tool=${tool(name!)}`],
   [/^\[server-classifier\].*\bserver_no_result\b/, () => 'classifier-no-result'],
   [/^No conversation found with session ID\b/, () => 'no-conversation'],

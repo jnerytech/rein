@@ -11,8 +11,8 @@ and a build in one session never picks up another's changes.
 - **Who.** The lead, devops, the reviewer and the pm work in your checkout (`workspace: main` in their
   persona). Every other persona, custom ones included, gets a worktree. A persona of your own chooses with
   `workspace: main` or `workspace: worktree` in its frontmatter.
-- **Members on opencode.** An isolated one (Linux and WSL) gets a folder with a repository of its own instead of a
-  worktree, whatever its persona: `git` there says `not a git repository`, so look at its branch from your project.
+- **Members on opencode.** Where rein can run one apart from the rest of your machine (Linux and WSL), it gets a folder
+  with a repository of its own instead of a worktree, whatever its persona: `git` there says `not a git repository`, so look at its branch from your project.
   `rein team copy` makes no
   copy of that folder: what the member committed is on its branch, and the rest stays in the folder. See [Members on opencode](opencode.md).
 - **Where.** In the project's `.rein/worktrees/<run>/<member>`, unless you
@@ -56,8 +56,7 @@ the way to keep one project inside when you chose a folder for all. A folder is 
 alone, and **Project settings** in the menu, show the place and whose choice it is; the menu changes this project's.
 
 The choice is yours alone. rein keeps it in your configuration (`~/.config/rein/`), so a repository or an environment
-variable cannot set it, and `--worktrees` is refused inside a Claude Code session. Teams do not run on native Windows,
-so it is refused there too.
+variable cannot set it, and `--worktrees` is refused inside a Claude Code session. On native Windows rein refuses it too.
 
 A new choice counts from the next team. A team keeps the place it started with for its whole life, also for members
 added later, so their conversations resume.

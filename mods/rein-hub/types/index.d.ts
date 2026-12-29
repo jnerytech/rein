@@ -1,3 +1,5 @@
+import type { MemoryProgress } from '../shared/memory-progress.js'
+
 /** Where a member stands right now. */
 /** `waiting` and `error` are only said of a member on another program (ADR 0021). */
 export type MemberState = 'busy' | 'idle' | 'waiting' | 'error' | 'stuck' | 'starting' | 'exited' | 'stopped' | 'removed' | 'unknown'
@@ -149,6 +151,9 @@ export type HubSnapshot = {
   error?: string
 }
 
+/** A run that looks after the memory, and the time it is drawn against. */
+export type HubMemory = { run: MemoryProgress; at: number }
+
 /** What the solo hub draws: one session's own figures, from the engine. */
 export type SoloSnapshot = {
   /** The session's language, when rein told it. */
@@ -197,6 +202,8 @@ declare module 'claude-code' {
       waits: Shaped<HubWaits>
       /** The changes of model the lead was told of, as `name:model`. */
       toldModels: Shaped<string[]>
+      /** The run that looks after the project's memory, now or minutes ago. */
+      memory: Shaped<HubMemory | null>
       /** While the solo readings fail: when the last good one was, and when this failure was. */
       soloLost: { since: number; at: number } | null
     }

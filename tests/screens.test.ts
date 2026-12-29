@@ -80,6 +80,8 @@ function shown(texts: MenuTexts, show: (run: TeamRun, ports: TeamPorts) => void)
   return messages[0]!;
 }
 
+const REVIEWED = { added: 2, changed: 1, replaced: 7, names: ['ci-node', 'tests-of-the-hub', 'release', 'worktrees', 'tmux', 'docs', 'sonar'], discarded: 3, left: 1, undo: '2026-12-28', usd: 0.4, uncommitted: true, switchOff: true };
+
 /*
  * Each converted screen in both languages (ADR 0032): at most 80 columns but for its commands, and the same parts with
  * the same number of rows and commands. A step adds its screens here.
@@ -141,6 +143,31 @@ const SCREENS: [string, (texts: MenuTexts) => Message][] = [
   ['a stopped team that a command would start sessions in', (t) => t.commandErrors.stoppedShown('shop-review-01')],
   ['a member that was removed', (t) => t.commandErrors.removedShown('developer-01', 'shop-review-01')],
   ['the warning nobody accepted', (t) => t.commandErrors.bypassShown(join(homedir(), 'shop'), join(homedir(), '.claude'))],
+  ['a memory review', (t) => t.memory.reviewed(REVIEWED)],
+  ['a memory review that failed', (t) => t.memory.reviewFailed('claude ended with 3')],
+  ['a memory review that waits for a yes to its cost', (t) => t.memory.reviewBilled(3)],
+  ['the first start that looks after the memory', (t) => t.memory.looksAfter()],
+  ['preferences that wait', (t) => t.memory.waiting(2)],
+  ['preferences kept since the last start', (t) => t.memory.preference.keptSince({ day: '2026-12-28', names: ['short-answers', 'publish'] })],
+  ['no preference that waits', (t) => t.memory.none(2, '/home/ana/.config/rein/projects/shop-4f9d63e6/preferences')],
+  ['facts that wait for a yes', (t) => t.memory.facts.waiting(2)],
+  ['facts that wait for a decision', (t) => t.memory.judge.waiting(2)],
+  ['facts kept or taken out since the last start', (t) => t.memory.judge.keptSince({ day: '2026-12-28', count: 2, undo: ['2026-12-28-2', '2026-12-28'] })],
+  ['rein memory curate that did nothing', (t) => t.memory.curate.notRun(t.memory.curate.why.few(10, 14))],
+  ['rein memory curate --on', (t) => t.memory.curate.on(true)],
+  ['rein memory curate --off', (t) => t.memory.curate.off(false)],
+  ['rein memory undo', (t) => t.memory.undo.done('2026-12-28', 2, 'facts/build.md, facts/tests-of-the-hub.md')],
+  ['rein memory undo that took nothing back', (t) => t.memory.undo.nothing('2026-12-28', 'facts/build.md')],
+  ['rein memory undo of a preference', (t) => t.memory.undo.preference('short-answers', true)],
+  ['the first start that installs the memory', (t) => t.memory.install.done()],
+  ['rein memory install', (t) => t.memory.install.written(['.claude/skills/remember/SKILL.md', '.claude/settings.local.json'], true)],
+  ['rein memory install that left files', (t) => t.memory.install.left([['.claude/skills/remember/SKILL.md', t.memory.install.why.changed]])],
+  ['a memory install that failed', (t) => t.memory.install.failed('ENOTDIR: not a directory')],
+  ['rein memory uninstall', (t) => t.memory.install.removed(['.claude/settings.local.json'])],
+  ['rein memory uninstall that left files', (t) => t.memory.install.stay([['.claude/settings.json', t.memory.install.why.tracked]])],
+  ['rein memory install --all-projects', (t) => t.memory.install.everywhere()],
+  ['rein memory uninstall --all-projects', (t) => t.memory.install.nowhere()],
+  ['an older script of rein', (t) => t.memory.script.older('.claude/hooks/rein-memory.mjs')],
   ['an error that ends with the usage', (t) => errorShown(t.commandErrors.whichMember('rein team remove <member> [--run <run>]'), true, t)],
 ];
 

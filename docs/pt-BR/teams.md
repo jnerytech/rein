@@ -168,8 +168,9 @@ conexão SSH que caiu não a encerra.
   (veja [A conta de uma equipe](accounts.md#a-conta-de-uma-equipe)): em outra, ele para e diz os dois caminhos.
 - **Dois terminais** na mesma líder mostram a mesma tela, e os dois podem digitar.
 - **Encerrar:** `/exit` na líder, ou `rein team stop <run>`, que encerra a equipe inteira. Rodado de uma sessão da
-  equipe, o `stop` deixa a líder ativa, para que ela possa relatar, e diz como encerrá-la. Uma líder que falha deixa as
-  últimas linhas no seu terminal.
+  equipe, o `stop` deixa a líder ativa, para que ela possa relatar, e diz como encerrá-la. O `stop` não fecha uma líder
+  que roda fora das sessões tmux do rein, no seu terminal ou num painel do seu tmux: ele avisa que ela continua aberta, e
+  você a encerra com `/exit`. Uma líder que falha deixa as últimas linhas no seu terminal.
 
 A líder roda no próprio terminal, e não no tmux, nestes casos:
 
@@ -218,7 +219,7 @@ assim: `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02`
 `imgx-design-review-01-lead-01`. O nome da equipe vem do menu, da equipe salva ou de `--name`
 (sem um, o rein sorteia um nome de duas palavras, como `calm-otter`, e o mostra no início; ele evita os nomes das
 suas equipes salvas e das runs desta pasta). Um número não é usado de novo enquanto resta no projeto algo de uma run
-antiga com esse nome: para uma equipe com worktrees, um branch ou pasta de worktrees; para qualquer equipe, uma [cópia de segurança](team-lifecycle.md#uma-cópia-do-que-não-está-em-commit),
+antiga com esse nome: para uma equipe com worktrees, uma branch ou pasta de worktrees; para qualquer equipe, uma [cópia de segurança](team-lifecycle.md#uma-cópia-do-que-não-está-em-commit),
 uma nota da equipe, um board arquivado ou a pasta da run em `.rein/runs/`. Assim uma equipe nova nunca toma por suas as notas, as cópias ou o board de uma antiga.
 
 **Várias equipes num projeto** ganham, cada uma, o seu número de run e as suas sessões. Os comandos rodados dentro da
@@ -244,9 +245,9 @@ sozinha. `rein team stop` ainda encerra as sessões quando a trava está ocupada
 
 #### Uma sessão travada
 
-O `rein team status`, a forma `--json` dele e o [hub](hub.md) mostram uma sessão como `stuck` quando o sistema parou o
+O `rein team status`, a forma `--json` dele e o [hub](hub.md) mostram uma sessão como `travado` (`stuck` em inglês) quando o sistema parou o
 processo dela (`kill -STOP`, ou um `Ctrl+Z` no shell que a abriu). Uma sessão assim não faz nada, nem recebe mensagens, e
-os arquivos dela continuam dizendo o que ela fazia antes, muitas vezes `idle`. O `rein team status` acrescenta o comando
+os arquivos dela continuam dizendo o que ela fazia antes, muitas vezes `ocioso`. O `rein team status` acrescenta o comando
 que a faz continuar: `kill -CONT <pid>`. Se você a
 parou com `Ctrl+Z` no seu próprio shell, digite `fg` lá.
 
@@ -340,7 +341,7 @@ endereçando umas às outras pelo nome da sessão: `<run>-<member>` e `<run>-lea
 uma sessão ociosa. O prompt de sistema da líder é gerado no início: ele lista os membros, os nomes
 de sessão e os comandos de attach deles, mais um manual dos comandos do rein. Para ver o estado, o
 contexto e o custo de cada sessão enquanto elas trabalham, use o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) acima do prompt da
-líder. Uma sessão cujo turno terminou enquanto um comando dela ainda roda em segundo plano aparece como `idle`, ali e no
+líder. Uma sessão cujo turno terminou enquanto um comando dela ainda roda em segundo plano aparece como `ocioso`, ali e no
 `rein team status`. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e se apresentam
 à líder quando começam.
 
@@ -452,9 +453,8 @@ dão a ele um [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees); 
 subshell que antes faz `cd` para a pasta em que a sessão começa (a worktree, ou a sua pasta sem uma), o
 `tmux set-option` que mantém visível um painel encerrado, e uma linha `#   which runs:` com o comando
 `claude` do membro; depois o comando da líder, com as configurações dela. As linhas que começam com `#` descrevem o que o rein registraria.
-As variáveis `-e` são as que o rein repassa, vazias quando não definidas no seu shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
-`REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` e `PATH`. Nenhuma variável de conta
-está entre elas (veja "Padrões das sessões" acima e [A conta de uma equipe](accounts.md#a-conta-de-uma-equipe)), então um
+As variáveis `-e` são as que o rein repassa (veja [Padrões das sessões](#como-as-sessões-conversam-e-rodam)), vazias
+quando não definidas no seu shell. Nenhuma variável de conta está entre elas (veja [A conta de uma equipe](accounts.md#a-conta-de-uma-equipe)), então um
 endereço, uma chave de API ou um token nunca aparece ali. Onde o rein perguntaria sobre uma conta que o seu terminal
 exporta, ou pararia, uma linha com `#` diz isso.
 Por exemplo, num repositório git (caminhos encurtados, flags de `-e` e de `claude` abreviadas):
@@ -688,22 +688,19 @@ cada início: veja [A partir de uma equipe salva](repo-only.md#a-partir-de-uma-e
   caminho e não inicia nada.
 - No PowerShell, escreva uma lista entre aspas: `rein team --members 'developer,reviewer' --quota '5h=80,7d=60'`.
   Sem elas o PowerShell entrega ao rein `developer reviewer`, com espaço, que o rein lê como a mesma lista.
-- **Antes da sua primeira equipe, o rein abre o Claude Code para o que só você pode responder:** o login, se você confia
-  na pasta e o aviso do modo yolo. Ele diz o que falta e pergunta antes. As perguntas do Claude Code começam em **No,
-  exit**. Responda, digite `/exit`, e o rein continua sozinho. Essa sessão não carrega nada do projeto e não tem
-  ferramentas: ela existe só para as perguntas. O rein não responde nenhuma. Se você disser não a uma, a equipe não começa,
-  e o rein diz por quê. Num script, e dentro de uma sessão, o rein não abre nada e diz o que rodar.
-- O Claude Code já precisa confiar na pasta, porque os membros em segundo plano não conseguem responder ao pedido de confiança.
-  Num repositório git, o que conta é a raiz do repositório (as worktrees e as subpastas a seguem; uma
-  pasta-mãe confiável não basta); fora do git, a pasta ou uma pasta-mãe. Se ela não é confiável, rode
-  `claude` nessa raiz uma vez e aceite o pedido.
-- No modo yolo, o Claude Code pede uma vez que você aceite que ele pule as checagens de permissão, e os membros em
-  segundo plano não têm como responder. Leia o
-  aviso, e só aceite se concordar. Um aceite vale para as sessões seguintes com a mesma pasta do Claude Code. Uma
-  equipe nova em outro modo, como com `--safe`, não precisa de nada disso. Enquanto o rein consegue ver que ninguém
-  aceitou, ele não inicia nenhum membro e diz o que rodar. Nem sempre ele consegue ver: no Windows nativo, nunca,
-  nem onde uma política de empresa ou um arquivo de configurações que ele não consegue ler pode ter a resposta. Aí ele
-  avisa e inicia a equipe:
+- **Membros em segundo plano não conseguem responder às primeiras perguntas do Claude Code:** se você confia na pasta
+  e, no modo yolo, se aceita que ele pule as checagens de permissão. Antes de uma equipe nova, o rein diz quais respostas
+  faltam, o login entre elas, e oferece abrir o Claude Code para você. As perguntas do Claude Code começam em **No,
+  exit**. Leia o aviso, e só aceite se concordar. Depois digite `/exit`, e o rein continua. Essa sessão não carrega nada
+  do projeto e não tem ferramentas, e o rein não responde nenhuma das perguntas. Se você disser não a uma, a equipe não
+  começa, e o rein diz por quê. Num script, e dentro de uma sessão, o rein não abre nada e diz o que rodar.
+- **Confiança.** Num repositório git, o que conta é a raiz do repositório: as worktrees e as subpastas a seguem, e uma
+  pasta-mãe confiável não basta. Fora do git, conta a pasta ou uma pasta-mãe. Para aceitar por conta própria, rode
+  `claude` nessa raiz uma vez.
+- **O aviso do modo yolo.** Um aceite vale para as sessões seguintes com a mesma pasta do Claude Code. Uma equipe nova em
+  outro modo, como com `--safe`, não precisa dele. Enquanto o rein consegue ver que ninguém aceitou, ele não inicia
+  nenhum membro e diz o que rodar. Nem sempre ele consegue ver: no Windows nativo, nunca, nem onde uma política de
+  empresa ou um arquivo de configurações que ele não consegue ler pode ter a resposta. Aí ele avisa e inicia a equipe:
   `o rein não consegue saber se o aviso do Claude Code sobre pular as checagens de permissão foi aceito.` Se os membros
   ficarem em `starting`, aceite o aviso no `rein --developer`, depois rode `rein team stop` e
   `rein team resume <team>`.

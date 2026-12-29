@@ -17,6 +17,7 @@ import { writeStatus } from './status'
 import { asHint, isReins, nameOf, offerCommand } from './commands'
 import type { Offered } from './commands'
 import { leadPlace, leaveLead, offerLeave } from './leave'
+import { memoryRow, offerCurate, readMemory, registerCurate } from './memory'
 import { restartLead } from './restart'
 import { registerPause, teamOf } from './pause'
 import { readWaits, tellWaits, waitLines } from './waits'
@@ -213,6 +214,7 @@ export const register: Register = on => {
   const offered: Offered = new Map()
   registerSolo(on, offered)
   registerPause(on, offered)
+  registerCurate(on, offered)
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
@@ -225,15 +227,16 @@ export const register: Register = on => {
     ctx.leaveWay = run ? await offerLeave($, offered, commands.leave, w) : undefined
     // Not at once: it runs when the lead's turn is over.
     if (run && (await leadPlace($))) await offerCommand($, offered, { name: 'restart', description: commands.restart, isTerminalOnly: true }, w)
+    if (run) await offerCurate($, offered, w)
     ctx.tick?.cancel()
     ctx.second?.cancel()
     ctx.post?.cancel()
     if (run) {
-      ctx.tick = $.clock.every(REFRESH_MS, () => refresh($, ctx))
+      ctx.tick = $.clock.every(REFRESH_MS, () => Promise.all([refresh($, ctx), readMemory($)]).then(() => {}))
       ctx.second = $.clock.every(TICK_MS, () => second($, ctx))
       ctx.post = $.clock.every(MAIL_MS, () => post($, ctx))
       await readSelfLimit($, ctx)
-      await refresh($, ctx)
+      await Promise.all([refresh($, ctx), readMemory($)])
     } else {
       await soloStart($, offered)
     }
@@ -312,15 +315,17 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const place = await leadPlaceLine($, s, ctx.leaveWay)
     const team = nameOf(offered, 'team')
+    const memory = await memoryRow($, wordsFor(s.lang))
 
     if (!isOpen) {
       const now = await $.clock.now()
       const waiting = waitLines(s.waits, now, e.props.bodyColumns, wordsFor(s.lang))
-      if (waiting.length === 0 && place === undefined) return teamLine(Text, s, now, team)
+      if (waiting.length === 0 && place === undefined && !memory) return teamLine(Text, s, now, team)
       return (
         <Box flexDirection="column">
           {waiting.map(l => line(Text, l))}
           {teamLine(Text, s, now, team)}
+          {memory && line(Text, memory)}
           {place !== undefined && placeLine(Text, place)}
         </Box>
       )
@@ -338,7 +343,7 @@ export const register: Register = on => {
     // Read so the second's tick redraws the table; the engine's own time stands in before the first.
     const tickAt = await read($, clock)
     const now = Math.max(tickAt, await $.clock.now())
-    return openTable({ Box, Text }, s, now, { columns: e.props.bodyColumns, maxRows: e.props.maxRows, viewport: e.viewport, place, team })
+    return openTable({ Box, Text }, s, now, { columns: e.props.bodyColumns, maxRows: e.props.maxRows, viewport: e.viewport, place, team, memory })
   })
 }
 
@@ -347,7 +352,7 @@ function openTable(
   { Box, Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>,
   s: HubSnapshot,
   now: number,
-  { columns, maxRows, viewport, place, team }: { columns: number; maxRows: number; viewport?: RenderViewport; place?: string; team?: string },
+  { columns, maxRows, viewport, place, team, memory }: { columns: number; maxRows: number; viewport?: RenderViewport; place?: string; team?: string; memory?: Segment[] },
 ) {
   const w = wordsFor(s.lang)
   const max = s.max !== undefined ? `/${s.max}` : ''
@@ -379,8 +384,9 @@ function openTable(
   // Short of room the table drops its blank lines, then the rule, the totals and members, and says
   // what it left out: never a silent cut.
   const totals = modelLines(s.models)
-  // The line of how to leave keeps its room: the table gives up its own first.
-  const fitted = fitBand(orderRows(shownRows(s)), roomFor(maxRows, viewport) - (top.length - 1) - waiting.length - (place === undefined ? 0 : 1), totals)
+  // The lines of the memory and of how to leave keep their room: the table gives up its own first.
+  const kept = [place, memory].filter(one => one !== undefined).length
+  const fitted = fitBand(orderRows(shownRows(s)), roomFor(maxRows, viewport) - (top.length - 1) - waiting.length - kept, totals)
   const t = table(fitted.rows, now, columns, w)
   const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
   const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
@@ -398,6 +404,7 @@ function openTable(
       <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
         {line(Text, t.header)}
         {lines.map(l => line(Text, l))}
+        {memory && line(Text, memory)}
       </Box>
       {perModel && (
         <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">

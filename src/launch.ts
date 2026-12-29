@@ -681,6 +681,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   const { debugLog } = extras;
   // The person's own --debug or --debug-file wins.
   const ownDebug = forwardsFlag(passthrough, '--debug', '-d', '--debug-file');
-  const debugFile = debugLog ? claudeDebugFile(extras.cwd ?? process.cwd(), extras.env ?? process.env, ownDebug ? undefined : debugLog.who, debugLog.session) : undefined;
+  const who = ownDebug ? undefined : debugLog?.who;
+  const debugFile = debugLog ? claudeDebugFile(extras.cwd ?? process.cwd(), extras.env ?? process.env, who, debugLog.session) : undefined;
   return buildClaudeArgs({ ...options, passthrough, mcpConfig, debugFile }, prompt, name, undefined, value, options.repoOnly === true && existsSync(managedMcpFile()));
 }

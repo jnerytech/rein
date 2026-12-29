@@ -140,7 +140,8 @@ Cada uma aparece sozinha, o texto exato primeiro e depois o nome, quem a propôs
 **Guardar**, **Descartar** ou **Decidir depois**, onde a escolha começa, então só Enter não guarda nada. Esc ou Ctrl+D
 deixa essa e as demais esperando, e Ctrl+C também, e cancela o início. Um início pergunta de novo sobre as que esperam
 depois de 14 dias, e `rein memory` pergunta na hora. As aceitas, 3.000 caracteres ao todo, vêm primeiro no prompt de toda
-sessão do Claude Code com persona deste projeto a partir daí. Um membro no opencode não as recebe. Para tirar uma, apague o arquivo dela na pasta `accepted`.
+sessão do Claude Code com persona deste projeto a partir daí. Um membro no opencode não as recebe. O próximo início diz uma vez
+quais foram guardadas, com o comando que desfaz cada uma: `rein memory undo <nome>`, digitado no seu terminal.
 
 As ferramentas de arquivo de uma sessão são negadas nessa pasta. Um comando que ela roda num shell ainda consegue
 escrever lá, como nos arquivos das suas instruções: a regra mantém a ordem, não é um muro.
@@ -195,7 +196,7 @@ você não contam mais. Ela também começa quando algo espera pelo curador. O r
 com persona ou uma equipe começa ou é retomada, e quando uma sessão de equipe escreve uma candidata. Ela roda no máximo
 uma vez por dia num projeto, contando uma tentativa que falhou, nunca duas ao mesmo tempo, e não roda com `-p` ou
 `--print-cmd`, em CI, nem para uma equipe cujo [limite de cota](limits.md#o-limite-de-cota) já avisa ou foi atingido. O primeiro início de um projeto no seu terminal diz uma vez que o rein faz isso, e como desligar. Nada espera por ela, e o próximo início
-diz em uma linha o que ela fez e quanto custou no preço de tabela.
+diz o que ela fez, quanto custou no preço de tabela e como desfazer.
 
 **Ela só começa sozinha num plano do Claude com preço fixo** (Pro, Max ou Team). Com uma chave de API, um gateway, um
 provedor de nuvem, um login do Claude Console ou do Claude Enterprise, ou um que o rein não distingue, ela pode ser cobrada
@@ -206,7 +207,8 @@ US$ 1,00 no preço de tabela para o curador, e uns centavos a mais para a revis�
 Sozinha, ela só acrescenta um fato, descarta uma candidata ou marca uma como já conhecida. Ela substitui um fato só
 quando a conferência dele não acha mais o texto, a do novo acha, e não foi você que guardou o antigo. Qualquer outra
 mudança num fato espera por você, e tirar um fato também. Uma execução que você inicia segue as mesmas regras: só não
-precisa de gatilho nem de dia. De dentro de uma sessão ela pode ser iniciada no máximo três vezes por dia.
+precisa de gatilho nem de dia. De dentro de uma sessão ela pode ser iniciada no máximo três vezes por dia; ali o [`/curate`](hub.md#a-memória-e-o-curate) a
+inicia, e uma linha do hub diz em que ponto ela está. O `rein memory status` soma o que as execuções custaram, por mês.
 
 **Ninguém confere o que ela acrescenta:** uma candidata falsa pode virar um fato sem nenhuma pessoa no meio. O revisor não
 tem ferramentas, um fato não aprova nada, e cada revisão pode ser desfeita. Para desligar ou religar:
@@ -239,6 +241,11 @@ Esc e Ctrl+D deixam o resto para depois, e Ctrl+C também, e encerra o comando; 
 gravado. Tudo o que uma execução guarda é uma única entrada do `rein memory undo`. O que você guardou ou descartou não
 volta a esta lista, nem depois de desfazer. Se um arquivo mudou enquanto a pergunta dele estava aberta, ou uma revisão
 está rodando, aquela resposta não é aplicada e o rein avisa.
+
+O curador também pode dizer que um fato que você carrega hoje não vale mais. Depois dessas candidatas, o `rein memory`
+mostra cada um com o motivo e pergunta se ele fica. **Guardar** o deixa como está, e nenhuma revisão o muda sozinha dali em
+diante. **Tirar** move o arquivo dele para `archive/`, e o `rein memory undo` o traz de volta. Até você responder, ele
+continua carregando.
 
 Um início nunca pergunta sobre essas. Ele diz quantas esperam, junto da mensagem de uma revisão e depois no máximo a
 cada 14 dias, e uma vez depois que você guardou alguma, com o comando que desfaz. O rein não dá a nenhuma sessão, opção
@@ -275,8 +282,8 @@ avisar" cobre. Para o que espera, uma linha diz quantos fatos são.
 | `rein memory` | Pergunta sobre as preferências, o que uma revisão deixou para você e os fatos que esperam |
 | `rein memory status` | Lista os fatos para conferir, as candidatas, o que não carrega e o que as revisões fizeram |
 | `rein memory curate` | Cuida da memória agora: o curador, depois a revisão |
-| `rein memory curate --off` ou `--on` | Se isso também roda sozinho; `--all-projects` para todos os projetos |
-| `rein memory undo [<review>]` | Desfaz uma revisão, a última quando nenhuma é citada |
+| `rein memory curate --off` ou `--on` | Se isso também roda sozinho; `--all-projects` para todos os projetos. Só você liga, fora de qualquer sessão |
+| `rein memory undo [<review>]` | Desfaz uma revisão, a última quando nenhuma é citada. Com o nome de uma preferência que você guardou, desfaz o seu sim: ela espera de novo, e a que ela substituiu carrega |
 
 O rein guarda o que cada uma das 10 últimas revisões mudou, fora do repositório. O undo devolve só os arquivos que
 continuam como a revisão os deixou; as candidatas que ela tratou não voltam para a inbox.
@@ -294,7 +301,7 @@ git não vê nada disso.
 
 Na primeira vez que uma sessão com persona, ou uma equipe, começa ou é retomada num repositório git em que a `.rein/`
 fica escondida do git, o rein escreve ali alguns arquivos da memória dele. Onde o git os veria, ele não escreve nenhum
-até você rodar `rein memory install`. Ele não pergunta nada, mesmo onde ninguém pode responder, e avisa numa linha com o
+até você rodar `rein memory install`. Ele não pergunta nada, mesmo onde ninguém pode responder, e avisa, com o
 comando que desfaz. Faz isso uma vez para cada projeto numa máquina. O rein só escreve arquivos: nunca os põe no stage,
 nem faz commit ou push.
 
@@ -403,7 +410,7 @@ Uma sessão iniciada com uma persona num projeto (`rein --<persona>`, também pe
 personas, e uma pasta que não é projeto não recebem nada. O `rein --lead` sozinho lê e não escreve.
 
 **O que ela lê.** Os fatos aceitos são de todos. Uma nota sobre o andamento do trabalho é carregada só pelo seu próprio tipo:
-uma equipe vê as de equipes, uma sessão sozinha as de sessões sozinhas. Uma linha diz quantas o outro tipo tem, e o
+uma equipe vê as de equipes, uma sessão avulsa as de sessões avulsas. Uma linha diz quantas o outro tipo tem, e o
 `MEMORY.md` lista todas. Uma sessão com um [perfil](profiles.md) de outra empresa envia a essa empresa o que carrega,
 como faz com o código.
 
@@ -417,8 +424,8 @@ de `/clear`, `--last` e `--resume`. Uma sessão numa subpasta ganha 4 caracteres
 mesmo final não dividam a nota. Uma sessão cujo nome o Claude Code inventou usa o começo do id. Uma sessão nova pula um
 número que já tem nota.
 
-**Quem pode mudar o quê.** Enquanto uma sessão sozinha está aberta, só ela escreve a sua nota e as suas candidatas. Ela
-nunca muda a nota de uma equipe. Depois de fechada, outra sessão sozinha ou a líder de uma equipe podem apagar a nota
+**Quem pode mudar o quê.** Enquanto uma sessão avulsa está aberta, só ela escreve a sua nota e as suas candidatas. Ela
+nunca muda a nota de uma equipe. Depois de fechada, outra sessão avulsa ou a líder de uma equipe podem apagar a nota
 dela, e perguntam a você antes. Um `claude` que a sessão abre a partir de um comando Bash não escreve nota: o
 `rein note` recusa.
 Uma sessão que termina o trabalho de uma nota pausada a reescreve, quando é a dela, ou a apaga depois de perguntar a

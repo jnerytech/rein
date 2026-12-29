@@ -37,6 +37,10 @@ rein project store [...]    Show or move where rein keeps this project's files (
 rein profile [...]          Keep your gateway profiles (see Gateway profiles)
 rein memory [...]           Answer the preferences and facts that wait for your yes (see Team notes)
 rein note [<subject>]       Inside a session: write a note of the project (see Team notes)
+rein log [on|off] [rein|claude]
+                            Show the two logs, or turn them off and on (see Logs and bug reports)
+rein report [--days <1-14>] [--claude]
+                            Write one file for a bug report; nothing is sent (see Logs and bug reports)
 rein read [--lang <lang>] [--translate|--no-translate]
                             Write one page with the project's documents, to read and hear (see Read and hear)
 rein setup                  Show the setup a Claude session left here, and apply or delete it
@@ -50,7 +54,7 @@ rein setup facts|save|show  What a Claude session runs to draft your setup: noth
 | `--persona <name>` | O mesmo que `--<name>` |
 | `--lang <tag>`, `--pt` | Seu idioma (padrão `en`, ou `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas e prompts são em inglês; o idioma é o em que o Claude responde, o dos menus e o das cópias ([Uma cópia para ler](personas.md#uma-cópia-para-ler)). Sem ele, o Claude responde no idioma em que você escreve ([Idioma das respostas](#idioma-das-respostas)). Sem persona e sem outro argumento, qualquer uma das flags abre o [menu](#modo-interativo) nesse idioma. Uma tag que o rein não tem cai para uma com o mesmo idioma, sem diferenciar maiúsculas nem região (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), e depois para `en`, com um aviso |
 | `--safe` | Mantém os pedidos de permissão normais do Claude (o mesmo que `--mode default`) |
-| `--repo-only` | Tira o contexto só do repositório: as suas instruções, skills, agentes, plugins e servidores MCP ficam de fora ([Usar só o que o repositório traz](repo-only.md)) |
+| `--repo-only` | Inicia uma sessão ou equipe isolada: o contexto vem só do repositório, e as suas instruções, skills, agentes, plugins e servidores MCP ficam de fora ([Sessões isoladas](repo-only.md)) |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` ([o que cada um faz](#modos-de-permissão)) |
 | `-i`, `--interactive` | Abre o menu, mesmo com outros argumentos |
 | `--list` | Lista as personas, com o modelo e o effort de cada [tier de custo](#tiers-de-custo) e onde trabalha um membro de equipe com cada uma |
@@ -230,7 +234,7 @@ fora um `--advisor` digitado, com uma linha que diz isso. Nem `advisorModel` nem
 o trazem de volta no rein. O próprio Claude Code desliga o advisor a partir de 05/01/2027 (20/01/2027 em algumas contas).
 
 > **Personas de decisão rodam em opus.** As personas que decidem (lead, architect, security, reviewer, debugger,
-> pm, researcher, persona-creator) rodam em **opus** com effort medium, também em sessões avulsas, e as
+> pm, researcher, persona-creator, game-designer) rodam em **opus** com effort medium, também em sessões avulsas, e as
 > outras em sonnet com effort high. Isso pode aumentar o seu consumo.
 >
 > - O padrão de uma persona é passado como `--model`/`--effort`, então ele vale mais que as suas configurações
@@ -262,9 +266,9 @@ modelo e o effort que a sua persona tem nesse tier:
 rein team --members developer,reviewer --tier low   # lead e reviewer sonnet·high, developer sonnet·medium
 ```
 
-Defina-o com `rein team --tier <t>`, no [menu de equipe](teams.md#equipes), ou com `"tier"` em um [arquivo de equipe](teams.md#equipes)
+Defina-o com `rein team --tier <t>`, no [menu de equipe](teams.md#o-menu-da-equipe), ou com `"tier"` em um [arquivo de equipe](teams.md#o-arquivo-da-equipe)
 (`--tier` vale mais, e `--save` o guarda). Ele vale para a líder, os membros e os que forem recrutados ou adicionados depois; a run o
-registra, `rein team status` o mostra, e `rein team set --tier <t>` o muda em uma [equipe em execução](teams.md#equipes). Um `--model`, `--effort` ou outro valor que você escolheu continua valendo mais, campo
+registra, `rein team status` o mostra, e `rein team set --tier <t>` o muda em uma [equipe em execução](teams.md#mudar-uma-equipe). Um `--model`, `--effort` ou outro valor que você escolheu continua valendo mais, campo
 a campo. Qualquer coisa além dos três nomes é recusada antes de a equipe começar. Uma sessão avulsa não tem tier:
 ela roda com os valores de `medium`. Uma persona sua sem [linhas de tier](personas.md#suas-próprias-personas) roda com o seu
 `model:`/`effort:` em todo tier.
@@ -288,7 +292,7 @@ e conduzi-la pelo claude.ai ou pelo app do Claude. Ela aparece ali com o nome da
 ## Contas e gateways
 
 O rein decide para onde cada sessão manda o seu trabalho, e os arquivos do projeto não mudam isso. Uma equipe tira o
-endereço e a credencial só da pasta do Claude Code dela; uma sessão solo os tira do seu `--settings`, da sua pasta do
+endereço e a credencial só da pasta do Claude Code dela; uma sessão avulsa os tira do seu `--settings`, da sua pasta do
 Claude Code e do seu terminal. Sem gateway e sem chave, as duas usam a sua conta claude.ai. As regras, e o que faz o
 rein parar, estão em [Contas e gateways](accounts.md). Para um gateway da empresa, use os [Perfis de gateway](profiles.md).
 
@@ -337,7 +341,7 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
   primeira e o menu começa nela.
 - **Configurar este projeto com o Claude**: abre o Claude Code aqui com a skill `/rein:setup` do rein já rodando. O
   Claude olha o projeto, faz algumas perguntas e rascunha uma equipe ou uma sessão, com as instruções do projeto. Ele
-  pergunta antes de rodar um comando. Para uma equipe, também sugere [`--repo-only`](repo-only.md), que deixa de fora
+  pergunta antes de rodar um comando. Para uma equipe, também sugere uma [equipe isolada](repo-only.md), que deixa de fora
   a sua configuração pessoal. Quando você sai com `/exit`, o rein mostra o plano: aplicar, mudar com o Claude (a mesma
   conversa abre de novo), apagar ou decidir depois. Nada é configurado antes do seu sim. Num projeto ainda sem
   instruções esta linha é a primeira, e o menu começa nela até você escolher outra; nos demais ela vem depois de
@@ -345,7 +349,7 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
 - **Instalar o /rein:setup no Claude Code**: na primeira vez que o menu abre, o rein pergunta uma única vez se deve
   instalar o plugin dele no seu Claude Code, para o `/rein:setup` funcionar em todo projeto. Um sim roda
   `claude plugin install rein --marketplace jnerytech/rein`, que precisa do Claude Code 2.1.292 ou mais novo. Depois de
-  um não, esta linha faz isso. Para remover o plugin, rode `claude plugin uninstall rein@jnerytech`.
+  um não, esta linha faz isso. Para tirar o plugin, veja [Remover o rein](#remover-o-rein).
 - **Persona**: uma sessão do Claude Code. O menu pergunta então a persona (ou **Nenhuma** para o Claude
   Code puro), [em que idioma o Claude responde](#idioma-das-respostas), as permissões, o modelo, o effort, a
   sessão e, para uma sessão de persona nova, o nome dela. Para modelo e effort, `padrão (persona: opus)`
@@ -355,7 +359,7 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
   [`rein context new`](project-context.md#editar-e-gerenciar-os-arquivos). A lista de personas marca as que têm instruções.
 - **Persona nova**: o Claude escreve uma persona para este projeto ou para você, com o lugar já escolhido. É o mesmo que
   [`rein persona new`](personas.md#suas-próprias-personas).
-- **Equipe**: uma líder mais membros em segundo plano. O menu continua como [`rein team`](teams.md#equipes).
+- **Equipe**: uma líder mais membros em segundo plano. O menu continua como [`rein team`](teams.md#o-menu-da-equipe).
 - **Ler os documentos**: grava a página do [`rein read`](read.md) e não inicia sessão. Não aparece fora de um
   projeto.
 - **Configurações do projeto**: onde o rein guarda os arquivos deste projeto, se o git ignora o `.rein/` e versiona as
@@ -371,7 +375,7 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
 Quando a persona tem sessões salvas nesta pasta, o menu pergunta por elas logo depois da persona:
 a última já vem selecionada (`Continuar imgx-architect-02`, com a data do último uso), depois as outras,
 **Sessão nova** e **Mais opções...** (as etapas abaixo). Escolher uma sessão salva pula as etapas de
-configuração e vai ao resumo, com as permissões da última vez, o idioma do menu e o modelo e o esforço da
+configuração e vai ao resumo, com as permissões da última vez, o idioma do menu e o modelo e o effort da
 persona. Sem sessões salvas, nada muda.
 
 A etapa da sessão oferece uma sessão nova, as cinco sessões salvas mais recentes da persona nesta pasta
@@ -419,7 +423,7 @@ idioma o Claude deve responder?** quando você monta uma sessão ou uma equipe n
 O resumo diz a resposta (`O Claude responde em: o idioma em que você escrever.`), e **Mudar o idioma das
 respostas do Claude** a muda antes de iniciar, também nas equipes salvas. Uma equipe nova guarda o idioma
 escolhido no arquivo dela (`lang`); um arquivo de equipe sem ele significa o idioma em que você escreve. O
-rein não lembra a resposta de uma sessão única.
+rein não lembra a resposta de uma sessão avulsa.
 
 Um idioma dado por `--pt`, `--lang` ou `REIN_LANG` é uma escolha: é a resposta já marcada e, fora dos menus,
 é o idioma em que o Claude responde, também nas equipes salvas sem idioma. Código, comentários, mensagens de
