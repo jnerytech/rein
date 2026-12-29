@@ -45,6 +45,7 @@ export function refusedWords(refused: CopyRefusal, t: MenuTexts['bring'], change
   if (refused.why === 'too-many') return words.tooMany(refused.files);
   if (refused.why === 'no-store' || refused.why === 'kind' || refused.why === 'gone') return words[refused.why];
   const file = shownPath(refused.file);
+  if (refused.why === 'not-shared' && refused.rule !== undefined) return words.otherRule(file, plain(refused.rule));
   if (refused.why === 'key') return words.key(refused.line === undefined ? file : `${file}:${refused.line}`);
   return words[refused.why](file);
 }
