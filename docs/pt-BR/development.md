@@ -89,10 +89,25 @@ O script mostra a versão de cada programa e o que passou. Um programa que não 
 termina com erro: ele não passou.
 
 ```sh
-npm version 0.35.0 -m "Release %s: <summary>"   # package.json, package-lock.json, o commit e a tag
+npm version 0.35.0 -m "Release %s: <summary>"   # package.json, package-lock.json, os dois arquivos do plugin, o commit e a tag
 git push origin main
 git push origin v0.35.0   # depois que as verificações desse commit passarem no GitHub
 ```
+
+O plugin com o `/rein:setup` é instalado a partir do `.claude-plugin/marketplace.json` da `main`, que aponta a tag de uma
+versão (ADR 0033). O `npm version` o leva para a tag nova, junto com a versão em `mods/rein`; até a tag ser enviada, a
+instalação falha, então envie a tag logo depois da `main`. Com a versão publicada, grave o commit da tag ao lado da tag,
+num commit próprio, porque uma tag pode ser movida e um commit não:
+
+```sh
+node scripts/release-entry.mjs pin
+git commit .claude-plugin/marketplace.json -m "Pin the marketplace to v0.35.0"
+git push origin main
+```
+
+Depois confira o que as pessoas recebem, com `HOME` e `CLAUDE_CONFIG_DIR` vazios:
+`claude plugin install rein --marketplace jnerytech/rein` instala a versão nova. Se falhar, a entrada é lida da `main`:
+um commit nela corrige, sem versão nova.
 
 O `npm version` faz o commit e a tag num passo só, então a tag não aponta para um commit com outra versão. Ele para
 quando um arquivo rastreado tem mudança sem commit.
@@ -102,7 +117,8 @@ existe só na sua máquina. Apague-a com `git tag -d v0.35.0`, faça o commit da
 correção e marque esse commit com `git tag -a v0.35.0 -m v0.35.0`: agora ele é o commit de release. Envie a `main`,
 espere as verificações e então envie a tag. Uma tag já enviada só é apagada com a aprovação de quem mantém o projeto.
 
-O `.github/workflows/release.yml` confere que a tag está na `main` e bate com o `package.json`. Ele testa,
+O `.github/workflows/release.yml` confere que a tag está na `main` e bate com o `package.json` e com os
+dois arquivos do plugin. Ele testa,
 compila e empacota o pacote num job, publica esse pacote com provenance em outro, e
 cria o release no GitHub. Ele não tem token: o npm confia no repositório e no nome desse arquivo (trusted
 publishing). A confiança é configurada uma vez, a partir de uma conta com autenticação em dois fatores:

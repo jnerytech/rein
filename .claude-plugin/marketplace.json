@@ -1,0 +1,19 @@
+{
+  "name": "jnerytech",
+  "owner": {
+    "name": "jnerytech"
+  },
+  "description": "rein for Claude Code",
+  "plugins": [
+    {
+      "name": "rein",
+      "description": "rein: the guided setup of a project, for one session or a team.",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/jnerytech/rein.git",
+        "path": "mods/rein",
+        "ref": "v0.64.0"
+      }
+    }
+  ]
+}

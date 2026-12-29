@@ -89,10 +89,25 @@ program and what passed. A program that is not installed is said, and the script
 passed.
 
 ```sh
-npm version 0.35.0 -m "Release %s: <summary>"   # package.json, package-lock.json, the commit and the tag
+npm version 0.35.0 -m "Release %s: <summary>"   # package.json, package-lock.json, the plugin's two files, the commit and the tag
 git push origin main
 git push origin v0.35.0   # once the checks of that commit pass on GitHub
 ```
+
+The plugin with `/rein:setup` installs from `.claude-plugin/marketplace.json` on `main`, which names the tag of a
+release (ADR 0033). `npm version` moves it to the new tag, with the version in `mods/rein`; until the tag is pushed an
+install fails, so push it soon after `main`. When the release is out, write the tag's commit beside the tag, in a commit
+of its own, since a tag can be moved and a commit cannot:
+
+```sh
+node scripts/release-entry.mjs pin
+git commit .claude-plugin/marketplace.json -m "Pin the marketplace to v0.35.0"
+git push origin main
+```
+
+Then check what people get, with an empty `HOME` and `CLAUDE_CONFIG_DIR`:
+`claude plugin install rein --marketplace jnerytech/rein` installs the new version. If it fails, the entry is read from
+`main`: a commit there corrects it, with no new release.
 
 `npm version` makes the commit and the tag in one step, so the tag does not name a commit with another
 version. It stops when a tracked file has uncommitted changes.
@@ -102,7 +117,8 @@ on your machine. Delete it with `git tag -d v0.35.0`, commit the fix, and
 tag that commit with `git tag -a v0.35.0 -m v0.35.0`: it is the release commit now. Push `main`, wait for the checks,
 then push the tag. A tag already pushed is deleted only with the maintainer's approval.
 
-`.github/workflows/release.yml` checks that the tag is on `main` and matches `package.json`. It tests,
+`.github/workflows/release.yml` checks that the tag is on `main` and matches `package.json` and the
+plugin's two files. It tests,
 builds and packs the package in one job, publishes that package with provenance from another, and
 creates the GitHub release. It holds no token: npm trusts the repository and that file name (trusted
 publishing). The trust is set once, from an account with two-factor authentication:
