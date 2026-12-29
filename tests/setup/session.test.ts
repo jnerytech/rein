@@ -12,6 +12,8 @@ const offerPlan = vi.fn();
 vi.mock('../../src/launch.js', async (original) => ({ ...(await original<object>()), runSession }));
 vi.mock('../../src/setup/offer.js', async (original) => ({ ...(await original<object>()), offerPlan }));
 vi.mock('../../src/claude-bin.js', async (original) => ({ ...(await original<object>()), requireClaude: () => {} }));
+const launchCommand = vi.fn();
+vi.mock('../../src/solo-command.js', async (original) => ({ ...(await original<object>()), launchCommand }));
 const carryOutChoice = vi.fn();
 vi.mock('../../src/team/index.js', async (original) => ({ ...(await original<object>()), carryOutChoice }));
 const { openSetupSession } = await import('../../src/setup-command.js');
@@ -29,6 +31,7 @@ beforeEach(() => {
   runSession.mockReset().mockResolvedValue({ code: 0 });
   offerPlan.mockReset();
   carryOutChoice.mockReset();
+  launchCommand.mockReset();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -90,4 +93,15 @@ it.each([true, false])('starts the team of a plan that was applied, with the yes
   offerPlan.mockResolvedValueOnce({ kind: 'applied', plan: { schemaVersion: 1, team: { name: 'app-build', def: { members: [], repoOnly } } } } as unknown as Reviewed);
   await open();
   expect(carryOutChoice.mock.calls[0]![0]).toMatchObject({ kind: 'start', name: 'app-build', repoOnlyChosen: repoOnly });
+});
+
+it.each([
+  ['pt-BR', { lang: 'pt-BR', langChosen: true }],
+  [undefined, { lang: 'en' }],
+])('starts the session of a plan with its language chosen, and none with none: %s', async (lang, expected) => {
+  offerPlan.mockResolvedValueOnce({ kind: 'applied', plan: { schemaVersion: 1, ...(lang ? { lang } : {}), single: { permission: 'plan' } } } as unknown as Reviewed);
+  await open();
+  const { options } = launchCommand.mock.calls[0]![0] as { options: Record<string, unknown> };
+  expect(options).toMatchObject(expected);
+  expect('langChosen' in options).toBe(lang !== undefined);
 });

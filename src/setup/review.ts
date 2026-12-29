@@ -4,12 +4,12 @@
  * one of rein's. What gives power or reach is said right above the answers, in rein's own words.
  */
 import { basename } from 'node:path';
+import { answerLanguage } from '../answer-language.js';
 import { checkText, fieldsOf } from '../context-review.js';
 import { shownOps } from '../context-view.js';
 import { UsageError } from '../errors.js';
 import type { Message } from '../message.js';
 import type { MenuTexts } from '../menu-texts.js';
-import { LANG_LABELS } from '../menu-language.js';
 import { DEFAULT_LANG, DEFAULT_TIER } from '../options.js';
 import { resolveVariant } from '../personas.js';
 import { quoted, wrapped, type Part, type Question } from '../question-screen.js';
@@ -45,7 +45,7 @@ type Lines<T> = { [K in keyof Required<T>]: (value: T[K]) => string };
 /** One line for each field of a team; a field with none does not compile. */
 const teamLines = (t: Texts, texts: MenuTexts): Lines<Omit<PlannedTeam, 'members'>> => ({
   dynamic: (dynamic) => (dynamic ? t.recruits(dynamic.max ?? DEFAULT_DYNAMIC_MAX) : t.noRecruits),
-  lang: languageLine,
+  lang: (lang) => answerLanguage(texts, lang),
   tier: (tier) => tier ?? t.byDefault(DEFAULT_TIER),
   permission: (mode) => permissionLine(mode!, texts),
   worktrees: (own = true) => (own ? t.ownFolders : t.sameFolder),
@@ -60,7 +60,6 @@ const sessionLines = (t: Texts, texts: MenuTexts): Lines<PlannedSession> => ({
   effort: (effort) => effort ?? t.unset,
 });
 
-const languageLine = (lang: string | undefined): string => (lang === undefined ? 'English' : (LANG_LABELS[lang] ?? lang));
 const permissionLine = (mode: PlannedSession['permission'], texts: MenuTexts): string => `${mode}: ${texts.session.permissionHints[mode]}`;
 
 /** The lines of the plan, name and value. */
@@ -86,7 +85,7 @@ function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts): string[] {
     const { persona, permission, model, effort } = plan.single;
     rows.push(
       [fields.session, line.persona(persona)],
-      [fields.lang, languageLine(plan.lang)],
+      [fields.lang, answerLanguage(texts, plan.lang)],
       [fields.permission, line.permission(permission)],
       [fields.model, line.model(model)],
       [fields.effort, line.effort(effort)],

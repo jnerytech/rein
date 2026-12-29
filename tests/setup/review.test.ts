@@ -334,6 +334,8 @@ describe('the review of a setup', () => {
       draft(at, 'plan: 1\nkind: single\npermission: auto\nmodel: opus\neffort: high\n');
       const single = (await review(at, ['later'], { texts: MENU_TEXTS[lang] })).screens[0]!.lines.join('\n');
       for (const field of ['session', 'lang', 'permission', 'model', 'effort'] as const) expect(single).toContain(MENU_TEXTS[lang].setup.fields[field]);
+      // The plan names no language: the sessions answer in the one the person writes in.
+      expect(single).toContain(MENU_TEXTS[lang].answers.asWritten);
     }
   });
 });
