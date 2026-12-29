@@ -75,31 +75,47 @@ em inglês):
   sessions can do.
 ```
 
+Se não há nada seu para ficar de fora, e nada pede a sua atenção, o início não diz nada sobre isso.
+
 ## Trazer as suas coisas
 
 `rein bring` lista o que entra da sua configuração pessoal e o que fica de fora. O menu tem a mesma lista, como
 **O que entra de fora**, nas configurações do projeto.
 
 ```sh
-rein bring                              # o que entra, e o que fica de fora
-rein bring add server postgres          # trazer um, só para você
-rein bring remove server postgres       # tirar
+rein bring                                      # o que entra, e o que fica de fora
+rein bring add server postgres                  # trazer um, só para você
+rein bring add skill release-notes --everyone   # pôr uma cópia no repositório
+rein bring edit skill release-notes             # editar a cópia
+rein bring remove skill release-notes           # tirar
 ```
 
-| Tipo | O que é | Para você, neste projeto |
-|---|---|---|
-| `skill`, `agent`, `command` | Um seu | Uma cópia que o rein guarda |
-| `account-skill` | Uma skill da sua conta do claude.ai | Uma cópia, como qualquer skill |
-| `claude-md` | O seu `CLAUDE.md`, ou uma parte dele | Somado às instruções deste projeto |
-| `server` | Um servidor MCP seu | Lido das suas configurações a cada início |
-| `plugin`, `hook` | Um seu | Lido das suas configurações a cada início |
-| `instructions` | Os seus arquivos de contexto do rein para todos os projetos | Lidos a cada início |
+| Tipo | O que é | Só para você | Com `--everyone` |
+|---|---|---|---|
+| `skill`, `agent`, `command` | Um seu | Uma cópia que o rein guarda | Uma cópia no `.claude/` do repositório |
+| `account-skill` | Uma skill da sua conta do claude.ai | Uma cópia que o rein guarda | Uma cópia em `.claude/skills/` |
+| `claude-md` | O seu `CLAUDE.md`, ou um arquivo da sua pasta `rules/` | Somado ao seu [arquivo de contexto](project-context.md) deste projeto | Somado ao `.rein/personas/<lang>/all.md` do repositório |
+| `server` | Um servidor MCP seu | Lido das suas configurações a cada início | Escrito no `.mcp.json` |
+| `plugin`, `hook` | Um seu | Lido das suas configurações a cada início | Não há |
+| `instructions` | Os seus arquivos de contexto do rein para todos os projetos | Lidos a cada início | Não há |
 
-- `add` e `remove` só funcionam num terminal seu, não de dentro de uma sessão.
+- **Você vê o que o rein vai escrever antes,** e escolhe entre escrever, editar antes ou não escrever. Com `--everyone`,
+  Enter quer dizer não escrever. O `edit` e a opção de editar abrem o seu editor.
+- **Para todos,** faça commit do que o rein escreveu: um membro na própria [worktree](worktrees.md) recebe só o que está em
+  commit. O rein recusa um arquivo que tenha uma chave ou um valor do seu `.env`, mas não reconhece toda senha: leia o que
+  ele mostra.
+- **Uma cópia sua tem um nome próprio:** `/mine:<nome>`. `/<nome>` também funciona enquanto nada mais tiver esse nome.
+- **O rein não atualiza uma cópia.** Quando o seu original muda, a lista avisa. Rode o `add` de novo para ver o que difere.
+  Um `claude-md` você edita onde está.
+- **O `remove` apaga a cópia de uma skill, um agente ou um comando que o rein guarda para você.** Uma cópia no repositório,
+  ou um texto num arquivo de contexto, fica: apague no arquivo. Até lá, as sessões continuam recebendo.
+- `add`, `edit` e `remove` só funcionam num terminal seu, não de dentro de uma sessão.
 - A mudança vale para as sessões que começam depois dela. Numa equipe que está rodando, digite `/restart` na líder.
 - A lista é de um projeto na sua máquina. Nada num repositório consegue acrescentar a ela. Quando outro repositório ocupa o
   mesmo caminho, o rein recomeça e pergunta de novo.
 - Um nome com espaços, como o de um hook, vai entre aspas.
+- Com um hook ou um plugin seu, passam junto as variáveis do `env` das suas configurações, e qualquer comando da sessão pode
+  lê-las. A lista diz os nomes.
 - **Um membro no [opencode](opencode.md)** recebe os arquivos de contexto deste projeto e as instruções que você traz,
   então o provedor dele as lê. Não recebe nenhuma preferência sua nem servidor MCP do repositório.
 
@@ -281,7 +297,8 @@ Uma sessão que recebeu um arquivo desses, e não começou com `--bg`, não usa 
   `~/.claude/CLAUDE.md` não é carregado, mas a sessão ainda consegue ler o arquivo.
 - **O repositório.** As instruções, os hooks e as configurações dele valem por inteiro. Use a opção para deixar a sua
   configuração fora de um projeto, não para abrir um repositório em que você não confia.
-- **Um link no repositório.** Um `CLAUDE.md` que é um link para um arquivo de fora é lido.
+- **Um link para outro arquivo seu.** Um `CLAUDE.md` do repositório que é um link para um arquivo de fora dele é lido. O
+  rein só [recusa](#quando-o-rein-recusa) um link para a sua própria pasta do Claude Code ou do rein.
 
 Esta página foi testada no Linux, com o Claude Code 2.1.358. macOS, Windows nativo, políticas de empresa e provedor de
 nuvem não foram testados.
@@ -293,8 +310,12 @@ nuvem não foram testados.
 | Uma regra ou um caminho das suas configurações que o rein não sabe o que quer dizer | Corrija no arquivo que o rein nomeia, ou inicie com `--with-my-setup` |
 | Uma persona sua que a equipe do repositório nomeia, ou que uma sessão pede | Inicie uma equipe sua com ela, ou rode a linha de `rein team add` que o rein mostra. Ou copie o arquivo para `.rein/personas/<lang>/` |
 | `--interactive` ou `--setting-sources` | Tire essa opção |
+| Um link no projeto que leva para a sua própria pasta do Claude Code ou do rein, a partir de `.claude/`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` ou `.mcp.json` | Tire o link, ou inicie uma sessão ou equipe nova com `--with-my-setup` |
+| Mais arquivos do que o rein consegue conferir em busca desses links | Diminua a pasta, ou inicie uma sessão ou equipe nova com `--with-my-setup` |
 | `--bg` ou `--background` sem as verificações de permissão | Inicie com `--safe` ou `--mode acceptEdits`, ou acrescente `--with-my-setup`. Veja [Em segundo plano](#em-segundo-plano) |
 | `--tmux` | Tire a opção. Isso acontece quando o rein passa um servidor, ou um texto das suas configurações, num arquivo temporário que ele apaga quando a sessão termina |
+
+Se você guarda as suas configurações como links para uma pasta de dotfiles, o que eles alcançam também conta como seu.
 
 Dois outros casos não impedem o início:
 

@@ -74,31 +74,46 @@ A start says what stays out, which guards of yours are on, and which do not work
   sessions can do.
 ```
 
+If you have nothing of your own to leave out, and nothing needs your attention, a start says nothing about it.
+
 ## Bring your own things in
 
 `rein bring` lists what comes in from your own setup and what stays out. The menu has the same list, as **What comes in from
 outside** in the project's settings.
 
 ```sh
-rein bring                              # what comes in, and what stays out
-rein bring add server postgres          # bring one in, only for you
-rein bring remove server postgres       # take it out
+rein bring                                      # what comes in, and what stays out
+rein bring add server postgres                  # bring one in, only for you
+rein bring add skill release-notes --everyone   # put a copy in the repository
+rein bring edit skill release-notes             # edit the copy
+rein bring remove skill release-notes           # take it out
 ```
 
-| Kind | What it is | For you, in this project |
-|---|---|---|
-| `skill`, `agent`, `command` | One of yours | A copy that rein keeps |
-| `account-skill` | A skill of your claude.ai account | A copy, as any skill |
-| `claude-md` | Your `CLAUDE.md`, or a part of it | Added to this project's instructions |
-| `server` | An MCP server of yours | Read from your own settings at each start |
-| `plugin`, `hook` | One of yours | Read from your own settings at each start |
-| `instructions` | Your rein context files for every project | Read at each start |
+| Kind | What it is | Only for you | With `--everyone` |
+|---|---|---|---|
+| `skill`, `agent`, `command` | One of yours | A copy that rein keeps | A copy in the repository's `.claude/` |
+| `account-skill` | A skill of your claude.ai account | A copy that rein keeps | A copy in `.claude/skills/` |
+| `claude-md` | Your `CLAUDE.md`, or a file of your `rules/` folder | Added to your [context file](project-context.md) for this project | Added to the repository's `.rein/personas/<lang>/all.md` |
+| `server` | An MCP server of yours | Read from your settings at each start | Written in `.mcp.json` |
+| `plugin`, `hook` | One of yours | Read from your settings at each start | Not offered |
+| `instructions` | Your rein context files for every project | Read at each start | Not offered |
 
-- `add` and `remove` work only in a terminal of yours, not from a session.
+- **You see what rein writes before it writes it,** and choose **Write it**, **Edit it first** or **Do not write it**. With
+  `--everyone`, Enter means **Do not write it**. `edit` and **Edit it first** open your editor.
+- **For everyone,** commit what rein wrote: a member in its own [worktree](worktrees.md) gets only what is committed. rein
+  refuses a file that holds a key or a value of your `.env`, but it does not recognise every password: read what it shows.
+- **A copy of yours has its own name:** `/mine:<name>`. `/<name>` works too while nothing else has that name.
+- **rein does not update a copy.** When your original changes, the list says so. Run `add` again to see what differs. Edit a
+  `claude-md` where it is.
+- **`remove` deletes the copy of a skill, an agent or a command that rein keeps for you.** A copy in the repository, or text
+  in a context file, stays: delete it in that file. Until you do, sessions still get it.
+- `add`, `edit` and `remove` work only in a terminal of yours, not from a session.
 - A change is for the sessions that start after it. In a team that runs, type `/restart` in the lead.
 - The list is of one project on your machine. Nothing in a repository can add to it. When another repository takes the same
   path, rein starts over and asks again.
 - A name with spaces, such as a hook's, goes in quotes.
+- With a hook or a plugin of yours, the variables in the `env` of your settings pass too, and any command of the session can
+  read them. The list names them.
 - **A member on [opencode](opencode.md)** gets the context files of this project and the instructions you bring, so its
   provider reads them. It gets none of your preferences and no MCP server of the repository.
 
@@ -273,7 +288,8 @@ background with `/bg`. On native Windows that is every isolated session: start i
   `~/.claude/CLAUDE.md` is not loaded, but the session can still read the file.
 - **The repository.** Its instructions, hooks and settings apply in full. Use this option to keep your setup out of a
   project, not to open a repository that you do not trust.
-- **A link in the repository.** A `CLAUDE.md` that is a link to a file outside is read.
+- **A link to another file of yours.** A `CLAUDE.md` of the repository that is a link to a file outside it is read. rein
+  [refuses](#when-rein-refuses) only a link into your own Claude Code or rein folder.
 
 This page was tried on Linux, with Claude Code 2.1.358. macOS, native Windows, company policies and a cloud provider were
 not tried.
@@ -285,8 +301,12 @@ not tried.
 | A rule or a path of your settings that rein cannot tell the meaning of | Correct it in the file that rein names, or start with `--with-my-setup` |
 | A persona of yours that the repository's team names, or that a session asks for | Start a team of your own with it, or run the `rein team add` line that rein shows. Or copy its file to `.rein/personas/<lang>/` |
 | `--interactive` or `--setting-sources` | Leave that flag out |
+| A link in the project that leads into your own Claude Code or rein folder, from `.claude/`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `.mcp.json` | Take the link away, or start a new session or team with `--with-my-setup` |
+| More files than rein can check for such links | Make the folder smaller, or start a new session or team with `--with-my-setup` |
 | `--bg` or `--background` with the permission checks off | Start with `--safe` or `--mode acceptEdits`, or add `--with-my-setup`. See [In the background](#in-the-background) |
 | `--tmux` | Leave the flag out. It happens when rein passes a server, or any text of your settings, in a temporary file that it deletes when the session ends |
+
+If you keep your own settings as links into a folder of your dotfiles, what they lead to counts as yours too.
 
 Two more cases do not stop the start:
 
