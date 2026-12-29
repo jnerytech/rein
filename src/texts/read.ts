@@ -12,6 +12,7 @@ export const readEn = {
     leftOut: (count: number): string => `Left out of the page (${count}):`,
     why: { key: 'looks like it holds a key', size: 'too large', count: 'past the limit of files', unreadable: 'not read (a link, or no access)' },
     refused: (path: string): string => `rein does not write the page: ${path} is a link, or not what rein would make there.`,
+    translating: 'Another rein is translating the documents of this project. Nothing was sent.',
     /** Above a document the Markdown reader could not take. */
     asWritten: 'rein could not read this Markdown: here it is as written.',
   },
@@ -30,6 +31,7 @@ export const readPt: typeof readEn = {
     leftOut: (count) => `Ficaram fora da página (${count}):`,
     why: { key: 'parece conter uma chave', size: 'grande demais', count: 'passou do limite de arquivos', unreadable: 'não lido (um link, ou sem acesso)' },
     refused: (path) => `O rein não grava a página: ${path} é um link, ou não é o que o rein criaria ali.`,
+    translating: 'Outro rein já está traduzindo os documentos deste projeto. Nada foi enviado.',
     asWritten: 'O rein não conseguiu ler este Markdown: ele vai como foi escrito.',
   },
 };

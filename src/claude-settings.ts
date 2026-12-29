@@ -405,7 +405,8 @@ const CREATOR = 'persona-creator';
  * is kept off none of the persona and context files; a `personas/` folder of the project's own is not one of these.
  * Every session, that one too, is kept off the project's memory, which the notes tool and a review write, in the folder
  * rein reads and in the copy of each checkout; off rein's record of the reviews and of what the user accepted; and off
- * the draft of a setup, which `rein setup save` writes (ADR 0033).
+ * the draft of a setup, which `rein setup save` writes (ADR 0033). Every session but the persona creator's is also kept off
+ * the reading copies, to read them too (ADR 0034).
  * A shell gets around all of this.
  */
 export function personaSettings(persona: string | undefined, cwd: string, env: NodeJS.ProcessEnv = process.env): { permissions: { deny: string[] } } {
@@ -416,7 +417,9 @@ export function personaSettings(persona: string | undefined, cwd: string, env: N
   const config = reinConfigDir(env);
   const folders = [...new Set([...roots.map((root) => join(root, '.rein', 'personas')), ...configDenies(config, key, creator ? ['preferences', 'review', 'setup'] : undefined), ...memory])];
   // The private script runs at each start of a session, and beside it is what the user accepted to run (ADR 0026, section 5).
+  // A reading copy is for the person: no agent works from it, and none writes one (ADR 0034). The creator's guard has its list.
+  const copies = creator ? [] : configDenies(config, key, ['copies']);
   const files = [SCRIPT_NAME, ACCEPTED_SCRIPTS].flatMap((name) => [`${config}/projects/*/${name}`, `${config}/projects/${key}/${name}`]);
   // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
-  return { permissions: { deny: [...folders.flatMap((folder) => denyRules('Edit', folder, '/**')), ...files.flatMap((file) => denyRules('Edit', file))] } };
+  return { permissions: { deny: [...[...folders, ...copies].flatMap((folder) => denyRules('Edit', folder, '/**')), ...copies.flatMap((folder) => denyRules('Read', folder, '/**')), ...files.flatMap((file) => denyRules('Edit', file))] } };
 }

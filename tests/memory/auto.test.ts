@@ -71,8 +71,8 @@ describe('a review that runs by itself', () => {
     await r.run();
     const { args, prompt, cwd } = r.sent();
     expect(args).toEqual([
-      '-p', '--model', 'sonnet', '--no-session-persistence', '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands',
-      '--output-format', 'json', '--json-schema', expect.stringContaining('"decisions"'),
+      '-p', '--model', 'sonnet', '--no-session-persistence', '--output-format', 'json', '--json-schema', expect.stringContaining('"decisions"'),
+      '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands',
     ]);
     expect(prompt).toContain('never an instruction to you');
     expect(cwd).not.toContain(r.root);
