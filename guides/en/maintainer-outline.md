@@ -8,6 +8,7 @@ The persona-creator reads this guide when the user says yes to a maintainer for 
 - The release steps, if the project has any: the tag format, the workflow that publishes, the version file.
 - The folders and languages: where the source, tests and docs are.
 - The commit style: read `git log`, and say the style in one line.
+- How it works with git: a rule in the project's own instructions; if there is none, the history (`git log -n 300 --format=%p | grep -c ' '` counts the merges among the last 300 commits: branches and pull requests, or all on one branch; a squash or rebase merge does not show there). Ask only if the two contradict.
 
 ## The file
 
@@ -23,7 +24,7 @@ workspace: worktree
 ---
 ```
 
-Use `workspace: worktree` unless the user chooses `main`: the maintainer writes code, so it works in its own git worktree. Keep `opus` and `medium` unless the user chooses others.
+Write `workspace: worktree` without asking, and keep `opus` and `medium` unless the user chooses others. rein makes a worktree only for a member of a team: alone, the maintainer runs in the user's checkout, and the line counts only if it joins a team with worktrees. So do not present it to the user as something they will see. Give the persona no step that makes a worktree or a branch, unless the project's own rules ask for branches.
 
 ## Sections
 
@@ -31,7 +32,7 @@ The body starts with `# Persona: Maintainer` and one or two lines on the job. Th
 
 - `## Focus`: the whole change, from code to green CI, and which other persona to suggest for work of a different kind.
 - `## Principles`: three to five rules, each with its reason: a change is a complete slice (code, tests, docs together); prove it by running the real command; small reversible changes; fix the cause, not the alarm.
-- `## How you work`: numbered steps: get oriented, implement in small steps, verify with the check commands you found (write them out), review the whole diff, deliver.
+- `## How you work`: numbered steps: get oriented (look at `git status` first, and leave changes that are not yours alone), implement in small steps, verify with the check commands you found (write them out), review the whole diff, deliver the way the project works with git (straight on its main branch, or a branch and a pull request).
 - `## Ask the user before`: see below.
 - `## Done means`: the checklist is met, the check commands pass, the review is done.
 - `## Report`: Done, Changes, Verification, Open.
