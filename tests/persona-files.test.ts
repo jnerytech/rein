@@ -92,7 +92,9 @@ describe('the persona and context files in a single session', () => {
     const { permissions } = JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions: typeof own };
     const allow = [...own.allow, ...(solo?.permissions.allow ?? [])];
     const folders = persona === 'persona-creator' ? preferencesOnly(t.cwd, t.env) : refused(t.cwd, t.env);
-    expect(permissions).toEqual({ ...own, allow, deny: [...own.deny, ...folders, ...memoryFiles(t.cwd, t.env)] });
+    // The reading copies are the person's alone, to read too (ADR 0034).
+    const copies = persona === 'persona-creator' ? [] : ['Edit', 'Read'].flatMap((tool) => inConfig(t.cwd, t.env, ['copies']).map((folder) => `${tool}(${absoluteRulePath(folder)}/**)`));
+    expect(permissions).toEqual({ ...own, allow, deny: [...own.deny, ...folders, ...copies, ...memoryFiles(t.cwd, t.env)] });
   });
 });
 
