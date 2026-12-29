@@ -1,5 +1,5 @@
 /** What a person answers in Claude Code before the first team (ADR 0033, section 1): rein opens it once and reads what was answered. */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MenuCancelled } from '../../src/errors.js';
@@ -79,11 +79,22 @@ describe('askInClaude', () => {
     expect(await start(YOLO, deps(() => ({ signal: 'SIGHUP' })))).toEqual({ signal: 'SIGHUP' });
   });
 
-  it('opens nothing on a no, and leaves on Ctrl+C', async () => {
+  it('opens nothing on a no, and leaves on Esc and Ctrl+C', async () => {
     ports.bypass = 'asks';
-    expect(await start(YOLO, deps(undefined, { ask: () => Promise.resolve('leave') }))).toBeUndefined();
-    await expect(start(YOLO, deps(undefined, { ask: () => Promise.resolve('cancel') }))).rejects.toThrow(MenuCancelled);
+    expect(await start(YOLO, deps(undefined, { ask: () => Promise.resolve('no') }))).toBeUndefined();
+    for (const key of ['leave', 'cancel'] as const) await expect(start(YOLO, deps(undefined, { ask: () => Promise.resolve(key) }))).rejects.toThrow(MenuCancelled);
     expect(opened).toEqual([]);
+  });
+
+  it('stops at a project file no answer makes good before it asks anything', async () => {
+    const cwd = tmpDir('rein-first-project-');
+    mkdirSync(join(cwd, '.claude'));
+    writeFileSync(join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ apiKeyHelper: 'echo key' }));
+    ports.bypass = 'asks';
+    await expect(askInClaude(YOLO, cwd, 'en', ports, deps())).rejects.toThrow('settings.local.json sets its own gateway, credential');
+    // With --repo-only Claude Code does not read that file.
+    await askInClaude({ ...YOLO, repoOnly: true }, cwd, 'en', ports, deps());
+    expect([questions.length, opened.length]).toEqual([1, 1]);
   });
 
   it('asks nothing when nothing is missing, where nobody can answer, or for what the start itself has to say', async () => {

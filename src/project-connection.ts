@@ -296,6 +296,12 @@ export function checkSessionProject(session: SessionProject): void {
   checkProject(sessionCheck(session));
 }
 
+/** Why no session can start in `cwd` whatever the person answers; undefined when none of the project's files says so. It asks and keeps nothing. */
+export function projectRefusal(session: SessionProject): LocalizedError | undefined {
+  const verdict = inspectProject(sessionCheck(session));
+  return verdict.kind === 'stop' ? verdict.error : undefined;
+}
+
 /** The comment `--print-cmd` shows for the session, if the project's files would make rein ask or stop. */
 export function describeSessionProject(session: SessionProject): string | undefined {
   return describeProject(sessionCheck(session));

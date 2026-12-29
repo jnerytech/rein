@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { readBlock } from '../../src/blocks.js';
 import { personaText } from '../fakes/persona-file.js';
+import { claudeKey } from '../fakes/claude-key.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { systemPrompt } from '../fakes/prompt.js';
 
@@ -33,8 +34,8 @@ describe('startTeam', () => {
   beforeEach(() => {
     state = tmpDir('rein-state-');
     process.env.XDG_STATE_HOME = state;
-    // No Claude config there: the folder counts as trusted.
     process.env.CLAUDE_CONFIG_DIR = tmpDir('rein-claude-');
+    writeFileSync(join(process.env.CLAUDE_CONFIG_DIR, '.claude.json'), JSON.stringify({ projects: { [claudeKey('/repos/imgx')]: { hasTrustDialogAccepted: true } } }));
     // A member in yolo starts only where Claude Code's warning about it was accepted (ADR 0012, section 5).
     writeFileSync(join(process.env.CLAUDE_CONFIG_DIR, 'settings.json'), '{"skipDangerousModePermissionPrompt":true}');
     // A machine with no claude, such as GitHub's, starts no team.

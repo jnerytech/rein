@@ -7,7 +7,7 @@
 import { LocalizedError } from '../errors.js';
 import { textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
-import { checkSessionProject, describeSessionProject } from '../project-connection.js';
+import { checkSessionProject, describeSessionProject, projectRefusal } from '../project-connection.js';
 import { checkFolder, teamFolder } from './account.js';
 import type { TeamPorts } from './ports.js';
 import type { TeamRun } from './registry.js';
@@ -16,6 +16,15 @@ import type { TeamRun } from './registry.js';
 export function checkConnection(ports: TeamPorts, cwd: string, lang: string, network?: Record<string, string>, repoOnly?: boolean): void {
   checkFolder(teamFolder(ports.env), undefined);
   checkSessionProject({ cwd, env: ports.env, team: true, network, repoOnly, texts: textsFor(lang), ask: ports.ask, say: (line) => ports.out.show(attention(line)) });
+}
+
+/**
+ * Stops for a file of the project that no answer makes good, before a new team asks the person anything in Claude Code. The
+ * start checks again, and asks there what is to ask.
+ */
+export function refuseProjectFiles(ports: TeamPorts, cwd: string, lang: string, repoOnly?: boolean): void {
+  const refusal = projectRefusal({ cwd, env: ports.env, team: true, repoOnly, texts: textsFor(lang), say: () => {} });
+  if (refusal) throw refusal;
 }
 
 /**

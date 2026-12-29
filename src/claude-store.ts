@@ -50,8 +50,8 @@ export interface ClaudeStore {
   /**
    * Whether Claude Code would start in `cwd` without its trust prompt: in a git repository (a
    * worktree included) the repository's root must have accepted it, wherever `cwd` is; outside git,
-   * `cwd` or a parent folder. Unreadable or missing config counts as trusted: the member's pane shows
-   * the trust prompt anyway.
+   * `cwd` or a parent folder. With no config file nobody accepted anything yet. One that cannot be read counts as
+   * trusted: the member's pane shows the trust prompt anyway.
    */
   isTrusted(cwd: string): boolean;
 }
@@ -543,8 +543,8 @@ export function fsClaudeStore(env: NodeJS.ProcessEnv = process.env, options: FsC
       let projects: Record<string, { hasTrustDialogAccepted?: boolean }>;
       try {
         projects = (JSON.parse(readFileSync(configPath, 'utf8')) as { projects?: typeof projects }).projects ?? {};
-      } catch {
-        return true;
+      } catch (err) {
+        return (err as NodeJS.ErrnoException).code !== 'ENOENT';
       }
       // Claude Code (2.1.345, probed) asks again in a repository whose root has no entry of its own, even
       // under a trusted parent folder, and trusts a worktree through its repository's root. Only a
