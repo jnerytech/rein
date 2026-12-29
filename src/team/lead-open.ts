@@ -100,46 +100,39 @@ function sayLeadFailed(hostId: string, code: number | undefined, texts: MenuText
 }
 
 /**
- * Opens the lead's session in this terminal and waits; then says that the lead goes on, or how it ended: with its last
- * lines when it failed (ADR 0027, section 3). Gives the exit code rein ends with.
+ * Whether the lead runs. The host says it; one that says how it ended exits right after and is waited for, since a file
+ * beside a lead that keeps running is not its own (a member can write it).
  */
-export function openLead({ run, hostId, lang }: { run: string; hostId: string; lang: string }, ports: TeamPorts): number {
-  const texts = textsFor(lang);
-  // The host says whether the lead runs. One that says how it ended exits right after and is waited for; a file beside
-  // a lead that keeps running is not its own (a member can write it).
-  const isUp = (): boolean => {
-    const runs = (): boolean => ports.host.probe(hostId) === 'running';
-    if (readLeadEnd(run, ports.env) !== undefined) for (let tries = 0; tries < 20 && runs(); tries++) ports.sleep(100);
-    return runs();
-  };
-  // While it waits, the lead's `/restart` can send this terminal back to ask what waits (ADR 0033, section 5). One written
-  // before is not for this rein, and a switch-client waits for nothing: it returns at once.
-  let attachedAt = 0;
-  const attach = (): number => {
-    attachedAt = ports.now().getTime();
-    takeRestartRequest(run, ports.env);
-    const waited = markWaiting(run, ports.env);
-    try {
-      return ports.host.attach(hostId);
-    } finally {
-      waited();
-    }
-  };
-  const sayLeadGoesOn = (line: string, code: number): number => {
-    const t = texts.launch;
-    ports.out.notice({ title: t.teamTitle(run), line, commands: [[t.comeBack, attachLeadCommand(run, ports)], [t.stop, `rein team stop ${run}`]] });
-    return code;
-  };
-  // A lead that has ended sends nobody back any more: there is nothing to attach to.
-  const attached = isUp() ? attach() : undefined;
-  if (attached === 0 && takeRestartRequest(run, ports.env) && isUp()) {
-    ports.restart({ run, hostId, occasion: 'asked' });
-    return 0;
+function isLeadUp(run: string, hostId: string, ports: TeamPorts): boolean {
+  const runs = (): boolean => ports.host.probe(hostId) === 'running';
+  if (readLeadEnd(run, ports.env) !== undefined) for (let tries = 0; tries < 20 && runs(); tries++) ports.sleep(100);
+  return runs();
+}
+
+/**
+ * Attaches to the lead and waits. While it waits, the lead's `/restart` can send this terminal back to ask what waits
+ * (ADR 0033, section 5). One written before is not for this rein, and a switch-client waits for nothing: it returns at once.
+ */
+function attachWaiting(run: string, hostId: string, ports: TeamPorts): number {
+  takeRestartRequest(run, ports.env);
+  const waited = markWaiting(run, ports.env);
+  try {
+    return ports.host.attach(hostId);
+  } finally {
+    waited();
   }
-  // Another terminal's `/restart` closed it to open it again: nothing ended here.
-  const isReopened = attached !== undefined && reopenedSince(run, attachedAt, ports.env) && !recordOf(run, ports)?.stoppedAt;
-  if (isReopened) return sayLeadGoesOn(texts.leadTmux.reopened, 0);
-  if (attached !== undefined && isUp()) return sayLeadGoesOn(attached === 0 ? texts.leadTmux.goesOn : texts.leadTmux.notOpened, attached);
+}
+
+/** Says that the lead goes on, with how to come back and how to stop it; gives `code` back. */
+function sayLeadGoesOn(run: string, lang: string, line: string, code: number, ports: TeamPorts): number {
+  const t = textsFor(lang).launch;
+  ports.out.notice({ title: t.teamTitle(run), line, commands: [[t.comeBack, attachLeadCommand(run, ports)], [t.stop, `rein team stop ${run}`]] });
+  return code;
+}
+
+/** Says how the lead ended, with its last lines when it failed, and gives the exit code of that. */
+function sayLeadEnded(run: string, hostId: string, lang: string, ports: TeamPorts): number {
+  const texts = textsFor(lang);
   const record = recordOf(run, ports);
   const code = readLeadEnd(run, ports.env);
   // A stop ends the lead: nothing failed.
@@ -149,4 +142,29 @@ export function openLead({ run, hostId, lang }: { run: string; hostId: string; l
   // A first start in which `claude` never ran has forgotten the run: there is nothing to come back to.
   if (record) closingNotice(run, lang, ports);
   return failed ? (code ?? 1) : 0;
+}
+
+/**
+ * Opens the lead's session in this terminal and waits; then says that the lead goes on, or how it ended: with its last
+ * lines when it failed (ADR 0027, section 3). Gives the exit code rein ends with.
+ */
+export function openLead({ run, hostId, lang }: { run: string; hostId: string; lang: string }, ports: TeamPorts): number {
+  const texts = textsFor(lang);
+  const isUp = (): boolean => isLeadUp(run, hostId, ports);
+  let attachedAt = 0;
+  const attach = (): number => {
+    attachedAt = ports.now().getTime();
+    return attachWaiting(run, hostId, ports);
+  };
+  // A lead that has ended sends nobody back any more: there is nothing to attach to.
+  const attached = isUp() ? attach() : undefined;
+  if (attached === 0 && takeRestartRequest(run, ports.env) && isUp()) {
+    ports.restart({ run, hostId, occasion: 'asked' });
+    return 0;
+  }
+  // Another terminal's `/restart` closed it to open it again: nothing ended here.
+  const isReopened = attached !== undefined && reopenedSince(run, attachedAt, ports.env) && !recordOf(run, ports)?.stoppedAt;
+  if (isReopened) return sayLeadGoesOn(run, lang, texts.leadTmux.reopened, 0, ports);
+  if (attached !== undefined && isUp()) return sayLeadGoesOn(run, lang, attached === 0 ? texts.leadTmux.goesOn : texts.leadTmux.notOpened, attached, ports);
+  return sayLeadEnded(run, hostId, lang, ports);
 }
