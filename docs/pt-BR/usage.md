@@ -347,7 +347,7 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
 - **Ler os documentos**: grava a página do [`rein read`](read.md) e não inicia sessão. Não aparece fora de um
   projeto.
 - **Configurações do projeto**: onde o rein guarda os arquivos deste projeto, se o git ignora o `.rein/` e versiona as
-  specs, e se as equipes dividem um board (veja
+  specs, se as equipes dividem um board, e se o rein guarda os seus dois [logs](logs.md) (veja
   [Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)). Quando a única regra que ignora o `.rein/`
   vale só nesta máquina (`.git/info/exclude`, ou um `core.excludesFile` global), o item mostra `Git ignora
   .rein/: sim (só nesta máquina)`: outros clones rastreariam o `.rein/`. O Enter explica isso e oferece
@@ -438,6 +438,7 @@ O rein não acrescenta um nome quando você passa `--name`, `-c`/`--continue`, `
 | `REIN_REMOTE_CONTROL` | `off` para iniciar as sessões sem Remote Control (ligado por padrão; os membros de equipe nunca o têm) |
 | `REIN_AUTOCOMPACT` | Janela de auto-compactação de toda sessão (padrão `400000`; `off` para deixar com o Claude Code); as [janelas próprias](teams.md#janela-de-compactação-por-sessão) de uma equipe valem mais que ela |
 | `REIN_HUB` | `off` para iniciar a líder de uma equipe ou uma sessão avulsa sem o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) (ligado por padrão) |
+| `REIN_LOG` | `0`: o rein não guarda nenhum dos seus dois [logs](logs.md) neste comando |
 | `REIN_UPDATE_NOTICE` | `off` para nunca perguntar ao npm por um [rein mais novo](#versões-novas), nem avisar que há um (ligado por padrão) |
 
 ### Versões novas

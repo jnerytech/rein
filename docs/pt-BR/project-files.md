@@ -90,6 +90,7 @@ cópia e só então apaga o original. Ele recusa e não move nada quando já exi
 destino (juntar dois arquivos é uma edição manual), e enquanto outra equipe do projeto está rodando (`rein team
 stop <run>` primeiro). A líder pode pedir uma troca de dentro da própria equipe: as specs, as notas da equipe, os relatórios de pesquisa e o board do projeto
 então ficam onde estão até você rodar o comando de novo com a equipe parada. Uma equipe iniciada antes de uma troca mantém o próprio board e as próprias specs onde estavam.
+Os [logs](logs.md) não mudam de lugar.
 O rein também recusa escrever através de um link simbólico dentro do `.rein/`, e nunca lê um
 arquivo de contexto, uma persona ou uma equipe do `.rein/` através de um (ele pula o arquivo e diz por quê), porque um repositório
 pode ter um link commitado que aponta para um arquivo privado.
@@ -182,6 +183,7 @@ item abaixo num repositório git novo e confere que o `git status` fica vazio e 
 | Modelos de board e de spec | você | `.rein/templates/` nos dois modos | Não |
 | As worktrees dos membros, [a menos que fiquem em outro lugar](worktrees.md#o-lugar-padrão) | `rein team` | `.rein/worktrees/`, com o seu próprio `.gitignore` | Não |
 | A escolha de armazenamento | `rein project store` | `.rein/config.json` | Não, a menos que o seu repositório o versione |
+| [Logs](logs.md) | comandos e sessões do `rein` | `.rein/logs/` (modo `repo`), com o próprio `.gitignore` | Não |
 
 No modo `external`, os modelos e as equipes do projeto continuam em `.rein/`, então o rein ainda escreve o
 `.rein/.gitignore` quando uma sessão começa num projeto que tem `.rein/`. Fora do git não há
