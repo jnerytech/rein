@@ -267,14 +267,16 @@ The skill's first step needs no rein. It runs one script of its own, `check.sh`,
 
 | Found | What it proposes | What changes |
 |---|---|---|
-| nvm, fnm, asdf | install Node 26 beside the others, and rein in it | not the default version, nor the project's. As these keep global programs per version, a small `rein` in `~/.local/bin` starts it with its own Node |
-| volta, mise | rein as a tool with its own Node 26 | nothing else |
-| Homebrew, no manager | `brew install node` when there is no Node; else as for no manager | says that it is the Node of the whole machine |
-| no manager, Linux or macOS | one exact version of the official archive, checked against the SHA-256 in rein's table, in `~/.local/share`, and `rein` in `~/.local/bin` | nothing outside the home folder |
-| native Windows | `winget install OpenJS.NodeJS` when there is no Node; with an older one, it says that this replaces it, and asks | the Node of the whole machine |
+| Linux or macOS with no Node, an older one, or one that a manager gives (nvm, fnm, volta, mise, asdf) | `rein-own-node`: one exact version of the official archive, checked against the SHA-256 in rein's table, in `~/.local/share/rein-node`, with rein in it, and a small `~/.local/bin/rein` that starts it | nothing outside the home folder, and no other Node |
+| A Node of the whole machine that is new enough | `rein-npm` | npm's global folder, or `~/.local` when that one is not the person's |
+| Native Windows | `winget install OpenJS.NodeJS` when there is no Node; with an older one, it says that this replaces it, and asks | the Node of the whole machine |
 
+- **One way for every manager, and not one for each.** An earlier version of this section used each manager's own command, with a small `rein` that started the right Node anyway. A Node for rein alone gives the same result with one path to test, and a project that asks for Node 20 cannot hide rein. The cost: about 240 MB, and an update of that Node comes with rein's, not with the manager.
+- **`libatomic`:** the official Node of Linux needs this small library, and Debian, Ubuntu and Fedora can come without it (seen in containers). `check.sh` looks for it, and it has a row.
+- **The Node of rein is last in the path** of what rein starts, so that a hook which runs `node` finds one where there is no other, and never this one in place of the project's.
+- **What rein-own-node installed before stays** after an update of Node: a session that is open may be running on it. The person deletes old ones.
 - **The checksum is in rein's release, not fetched.** One from the archive's own site finds only a broken download. With the version and the hash of each system in the table, the trust is in rein's release, where it already is, and no signature is needed. The cost: the table is updated by hand at a release.
-- The archive is unpacked in a new folder and renamed when whole. `~/.local/bin/rein` is never written over a file or a link that rein did not make.
+- The archive is unpacked in a new folder, started once, and renamed when whole. npm installs rein with `--ignore-scripts`. `~/.local/bin/rein` is never written over a file or a link that rein did not make.
 - **rein:** `npm install -g @jnerytech/rein@<version>`, the version of the plugin. When the global folder is not the person's, `--prefix ~/.local`, never `sudo` and never a change of npm's settings.
 - **An old rein:** it proposes the update. With a team running it says which, and to stop it first.
 - **A command not on the path yet:** the last message gives the line that works in a new terminal, and in this one.
@@ -314,10 +316,10 @@ What this protects from, said plainly: rows called by name make it less likely t
 
 Each step ships alone, with both languages and the docs. Tests use a stand-in `claude`.
 
-1. **Try first.** Done on 2026-12-28, see Context. Left for step 4: the small `rein` starter with each manager.
+1. **Try first.** Done on 2026-12-28, see Context.
 2. **The plan.** New `src/setup/plan.ts` (check, keep, read, delete), `src/setup/plan-text.ts` (the text a session writes), `src/setup/facts.ts`, `src/setup/command.ts`, `src/cli-commands.ts`, texts. Tests: every refused field, `layer: global`, a hidden character, a link in the way, a plan of another version, nothing else on disk changed by `save`.
 3. **The review and the applying.** New `src/setup/review.ts` and `apply.ts`, on `src/context-review.ts`, `src/project-storage.ts` and `saveTeam`. Tests: each answer; a draft written without `save`; a text that imitates a line of rein; a field with no line; a file changed while reading; a failure at each write; a session and a pipe are refused; screens at 80 and 50 columns. **security-01 verifies.**
-4. **The skill and the first row.** `mods/rein/` with the skill, `scripts/check.sh` and `scripts/install.sh`, `package.json` (files), `src/interactive.ts`, `src/launch.ts`. The menu asks nothing that the skill asks. By hand: three real projects (empty, small, large), counting questions and minutes. The table is tried in containers: Debian and Fedora with nothing, one with nvm and a project on Node 20, one with volta. A test holds that allowing `--show` does not let a run through. **security-01 verifies the table and the script.**
+4. **The skill and the first row.** `mods/rein/` with the skill, `scripts/check.sh` and `scripts/install.sh`, `package.json` (files), `src/interactive.ts`, `src/launch.ts`. The menu asks nothing that the skill asks. By hand: three real projects (empty, small, large), counting questions and minutes. The table was tried in containers on arm64 with rein 0.64.0: Debian and Fedora with nothing, and Debian with nvm and a project on Node 20. Alpine on arm64 has no official archive: it says so and gives the page. Not tried: macOS, Windows, an x64 machine. A test holds that allowing `--show` does not let a run through. **security-01 verifies the table and the script.**
 5. **Login and warning without the loop.** `src/team/start-checks.ts`: open Claude Code, then go on. Tests: accepted, refused, closed.
 6. **`/restart`.** After steps 2 and 3 of lead-background. New `mods/rein-hub/hooks/restart.ts`; `src/team/lead-open.ts`; the lead's prompt in `personas/*/lead.md` and `blocks/*/team-context.md`. Tests: a lead in its own tmux session and one in a plain terminal, the whole way each; `/exit` alone with a draft; no rein waiting; two terminals; a request with nothing to ask, an old one and one through a link; a context file edited outside a review; a lead that is answering. The plain terminal runs on the Windows job too. **security-01 verifies.**
 7. **The marketplace file, the offer after npm, and the docs.** `.claude-plugin/marketplace.json`; `.github/workflows/release.yml` and a test keep the plugin's version and `ref` equal to the release's. The `sha` of a release exists only after its commit, so a second commit on `main`, after the tag, moves the entry (devops-01 says how); the offer in `src/interactive.ts`. README and "Get started", both languages, open with the two lines; npm comes second. Last, the whole path in a clean container with a stand-in model, and once with a real one. **security-01 verifies the offer.**
@@ -330,6 +332,5 @@ All seven go in one release (the lead, 2026-12-28).
 - Is a limit of 80% of the five hours a good default, when today there is none? Proposed answer: yes, as a question whose first option it is; "no limit" is the next option and stands out on the plan. (Yes, by the lead.)
 - May `rein` in a project with no setup put this row first, over the last choice? Proposed answer: yes, until the project has a setup or the person declined once. (Yes, by the lead.)
 - Does the skill also load in single sessions with a persona? Proposed answer: yes, it costs one line of the context window. (Yes, by the lead.)
-- Which Node for a person with none and no manager: the official archive in their home, or the distribution's with `sudo`? Proposed answer: the archive. Distributions are usually behind the version rein needs, and it asks no password.
-- Is Homebrew's Node a surprise for other projects? Proposed answer: only when there is no Node at all, and said in the question.
+- Which Node for a person with none that serves? Answer: the official archive, for rein alone. Distributions are usually behind the version rein needs, it asks no password, and nobody's Node changes, Homebrew's included.
 - Which rules on GitHub protect `main` and the `v*` tags, now that a push reaches people? For the user, through devops-01, who looks at what exists. Proposed answer: no force push on `main`, and nobody moves or deletes a `v*` tag.
