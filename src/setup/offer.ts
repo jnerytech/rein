@@ -3,6 +3,7 @@ import { insideSession } from '../connection.js';
 import { RefusedError } from '../errors.js';
 import { askOnScreen } from '../question-screen.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
+import { DEFAULT_LANG } from '../options.js';
 import { loadPersonas, projectPersonaDir, type PersonaCatalog } from '../personas.js';
 import { privatePersonasOf } from '../project.js';
 import { saidIn } from '../say.js';
@@ -17,6 +18,9 @@ export const projectCatalog = (cwd: string, env: NodeJS.ProcessEnv = process.env
 
 /** Whether a person can answer here: never in a session, whatever it says of its terminal. */
 export const canAnswer = (env: NodeJS.ProcessEnv = process.env): boolean => Boolean(process.stdin.isTTY && process.stdout.isTTY) && !insideSession(env) && !env[RUN_ENV];
+
+/** Whether a team's language was told to rein, so the draft's `conversation` does not change its screens. */
+export const toldLang = ({ lang, langChosen }: { lang: string; langChosen?: true }): boolean => langChosen === true || lang !== DEFAULT_LANG;
 
 /** The texts of the conversation that drafted the setup waiting in the project of `cwd`; `texts` with none. For what is asked before the draft is shown. */
 export function waitingTexts(cwd: string, catalog: PersonaCatalog, texts: MenuTexts, env: NodeJS.ProcessEnv = process.env): MenuTexts {

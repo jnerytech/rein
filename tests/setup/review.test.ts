@@ -9,7 +9,7 @@ import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { lookupProject, projectKeyDir, readRecord, recordFile } from '../../src/project.js';
 import { applyPlan, type Preview, previewPlan } from '../../src/setup/apply.js';
-import { waitingTexts } from '../../src/setup/offer.js';
+import { toldLang, waitingTexts } from '../../src/setup/offer.js';
 import { contextPath, hasPlan, type PlanWorld, savePlan, type SetupPlan } from '../../src/setup/plan.js';
 import { readPlanText } from '../../src/setup/plan-text.js';
 import { type Reviewed, reviewPlan, type ReviewPorts } from '../../src/setup/review.js';
@@ -85,6 +85,10 @@ describe('the language rein shows the draft in', () => {
     expect(asked()).toBe(MENU_TEXTS.en);
     savePlan({ schemaVersion: 1, conversation: 'pt-BR', storage: 'external' }, at);
     expect(asked()).toBe(MENU_TEXTS['pt-BR']);
+  });
+
+  it("keeps a team's language when rein was told it, English too", () => {
+    expect([toldLang({ lang: 'en' }), toldLang({ lang: 'en', langChosen: true }), toldLang({ lang: 'pt-BR' })]).toEqual([false, true, true]);
   });
 });
 
