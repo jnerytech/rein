@@ -131,7 +131,7 @@ equipe ou o membro. O `rein secret run` continua escondendo os valores, e o rein
 - **Não impedido:** uma mensagem com uma senha, `source .env`, `sh -c "cat .env"`, um script e uma busca na pasta
   inteira.
 
-Uma sessão [isolada](repo-only.md) com uma [proteção sua](repo-only.md#as-suas-proteções) mantém todos os hooks ligados,
+Uma sessão [isolada](isolation.md) com uma [proteção sua](isolation.md#as-suas-proteções) mantém todos os hooks ligados,
 os do repositório também.
 
 ## O que isto não impede

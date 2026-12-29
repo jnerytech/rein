@@ -1,99 +1,89 @@
-# Isolated: use only what the repository gives
+# Isolation: sessions start with the project's setup
 
-[← rein](../../README.md) · [Português (Brasil)](../pt-BR/repo-only.md)
+[← rein](../../README.md) · [Português (Brasil)](../pt-BR/isolation.md)
 
-`--repo-only` makes a session, or a team, **isolated**: it takes the context of one repository. Your own instructions,
-skills, agents, plugins and MCP servers stay out. Use it when sessions have to behave the same for everyone who works on the repository,
-or when your own setup gets in the way of the project.
-
-What you keep in rein for this project comes in, also when it is only on your machine: its context files, its accepted
-preferences and its personas. So does a persona of yours that you name.
+A session or a team that rein starts gets **the project's setup**: what the repository gives, and what you keep in rein
+for this project. Your own skills, agents, commands, plugins, MCP servers and `CLAUDE.md` stay out until you bring them
+in. This page calls such a session **isolated**.
 
 **It is not a security sandbox.** It does not protect against malicious code: it does not limit what a session can do. Read
 [what it does not protect](#what-it-does-not-protect) before you rely on it.
 
-## Start a session or a team
+## Find something of yours that is missing
+
+| What you want | Do this |
+|---|---|
+| See what you have, and what comes in | Run `rein bring` in the project |
+| Bring one thing in, for this project | `rein bring add <kind> <name>` ([Bring your own things in](#bring-your-own-things-in)) |
+| Use everything of yours, for one start | Add `--with-my-setup` |
+| Never isolate this project | Choose **Not isolated** in the project's settings in the menu |
+| Use a connector of claude.ai, or the server of a plugin | [Add it to the project](#use-a-connector-or-the-server-of-a-plugin) |
+
+`rein --plain` is Claude Code as you have it, with nothing of rein's, so it is not isolated.
+
+A team or a conversation that began with your own setup goes on with it.
+
+## What a session gets
+
+| Comes in by itself | Stays out until you bring it |
+|---|---|
+| The repository's `CLAUDE.md`, rules, skills, commands, agents, hooks and `.rein/` folder | Your skills, agents and commands |
+| The plugins the repository's settings turn on, without their MCP servers | Your plugins, hooks and MCP servers |
+| What you keep in rein for this project: context files, preferences, facts, notes, also on your machine only | Your `CLAUDE.md` and rules |
+| A persona of yours that you name, or that your team names | Your rein context files for every project |
+| Your [guards](#your-guards) | The skills, plugins and connectors of your claude.ai account |
+| Your login, and [some of your settings](#what-passes-from-your-settings) | |
+
+rein's built-in personas, the hub and the team tools work as usual. So do the project's board, specs, research and decision
+records, also when the project keeps them outside the repository.
+
+## Answer the first start in a project
+
+At the first start in a project, in a terminal, rein shows what of yours it found, and asks what to bring. It asks only
+when you have something to bring.
+
+- **Enter brings your guards and nothing else.** A repository can write any name in its texts, so rein never brings a
+  thing for being named there.
+- You can also bring what the project's texts name, choose one by one, or start this once with your own setup.
+- **Esc decides nothing:** your guards stay on, the rest stays out, and the next start asks again, three times at most.
+- With nobody to ask, such as for a member or a script, your guards come in and the start waits for nobody.
+
+The answer is for you and for this project. Change it at any time with `rein bring`.
+
+## Bring your own things in
+
+`rein bring` lists what comes in from your own setup and what stays out. The menu has the same list, as **What comes in from
+outside** in the project's settings.
 
 ```sh
-rein --repo-only --developer                           # one session, with a persona
-rein --repo-only --plain                               # one session, without a persona
-rein team --members developer,reviewer --repo-only     # a new team
-rein team <name> --repo-only                           # a saved team
+rein bring                              # what comes in, and what stays out
+rein bring add server postgres          # bring one in, only for you
+rein bring remove server postgres       # take it out
 ```
 
-- **A team:** every session of the team has it, and `resume`, `refresh` and `add` follow it. You cannot change it after
-  the start. `rein team status` says that your own setup is left out; in a pipe, `context: this repository only (--repo-only)`. A session of the lead or of a
-  member that you resume on its own, outside the team, keeps it as a single session does (below).
-- **In the team menu:** **Isolated**, in the summary of a new team and on a saved team's screen, on or off. The
-  summary says what is left out either way. Turning it on there counts as typing the option.
-- **With `/rein:setup`:** Claude suggests it for a new team. rein's plan has a line,
-  **Isolated**, and says above the answers what stays out. Applying the plan starts the team with no other question; the
-  next starts ask, as [below](#from-a-saved-team).
-- **A single session** has no menu item: type `--repo-only`. A resume keeps it: rein records, outside the repository, which
-  sessions were opened with it, and `--last`, `--continue`, `--resume <id>` and the menu turn it on again and say so. A
-  session that `/clear` or a fork started from one of them keeps it too. To work without it, start a new session.
-- **Where rein cannot know**, type `--repo-only` again: when you pick the session in Claude's own list, when rein says it
-  could not record or read it, and for a session opened before rein kept this record. Either way, what came into the
-  conversation from outside in an earlier session is still in it.
+| Kind | What it is | For you, in this project |
+|---|---|---|
+| `skill`, `agent`, `command` | One of yours | A copy that rein keeps |
+| `account-skill` | A skill of your claude.ai account | A copy, as any skill |
+| `claude-md` | Your `CLAUDE.md`, or a part of it | Added to this project's instructions |
+| `server` | An MCP server of yours | Read from your own settings at each start |
+| `plugin`, `hook` | One of yours | Read from your own settings at each start |
+| `instructions` | Your rein context files for every project | Read at each start |
 
-### From a saved team
-
-A [team file](teams.md#the-team-file) can ask for it with `"repoOnly": true`.
-
-When the file is the repository's, in `.rein/teams`, rein asks you at each start, because the option also leaves
-your own setup out:
-
-```
-! The repository asks to start this team without your own setup (--repo-only, in
-  /home/ana/code/my-shop/.rein/teams/t.json).
-
-  Your own hooks, plugins and skills are left out. What you have that can stop
-  an action stays on.
-  Of yours, this does NOT work there: PreToolUse (Bash), policy.
-Start the team that way?
-  Type y and press Enter. Enter alone means no.
-```
-
-Enter alone is a no, and then nothing starts. With no terminal to ask in, rein refuses. To start without the question, type
-the option yourself: `rein team <name> --repo-only`.
-
-## Read what was left out
-
-At the start, and when you resume a team, rein says what stays out:
-
-```
-! Your own setup is left out (--repo-only).
-
-  Left out: your skills, commands, agents, plugins, MCP servers and CLAUDE.md
-  files, and the skills, plugins and connectors of your claude.ai account.
-  Left out of your settings: outputStyle, permissions.additionalDirectories,
-  2 other hooks.
-  Yours, and on, since they can stop an action: PreToolUse (Write),
-  guard@market.
-  Guards of yours that do NOT work here: PreToolUse (Bash), policy. The reason:
-  the MCP server it calls stays out.
-  MCP servers of the repository that start, as you approved them: "repo-server".
-  This does not protect against malicious code: it does not limit what the
-  sessions can do.
-```
-
-## What stays out
-
-| From | Left out |
-|---|---|
-| Your Claude Code folder | `CLAUDE.md`, rules, skills, commands, agents, plugins, output style, hooks, Claude Code's own memory. Your [guards](#your-guards) stay |
-| `~/.claude.json` | Your MCP servers |
-| Folders above the repository | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, rules, `.mcp.json` |
-| The local files of the repository folder | `CLAUDE.local.md`, and `.claude/settings.local.json` except as below |
-| Files outside the repository that its `CLAUDE.md` imports | The imported text, also when you approved the import before |
-| Your claude.ai account | Skills, plugins and connectors, and Claude in Chrome |
-| What you keep in rein for every project | Your [context files](project-context.md) for all projects, and the personas of yours that you did not name |
+- A change is for the sessions that start after it. In a team that runs, type `/restart` in the lead.
+- The list is of one project on your machine. Nothing in a repository can add to it. When another repository takes the same
+  path, rein starts over and asks again.
+- A name with spaces, such as a hook's, goes in quotes.
+- **A member on [opencode](opencode.md)** gets the context files of this project and the instructions you bring, so its
+  provider reads them. It gets none of your preferences and no MCP server of the repository.
 
 ## Your guards
 
 A guard is a hook of yours that can stop or change an action, or a plugin with such a hook. Your guards stay on, and the
 start names them.
 
+- **Until you answer for a project, your guards are on.** After that, what you chose decides. A guard you add later comes
+  in and is named, until you take it out with `rein bring remove`.
 - **Which hooks count:** those of every event but the ones that only watch, such as `SessionStart` and `Notification`.
   A plugin whose hooks rein cannot read counts too. It comes in whole, skills included, without its MCP servers. The
   start also names your plugins in which rein found no guard, which stay out: look at that list once.
@@ -110,48 +100,37 @@ start names them.
   do not say where a marketplace comes from, rein takes the source Claude Code has for it; `claude plugin marketplace
   add <address>` sets it to yours.
 
-## Use one of your own things in a project
+## Use a connector or the server of a plugin
 
-`rein bring` lists what you have outside the project, and what its isolated sessions get:
-
-```sh
-rein bring                           # the list: what comes in and what stays out
-rein bring add server postgres       # one in, by name
-rein bring remove server postgres    # out again
-```
-
-The menu has the same list in **Project settings**, under **What comes in from outside**.
-
-- **By name:** a hook, a plugin, an MCP server of yours, and a file of your instructions to rein for every project. rein
-  reads yours at each start, so an update is not missed.
-- **The connectors of your claude.ai account** stay out, and the list says so. A session started without
-  `--repo-only` has them; or add the same service as an MCP server, where it has one.
-- **A change is for the sessions that start after it.** A guard you have not decided about is in already.
-- **With a hook or a plugin** the variables in the `env` of your settings pass too, as with a guard. The list names them.
-- **A member on [opencode](opencode.md)** gets your instructions too, and so does its provider. Where the project has one,
-  the list says so.
-- **Only you change it,** at your own terminal. A session can read the list.
-
-A text is not brought by name yet. Put it in the project:
+**The connectors of your claude.ai account and the MCP servers inside a plugin never come into an isolated session.** A
+plugin you bring keeps its skills, agents and hooks. When a session needs one of these services:
 
 | What you need | What to do |
 |---|---|
-| A skill, an agent or a command | Copy it into `.claude/skills/`, `.claude/agents/` or `.claude/commands/` of the repository |
-| Instructions from your `CLAUDE.md` | Copy the part you need into the project's [context files](project-context.md), which can stay on your machine only |
+| A connector of claude.ai, or a plugin's server | Add the same service as an MCP server of the project, in `.mcp.json`, where the service has one. rein [asks you once](#approve-the-repositorys-mcp-servers) |
+| The same, only for you | In the project, add the server to your own Claude Code with `claude mcp add`, then run `rein bring add server <name>` |
+| Everything, once | Start with `--with-my-setup` |
 
-- **Commit what you put in the repository** when a team works there: members in their own [worktrees](worktrees.md) get
-  only what is committed. Everyone who uses the repository then has it, so look for keys and personal data first.
-- **An MCP server for everyone** goes in the `.mcp.json` at the repository's root, with each secret as `${NAME}`. rein
-  [asks each person once](#approve-the-repositorys-mcp-servers).
+Write each secret of `.mcp.json` as `${NAME}`, and set that variable in your terminal.
 
-## What still gets in
+## Start with your own setup
 
-**From the repository:** its `CLAUDE.md`, rules, skills, commands, agents, hooks and `.rein/` folder, and the plugins its
-settings turn on, without their MCP servers. rein's built-in personas, the hub and the team tools work as usual. So do the
-project's board, specs, notes, facts, research and decision records, also when the project keeps them outside the
-repository.
+```sh
+rein --with-my-setup --developer               # one session
+rein team <name> --with-my-setup               # a team
+```
 
-**From you,** because a session needs it, or because it only holds something back:
+- `--with-my-setup` counts for that start. For a team it lasts while the team runs: `resume`, `refresh` and `add` follow it.
+- **Not isolated**, in the project's settings in the menu, is for every start of the project on your machine. You can change
+  it only from your own terminal. A team file cannot turn isolation off.
+- **A resume goes on as the conversation began.** A conversation that began isolated cannot be resumed with
+  `--with-my-setup`: start a new one.
+- **Where isolation cannot be:** in a folder whose `.claude/` is your own Claude Code folder, such as your home folder, the
+  session starts with your own setup and says so.
+
+## What passes from your settings
+
+These pass because a session needs them, or because they only hold something back:
 
 | What | From |
 |---|---|
@@ -175,18 +154,14 @@ rein takes a `settings.local.json` as yours when the folder is in a git reposito
 link leads to it. Otherwise it takes only what restricts from it: no `allow` rule and no answer to the warning. An account
 or a key in that file is never used: the session uses your own account, and the start says so.
 
-A member on [opencode](opencode.md) gets the context files of this project, none of your preferences and none of the
-repository's MCP servers.
-
-**What you type** for the session passes, and the start of a single session lists it: `--mcp-config`, `--plugin-dir`,
-`--plugin-url`, `--add-dir`, `--settings`, `--agents` and `--chrome`.
-
-**What nothing can stop:**
+## What nothing can keep out
 
 - Your company's policies, with their `CLAUDE.md` and required plugins. Where the company has its own file of MCP servers,
   that file decides which servers start.
 - Facts that Claude Code adds by itself, such as your git user name, your account's e-mail and a description of the system.
 - A message from another of your Claude sessions.
+- **What you type** for the session: `--mcp-config`, `--plugin-dir`, `--plugin-url`, `--add-dir`, `--settings`, `--agents`
+  and `--chrome`. The start of a single session lists it.
 
 ## Approve the repository's MCP servers
 
@@ -234,7 +209,7 @@ Let the sessions of this project start "repo-server" (the 7 lines above)?
 ## In the background
 
 ```sh
-rein --repo-only --developer --bg --safe
+rein --developer --bg --safe
 ```
 
 A single session started with `--bg` is isolated as any other, with your guards and the check for passwords of `.env`.
@@ -276,11 +251,11 @@ not tried.
 
 | The message is about | Do this |
 |---|---|
-| Your own Claude Code folder (you are in your home folder) | Start in a repository |
-| A rule or a path of your settings that rein cannot tell the meaning of | Correct it in the file that rein names |
+| A rule or a path of your settings that rein cannot tell the meaning of | Correct it in the file that rein names, or start with `--with-my-setup` |
 | A persona of yours that the repository's team names, or that a session asks for | Start a team of your own with it, or run the `rein team add` line that rein shows. Or copy its file to `.rein/personas/<lang>/` |
 | `--interactive` or `--setting-sources` | Leave that flag out |
-| `--bg` or `--background` with the permission checks off | Start with `--safe` or `--mode acceptEdits`, or leave `--repo-only` out. See [In the background](#in-the-background) |
+| `--bg` or `--background` with the permission checks off | Start with `--safe` or `--mode acceptEdits`, or add `--with-my-setup`. See [In the background](#in-the-background) |
+| `"repoOnly"` in a team file | Take the field out: every team starts isolated |
 | `--tmux` | Leave the flag out. It happens when rein passes a server, or any text of your settings, in a temporary file that it deletes when the session ends |
 
 Two more cases do not stop the start:

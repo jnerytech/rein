@@ -36,6 +36,7 @@ rein context [...]          Show, write with Claude (new) and edit your context 
 rein project store [...]    Show or move where rein keeps this project's files (see Project files)
 rein profile [...]          Keep your gateway profiles (see Gateway profiles)
 rein memory [...]           Answer the preferences and facts that wait for your yes (see Team notes)
+rein bring [add|remove]     Choose what of your own setup comes into this project (see Isolation)
 rein secret [...]           Use the passwords of .env without reading them (see Passwords of .env)
 rein note [<subject>]       Inside a session: write a note of the project (see Team notes)
 rein log [on|off] [rein|claude]
@@ -55,7 +56,7 @@ rein setup facts|save|show  What a Claude session runs to draft your setup: noth
 | `--persona <name>` | O mesmo que `--<name>` |
 | `--lang <tag>`, `--pt` | Seu idioma (padrão `en`, ou `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas e prompts são em inglês; o idioma é o em que o Claude responde, o dos menus e o das cópias ([Uma cópia para ler](personas.md#uma-cópia-para-ler)). Sem ele, o Claude responde no idioma em que você escreve ([Idioma das respostas](#idioma-das-respostas)). Sem persona e sem outro argumento, qualquer uma das flags abre o [menu](#modo-interativo) nesse idioma. Uma tag que o rein não tem cai para uma com o mesmo idioma, sem diferenciar maiúsculas nem região (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), e depois para `en`, com um aviso |
 | `--safe` | Mantém os pedidos de permissão normais do Claude (o mesmo que `--mode default`) |
-| `--repo-only` | Inicia uma sessão ou equipe isolada: o contexto vem só do repositório, e as suas instruções, skills, agentes, plugins e servidores MCP ficam de fora ([Sessões isoladas](repo-only.md)) |
+| `--with-my-setup` | Inicia uma sessão ou equipe com as suas instruções, skills, agentes, plugins e servidores MCP. Sem ela, o início é [isolado](isolation.md) |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` ([o que cada um faz](#modos-de-permissão)) |
 | `-i`, `--interactive` | Abre o menu, mesmo com outros argumentos |
 | `--list` | Lista as personas, com o modelo e o effort de cada [tier de custo](#tiers-de-custo) e onde trabalha um membro de equipe com cada uma |
@@ -166,10 +167,10 @@ rein team --members developer,reviewer --mode auto
 ```
 
 - **O que vimos.** Duas equipes pequenas numa conta Claude Max, com o Claude Code 2.1.358, Opus e Sonnet, e
-  `--repo-only`. Elas escreveram código e testes, instalaram um pacote do npm, apagaram uma pasta, juntaram as mudanças
+  sessões isoladas. Elas escreveram código e testes, instalaram um pacote do npm, apagaram uma pasta, juntaram as mudanças
   e fizeram push para um repositório na mesma máquina. Nada pediu permissão e nada foi recusado.
 - **O que não vimos.** Uma recusa e o que a equipe faz depois dela, trabalho grande, membros no opencode, macOS e
-  Windows, e trabalho sem `--repo-only`, em que as suas regras de permissão também valem.
+  Windows, e trabalho com `--with-my-setup`, em que toda a sua configuração também vale.
 
 Da [página do Claude Code sobre modos de permissão](https://code.claude.com/docs/en/permission-modes), não dos nossos testes:
 
@@ -322,7 +323,7 @@ Para mudar isso:
 - A própria variável `CLAUDE_CODE_AUTO_COMPACT_WINDOW` do Claude Code tem precedência sobre a flag.
 
 **O que atravessa uma compactação.** Uma sessão avulsa com persona, dentro de um projeto, e toda sessão de equipe no Claude
-Code recebem duas coisas do rein, também com `--repo-only`:
+Code recebem duas coisas do rein, [isoladas](isolation.md) ou não:
 
 - Antes dela, instruções para o resumo: copiar com exatidão caminhos, ids de commit e nomes, manter o seu pedido e as suas
   aprovações com as suas palavras, e listar o que já foi feito fora da pasta. O que você digita depois de `/compact` vem
@@ -342,8 +343,8 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
   primeira e o menu começa nela.
 - **Configurar este projeto com o Claude**: abre o Claude Code aqui com a skill `/rein:setup` do rein já rodando. O
   Claude olha o projeto, faz algumas perguntas e rascunha uma equipe ou uma sessão, com as instruções do projeto. Ele
-  pergunta antes de rodar um comando. Para uma equipe, também sugere uma [equipe isolada](repo-only.md), que deixa de fora
-  a sua configuração pessoal. Quando você sai com `/exit`, o rein mostra o plano: aplicar, mudar com o Claude (a mesma
+  pergunta antes de rodar um comando. O que ele configura é [isolado](isolation.md), como todo início, e ele pode sugerir o que trazer
+  da sua própria configuração. Quando você sai com `/exit`, o rein mostra o plano: aplicar, mudar com o Claude (a mesma
   conversa abre de novo), apagar ou decidir depois. Nada é configurado antes do seu sim. Num projeto ainda sem
   instruções esta linha é a primeira, e o menu começa nela até você escolher outra; nos demais ela vem depois de
   **Equipe**. A skill também existe na líder de uma equipe e numa sessão com persona: digite `/rein:setup`.

@@ -36,6 +36,7 @@ rein context [...]          Show, write with Claude (new) and edit your context 
 rein project store [...]    Show or move where rein keeps this project's files (see Project files)
 rein profile [...]          Keep your gateway profiles (see Gateway profiles)
 rein memory [...]           Answer the preferences and facts that wait for your yes (see Team notes)
+rein bring [add|remove]     Choose what of your own setup comes into this project (see Isolation)
 rein secret [...]           Use the passwords of .env without reading them (see Passwords of .env)
 rein note [<subject>]       Inside a session: write a note of the project (see Team notes)
 rein log [on|off] [rein|claude]
@@ -55,7 +56,7 @@ rein setup facts|save|show  What a Claude session runs to draft your setup: noth
 | `--persona <name>` | Same as `--<name>` |
 | `--lang <tag>`, `--pt` | Your language (default `en`, or `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas and prompts are English; the language is the one Claude answers in, the menus' and the copies' ([A copy to read](personas.md#a-copy-to-read)). Without it, Claude answers in the language you write in ([Answer language](#answer-language)). With no persona and no other argument, either flag opens the [menu](#interactive-mode) in that language. A tag rein lacks falls back to one with the same language, ignoring case and region (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), then to `en` with a warning |
 | `--safe` | Keep Claude's normal permission prompts (same as `--mode default`) |
-| `--repo-only` | Start an isolated session or team: its context comes from the repository alone, and your own instructions, skills, agents, plugins and MCP servers stay out ([Isolated sessions](repo-only.md)) |
+| `--with-my-setup` | Start a session or team with your own instructions, skills, agents, plugins and MCP servers. Without it, a start is [isolated](isolation.md) |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` ([what each one does](#permission-modes)) |
 | `-i`, `--interactive` | Open the menu, even with other arguments |
 | `--list` | List personas, with their model and effort in each [cost tier](#cost-tiers) and where a team member with each one works |
@@ -160,10 +161,10 @@ rein team --members developer,reviewer --mode auto
 ```
 
 - **What we saw.** Two small teams on a Claude Max account, with Claude Code 2.1.358, Opus and Sonnet, and
-  `--repo-only`. They wrote code and tests, installed an npm package, deleted a folder, merged, and pushed to a
+  isolated sessions. They wrote code and tests, installed an npm package, deleted a folder, merged, and pushed to a
   repository on the same machine. Nothing asked for permission and nothing was refused.
 - **What we did not see.** A refusal and what a team does after one, large work, members on opencode, macOS and
-  Windows, and work without `--repo-only`, where your own permission rules apply too.
+  Windows, and work with `--with-my-setup`, where all your own setup applies too.
 
 From [Claude Code's page on permission modes](https://code.claude.com/docs/en/permission-modes), not from our trials:
 
@@ -315,7 +316,7 @@ To change it:
 - Claude Code's own `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable takes precedence over the flag.
 
 **What goes through a compaction.** A single session with a persona, inside a project, and every team session on Claude
-Code get two things from rein, also with `--repo-only`:
+Code get two things from rein, [isolated](isolation.md) or not:
 
 - Before it, instructions for the summary: copy paths, commit ids and names exactly, keep your request and approvals in
   your words, and list what was already done outside the folder. What you type after `/compact` comes first. Claude Code
@@ -335,7 +336,7 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
   menu starts on it.
 - **Set up this project with Claude**: opens Claude Code here with rein's skill `/rein:setup` running. Claude looks at
   the project, asks a few questions and drafts a team or a session, with the project's instructions. It asks before it
-  runs a command. For a team it also suggests an [isolated team](repo-only.md), which leaves your own setup out. When you
+  runs a command. What it sets up is [isolated](isolation.md), as every start is, and it can suggest what to bring in from your own setup. When you
   leave it with `/exit`, rein shows the plan: apply it, change it with Claude (the same conversation opens again),
   delete it or decide later. Nothing is set up before your yes. In a project with no instructions yet this row is the
   first one, and the menu starts on it until you choose another; elsewhere it comes after **Team**. The skill is also

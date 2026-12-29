@@ -72,7 +72,7 @@ rein team --members developer,reviewer   # uma líder aqui, dois membros em segu
 - Uma equipe precisa do [tmux](https://github.com/tmux/tmux/wiki). O `/leave` na líder a deixa rodando e o `rein team attach` volta.
   O `/exit` encerra só a líder, o `rein team stop` a equipe, o `rein team resume <name>` a traz de volta ([Equipes](teams.md#onde-a-líder-roda)).
 - Qualquer outra coisa que você digitar vai para o `claude`: `rein --debugger --model opus "why does the build fail?"`.
-- Para deixar a sua configuração fora de um projeto, acrescente `--repo-only`, que a isola ([o que isso faz e não faz](repo-only.md)).
+- Uma sessão começa com a configuração do projeto, não com a sua. `rein bring` traz as suas coisas ([Isolamento](isolation.md)).
 - As sessões são impedidas de ler por acidente as senhas do seu `.env` ([o que isso não impede](secrets.md)).
 
 ## Como uma equipe funciona
@@ -121,7 +121,7 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | --- | --- |
 | [Uso](usage.md) | Opções, modelo e effort, tiers de custo, Remote Control, compactação, o menu, nomes de sessão, variáveis de ambiente |
 | [Contas e gateways](accounts.md) | Que conta cada sessão usa, gateways, chaves, proxies e certificados |
-| [Sessões isoladas](repo-only.md) | `--repo-only`: sessões e equipes que tiram o contexto só do repositório |
+| [Isolamento](isolation.md) | O que uma sessão recebe, `rein bring`, `--with-my-setup` |
 | [Senhas do .env](secrets.md) | Uma sessão usa uma senha sem lê-la, e o que isso não impede |
 | [Personas](personas.md) | A lista completa, suas próprias personas, por que `--append-system-prompt` |
 | [Contexto do projeto](project-context.md) | Arquivos de contexto que contam a toda persona sobre o seu projeto |

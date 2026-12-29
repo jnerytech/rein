@@ -126,7 +126,7 @@ Before the team opens, rein may ask you to accept preferences and facts that ses
 Before launching, rein shows a summary: a table with each session's persona, model·effort (`*` marks the
 persona's value in the team's tier) and compaction window (`400k`; `claude's` when rein passes none), the
 tier (`Cost tier: medium.`), where the members work and, with worktrees, the folder they are made in (or why
-there are none), how the session names are formed, whether the team is [isolated](repo-only.md) and what that leaves out, the recruits' choices (dynamic team), the permission mode, what language Claude answers in (`Claude answers in: the language you write in.`) and, for a team you chose to save, `Will be
+there are none), how the session names are formed, whether the team is [isolated](isolation.md) and what that leaves out, the recruits' choices (dynamic team), the permission mode, what language Claude answers in (`Claude answers in: the language you write in.`) and, for a team you chose to save, `Will be
 saved as "<name>" … on Launch or Cancel (Ctrl+C saves nothing).` Then it asks:
 
 | Choice | What it does |
@@ -385,8 +385,7 @@ check and, in our two trials, never stopped to ask: see [Permission modes](usage
 ([Where members work](worktrees.md#where-members-work-git-worktrees)), `--save <name>` (in a git project it saves in the repository's `.rein/teams`, with the
 rest of the project's files; elsewhere, or when the project keeps its files outside the repository, in `~/.config/rein/teams`.
 `--project` and `--user` choose the place, and work only with `--save`), and `--print-cmd` to see the commands without starting anything.
-`--repo-only` keeps your own instructions, skills and MCP servers out of every session ([Use only what the repository
-gives](repo-only.md)).
+`--with-my-setup` starts the team with your own setup. Without it, every session is [isolated](isolation.md).
 `--dynamic` makes a [dynamic team](team-lifecycle.md#dynamic-teams), with `--max`, `--allow` and
 `--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `--profile <name>`, `--profiles
 <persona|member>=<name>,...` and `--no-env` choose [gateway profiles](profiles.md#profiles-in-a-team); `--quota`,
@@ -671,8 +670,7 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
 
 A member can run on opencode, with `"program": "opencode"`: see [Start a team with one](opencode.md#start-a-team-with-one).
 
-With `"repoOnly": true`, the team takes its context from the repository alone. When the file is the repository's, rein
-asks you at each start: see [From a saved team](repo-only.md#from-a-saved-team).
+A team file cannot turn [isolation](isolation.md) off. A file that has a `"repoOnly"` field is refused: take the field out.
 
 ## Requirements and limits
 

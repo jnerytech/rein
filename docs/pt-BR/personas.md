@@ -159,7 +159,7 @@ stderr toda vez que roda, quando:
 - `name:` está ausente, ou não é o nome do arquivo;
 - o nome não são letras minúsculas, números e hífens, começando por uma letra ou um número;
 - o nome é uma flag do rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `no-env`, `no-translate`, `persona`,
-  `plain`, `print-cmd`, `profile`, `pt`, `repo-only`, `safe`, `translate`, `version`) ou do Claude Code, que o rein repassa (como
+  `plain`, `print-cmd`, `profile`, `pt`, `safe`, `translate`, `version`, `with-my-setup`) ou do Claude Code, que o rein repassa (como
   `model`, `permission-mode`, `settings` ou `add-dir`, e as flags que a ajuda dele não mostra). O rein conhece as flags do
   Claude Code 2.1.358: uma que uma versão posterior acrescente ainda pode ser nome de persona até o rein ser atualizado;
 - não há prompt depois do frontmatter.

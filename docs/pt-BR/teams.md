@@ -126,7 +126,7 @@ Antes de a equipe abrir, o rein pode pedir que você aceite preferências e fato
 Antes de iniciar, o rein mostra um resumo: uma tabela com a persona, o modelo·effort (`*` marca o valor da
 persona no tier da equipe) e a janela de compactação (`400k`; `do claude` quando o rein não passa nenhuma) de cada sessão, o
 tier (`Tier de custo: medium.`), onde os membros trabalham e, com worktrees, a pasta em que são criadas (ou por que
-não há), como os nomes de sessão são formados, se a equipe é [isolada](repo-only.md) e o que isso deixa de fora, as escolhas dos recrutas (equipe dinâmica), o modo de permissão, em que idioma o Claude responde (`O Claude responde em: o idioma em que você escrever.`) e, para uma equipe que você escolheu salvar, `Será
+não há), como os nomes de sessão são formados, se a equipe é [isolada](isolation.md) e o que isso deixa de fora, as escolhas dos recrutas (equipe dinâmica), o modo de permissão, em que idioma o Claude responde (`O Claude responde em: o idioma em que você escrever.`) e, para uma equipe que você escolheu salvar, `Será
 salva como "<name>" … ao Iniciar ou Cancelar (Ctrl+C não salva).` Depois pergunta:
 
 | Escolha | O que faz |
@@ -387,8 +387,7 @@ Em `auto` um membro não para: ele é recusado e avisa a líder.
 ([Onde os membros trabalham](worktrees.md#onde-os-membros-trabalham-git-worktrees)), `--save <name>` (num projeto git salva no `.rein/teams` do repositório, com os
 outros arquivos do projeto; nos demais casos, ou quando o projeto guarda os arquivos fora do repositório, em `~/.config/rein/teams`.
 `--project` e `--user` escolhem o lugar, e só funcionam com `--save`), e `--print-cmd` para ver os comandos sem iniciar nada.
-`--repo-only` deixa as suas instruções, skills e servidores MCP fora de toda sessão ([Usar só o que o repositório
-traz](repo-only.md)).
+`--with-my-setup` inicia a equipe com a sua própria configuração. Sem ela, toda sessão é [isolada](isolation.md).
 `--dynamic` faz uma [equipe dinâmica](team-lifecycle.md#equipes-dinâmicas), com `--max`, `--allow` e
 `--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `--profile <name>`, `--profiles
 <persona|member>=<name>,...` e `--no-env` escolhem os [perfis de gateway](profiles.md#perfis-numa-equipe); `--quota`,
@@ -675,8 +674,7 @@ Um arquivo de equipe com uma chave `coordinator`, ou com uma `persona` em `lead`
 
 Um membro pode rodar no opencode, com `"program": "opencode"`: veja [Iniciar uma equipe com um](opencode.md#iniciar-uma-equipe-com-um).
 
-Com `"repoOnly": true`, a equipe tira o contexto só do repositório. Quando o arquivo é do repositório, o rein pergunta a
-cada início: veja [A partir de uma equipe salva](repo-only.md#a-partir-de-uma-equipe-salva).
+Um arquivo de equipe não consegue desligar o [isolamento](isolation.md). Um arquivo com o campo `"repoOnly"` é recusado: tire o campo.
 
 ## Requisitos e limites
 

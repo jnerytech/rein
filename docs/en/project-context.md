@@ -197,7 +197,8 @@ The first time you open a session or start a team where `all.md` or a persona's 
 content rein has not shown you, it says so (`The repository adds project context …`) and remembers it in
 `project.json`, so switching between worktrees does not repeat it. It does not stop the session.
 
-With [`--repo-only`](repo-only.md), a session gets the context files of the repository alone, and none of yours.
+An [isolated](isolation.md) session, which is the default, gets the context files of this project. Your files for every
+project stay out until you bring them in, for example with `rein bring add instructions all.md`.
 
 ## Setting a project up, in a team
 

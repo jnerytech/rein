@@ -127,7 +127,7 @@ says it. `rein secret run` still hides the values, and rein gives the session pe
 - **Not stopped:** a message that holds a password, `source .env`, `sh -c "cat .env"`, a script, and a search of the
   whole folder.
 
-An [isolated](repo-only.md) session with a [guard of yours](repo-only.md#your-guards) keeps all hooks on, those of the
+An [isolated](isolation.md) session with a [guard of yours](isolation.md#your-guards) keeps all hooks on, those of the
 repository too.
 
 ## What it does not stop

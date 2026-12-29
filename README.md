@@ -72,7 +72,7 @@ rein team --members developer,reviewer   # a lead here, two members in the backg
 - A team needs [tmux](https://github.com/tmux/tmux/wiki). `/leave` in the lead keeps it running and `rein team attach` comes
   back. `/exit` ends only the lead, `rein team stop` the team, `rein team resume <name>` brings it back ([Teams](docs/en/teams.md#where-the-lead-runs)).
 - Anything else you type goes to `claude`: `rein --debugger --model opus "why does the build fail?"`.
-- To keep your own setup out of a project, add `--repo-only`, which isolates it ([what that does and does not](docs/en/repo-only.md)).
+- A session starts with the project's setup, not yours. `rein bring` brings your things in ([Isolation](docs/en/isolation.md)).
 - Sessions are kept from reading your `.env` passwords by accident ([what it does not stop](docs/en/secrets.md)).
 
 ## How a team works
@@ -121,7 +121,7 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | --- | --- |
 | [Usage](docs/en/usage.md) | Options, model and effort, cost tiers, Remote Control, compaction, the menu, session names, environment variables |
 | [Accounts and gateways](docs/en/accounts.md) | Which account each session uses, gateways, keys, proxies and certificates |
-| [Isolated sessions](docs/en/repo-only.md) | `--repo-only`: sessions and teams that take their context from the repository alone |
+| [Isolation](docs/en/isolation.md) | What a session gets, `rein bring`, `--with-my-setup` |
 | [Passwords of .env](docs/en/secrets.md) | A session uses a password without reading it, and what that does not stop |
 | [Personas](docs/en/personas.md) | The full list, your own personas, why `--append-system-prompt` |
 | [Project context](docs/en/project-context.md) | Context files that tell every persona about your project |
