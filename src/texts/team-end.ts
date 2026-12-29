@@ -13,7 +13,8 @@ export const teamEndEn = {
     leadStillUp: 'The lead is still running in tmux. End it from your own terminal:',
     /** A lead rein did not put in a tmux session of its own is the person's to close. */
     butLead: (run: string, members: number): string => {
-      const counted = members ? `: ${members} member${members === 1 ? '' : 's'} stopped` : '';
+      const ended = `${members} member${members === 1 ? '' : 's'} stopped`;
+      const counted = members ? `: ${ended}` : '';
       return `Team ${run} is stopped, except for its lead${counted}.`;
     },
     leadOpen: (folder: string): string => `The lead is still open. It runs outside rein's tmux sessions, so rein does not close it: it is in the terminal, or the pane of your own tmux, where you started it (folder ${folder}).`,
