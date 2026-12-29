@@ -291,7 +291,8 @@ pedem.
 **Seus próprios templates.** Ponha `board.md` ou `spec.md` em `.rein/templates/` do projeto para trocar os do rein,
 em qualquer idioma. No board, o rein preenche `{{RUN}}` e `{{DATE}}`. Um arquivo por trás de um link simbólico, ou
 fora de `.rein/`, não é usado: o rein diz qual e usa o próprio. Os templates do rein estão em
-[`templates/`](../../templates/pt-BR), em inglês e em português; uma equipe recebe os do seu idioma.
+[`templates/`](../../templates/pt-BR), em inglês e em português; uma equipe recebe os do seu idioma,
+mas o `spec.md` em inglês quando ela escreve as specs em inglês.
 
 Algumas coisas a líder escreve ela mesma: um plano, um handoff, um relatório, notas ou outro texto Markdown que não
 vale uma delegação. É o prompt dela, não uma trava, que manda deixar o código do produto (fonte, testes, configuração
@@ -482,7 +483,9 @@ PowerShell: veja [os comandos impressos](usage.md#opções).
 que cada membro recebe) são em inglês, que é o que um modelo lê melhor. Sem uma escolha, a líder e os membros respondem
 no idioma em que você escreve. `--lang`, ou `lang` no arquivo da equipe, define o idioma em que respondem e
 o do que o rein imprime, como numa sessão avulsa (veja [Idioma das respostas](usage.md#idioma-das-respostas)),
-então `--lang pt` dá a equipe inteira em português para você.
+então `--lang pt` dá a equipe inteira em português para você. Só as specs, os relatórios de pesquisa e as notas novas são
+escritos em inglês, porque o [`rein read --pt` traduz para você](read.md#ler-em-português). Com a tradução desligada no
+projeto, a equipe os escreve como qualquer outro texto; uma que está aberta pega a mudança quando as sessões recomeçam.
 
 **Modelo e effort por sessão.** Sem `--model`/`--effort`, cada sessão roda com o que a persona dela tem
 no [tier de custo](usage.md#tiers-de-custo) da equipe. Em `medium`, o padrão,

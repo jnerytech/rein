@@ -411,6 +411,8 @@ export interface PrepareExtras {
   cwd?: string;
   /** A team's folder, which `cwd` differs from for a member in a worktree. */
   teamFolder?: string;
+  /** The language of the spec template, when it is not the session's (ADR 0034, section 7). */
+  specLang?: string;
   /** Where the user's context files are found from (default: `process.env`). */
   env?: NodeJS.ProcessEnv;
   /**
@@ -463,7 +465,7 @@ function personaPrompt(catalog: PersonaCatalog, id: string, options: LaunchOptio
   // And nothing is written in .rein/research before git leaves it out (ADR 0011, section 2).
   if (variant.body.includes('{{RESEARCH_DIR}}') && paths.research === join(paths.root, REIN_DIR, 'research')) prepareSelfIgnored(paths.root, 'research');
   // Only a persona that names the spec template hears that the project's own is not used.
-  const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', options.lang) : undefined;
+  const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', extras.specLang ?? options.lang) : undefined;
   const refused = spec && templateWarning(spec, options.lang);
   if (refused) printErr(`rein: ${refused}`);
   const rendered = renderPersona(variant.body, {

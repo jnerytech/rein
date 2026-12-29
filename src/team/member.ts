@@ -4,6 +4,7 @@ import { UsageError } from '../errors.js';
 import { DEFAULT_LANG, type LaunchOptions } from '../options.js';
 import { isRepoSpecsDir } from '../storage.js';
 import { projectPaths } from '../project.js';
+import { isTranslated } from '../project-answers.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
 import { catalogWorkspace } from './workspace.js';
@@ -94,8 +95,26 @@ export const researchFolder = (run: TeamRun, env: NodeJS.ProcessEnv = process.en
  */
 export const refusesPrompts = (permission: string): boolean => permission === 'auto';
 
+/**
+ * Whether the team writes its specs, research and notes in English (ADR 0034, section 7): only where the person has `rein read`
+ * translate them. Elsewhere they could not read what the team writes.
+ */
+const writesEnglish = (run: TeamRun, env: NodeJS.ProcessEnv = process.env): boolean => isTranslated(run.options.lang, run.cwd, env);
+
+/** The language of the spec template a session of the team gets. */
+export const specLang = (run: TeamRun, env: NodeJS.ProcessEnv = process.env): string => (writesEnglish(run, env) ? DEFAULT_LANG : run.options.lang);
+
+/** Where the reports are, and whether the team writes its documents in English. */
+interface TeamDocuments {
+  research?: string;
+  english?: boolean;
+}
+
+/** Both, for the sessions of `run`. */
+export const teamDocuments = (run: TeamRun, env: NodeJS.ProcessEnv = process.env): TeamDocuments => ({ research: researchFolder(run, env), english: writesEnglish(run, env) });
+
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
-export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false, notes?: string, research = researchFolder(run)): string {
+export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false, notes?: string, { research = researchFolder(run), english = false }: TeamDocuments = {}): string {
   const others = teammateLines(run, catalog, member);
   const onAnother = member.program !== undefined;
   // Only a member on another program writes through a file: the block for Claude Code has no such names.
@@ -123,7 +142,8 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
   const tracked = commits ? `\n\n${teamText('team-specs-tracked', { ROOT: dirname(dirname(specs)) })}` : '';
   // Not for a member on another program, which reads no note (ADR 0023, section 1e).
   const kept = notes && !onAnother ? `\n\n${notesText(notes)}` : '';
-  return `${preamble}${tracked}${kept}\n\n${teamWorkflow(run, sharesFolder(run, catalog))}`;
+  const language = english ? `\n\n${teamText('team-documents-english')}` : '';
+  return `${preamble}${tracked}${language}${kept}\n\n${teamWorkflow(run, sharesFolder(run, catalog))}`;
 }
 
 /** What a session is told of the team's notes, in the folder `notes` (ADR 0023, section 1c). */
@@ -201,7 +221,7 @@ function worktreesLine(run: TeamRun, shared: boolean): string {
  * The lead's `{{TEAM}}`: the run and, for each member, its session name and how to open it
  * (`host` is the ports' host, used for members recorded in its kind).
  */
-export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: string, resume?: ResumeNote, host?: SessionHost, notes?: string, research = researchFolder(run)): string {
+export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: string, resume?: ResumeNote, host?: SessionHost, notes?: string, { research = researchFolder(run), english = false }: TeamDocuments = {}): string {
   const lang = run.options.lang;
   const active = activeMembers(run);
   const shared = sharesFolder(run, catalog);
@@ -234,6 +254,7 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
     worktreesLine(run, shared),
     ...(refusesPrompts(run.options.permission) ? [teamText('team-description-refused')] : []),
     ...(run.options.dynamic ? ['', dynamicPolicy(run)] : []),
+    ...(english ? ['', teamText('team-documents-english')] : []),
     ...(notes ? ['', notesText(notes), teamText('team-notes-lead', { RUN: run.run })] : []),
     '',
     teamWorkflow(run, shared),

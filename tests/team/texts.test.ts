@@ -42,6 +42,8 @@ function everyText(lang: string, personas: PersonaCatalog = catalog): string[] {
     memberPreamble(run, run.members[0]!, personas, BOARD),
     memberPreamble(solo, solo.members[0]!, personas, BOARD),
     teamDescription(run, personas, BOARD),
+    memberPreamble(run, run.members[0]!, personas, BOARD, false, undefined, { english: true }),
+    teamDescription(run, personas, BOARD, undefined, undefined, undefined, { english: true }),
     teamDescription(makeRun(lang, {}, []), personas, BOARD),
     teamDescription(run, personas, BOARD, note),
     teamDescription(makeRun(lang, { dynamic: { max: 4, allow: ['developer'] } }), personas, BOARD),

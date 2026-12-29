@@ -88,8 +88,8 @@ describe('member sessions', () => {
   it('say to the lead and to members where the research reports are', () => {
     const run = makeRun();
     const line = 'Research reports: /reports/ (list it before a research';
-    expect(memberPreamble(run, run.members[0]!, catalog, BOARD, false, undefined, '/reports')).toContain(line);
-    expect(teamDescription(run, catalog, BOARD, undefined, undefined, undefined, '/reports')).toContain(line);
+    expect(memberPreamble(run, run.members[0]!, catalog, BOARD, false, undefined, { research: '/reports' })).toContain(line);
+    expect(teamDescription(run, catalog, BOARD, undefined, undefined, undefined, { research: '/reports' })).toContain(line);
     // Worked out from the run's project when the caller passes none.
     expect(memberPreamble(run, run.members[0]!, catalog, BOARD)).toMatch(/Research reports: .+research\/ \(list it/);
   });

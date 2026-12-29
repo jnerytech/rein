@@ -4,6 +4,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isAccountVar } from '../../src/connection.js';
+import { saveTranslation } from '../../src/project-answers.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { recordLogin } from '../../src/team/opencode/consent.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
@@ -351,4 +352,23 @@ describe('tmuxEnv', () => {
     expect(tmuxEnv({ ...account, PATH: '/bin' })).toEqual({ PATH: '/bin' });
     expect(tmuxEnv({ PATH: '/bin' })).toEqual({ PATH: '/bin' });
   });
+});
+
+// ADR 0034, section 7.
+it('asks the lead and the members to write documents in English only where the person has them translated', () => {
+  const base = realpathSync(tmpDir('rein-documents-'));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+  const { runs, sessions } = realPorts(env);
+  const ports: TeamPorts = { ...fakePorts(new Date('2026-12-29T12:00:00Z'), env), runs, sessions };
+  const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+  startTeam({ ...teamFromPersonas(['pm']), lang: 'pt-BR' }, 'team', catalog, { cwd }, ports);
+  const run = runs.read('shop-team-01');
+  const prompts = () => [leadArgs(run, catalog, undefined, undefined, ports), memberArgs(run, run.members[0]!, catalog, undefined, undefined, ports)].map((args) => systemPrompt(args));
+  for (const prompt of prompts()) expect(prompt).toContain('## Documents in English');
+  expect(prompts()[1]).toContain(join('templates', 'en', 'spec.md'));
+  saveTranslation(cwd, { off: true }, env);
+  for (const prompt of prompts()) expect(prompt).not.toContain('## Documents in English');
+  expect(prompts()[1]).toContain(join('templates', 'pt-BR', 'spec.md'));
 });

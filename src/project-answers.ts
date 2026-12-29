@@ -1,5 +1,6 @@
 /** The answers the user gave about a project, and the profiles saved for it, kept in its private record (ADR 0012, section 6; ADR 0018). */
 import { projectName } from './context.js';
+import { matchLang } from './lang.js';
 import { type TeamProfileChoice, type AcceptedProfile, type AcceptedAccount, type AcceptedConnection, originRemote, recordFile, readRecord, writeRecord, lookupProject } from './project.js';
 
 const isNames = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -45,6 +46,11 @@ export function translationChoice(cwd: string, env: NodeJS.ProcessEnv = process.
   const found: unknown = readRecord(recordFile(env, lookupProject(cwd, env).key))?.translation;
   const { off, places } = (typeof found === 'object' && found !== null ? found : {}) as { off?: unknown; places?: unknown };
   return { off: off === true, places: isNames(places) ? places : [] };
+}
+
+/** Whether `rein read` translates the documents of the project `cwd` is in for a person whose language in rein is `lang`. */
+export function isTranslated(lang: string, cwd: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return matchLang(lang, ['en', 'pt-BR']) === 'pt-BR' && !translationChoice(cwd, env).off;
 }
 
 /** Changes what `change` names of it. */
