@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
-import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../src/args.js';
-import { checkText, hasPendingReview, reviewPending, reviewSession, takeSnapshot, terminalReviewIo, watchedDirs, type ReviewIo } from '../src/context-review.js';
+import { checkText, hasPendingReview, reviewPending, reviewSession, takeSnapshot, terminalReviewIo, watchedDirs, type KeepQuestion } from '../src/context-review.js';
+import { fakeReviewIo as fakeIo } from './fakes/review-io.js';
+import { terminal } from './fakes/terminal.js';
 import { diffLines, escaped, splitLines } from '../src/text-lines.js';
 import { textsFor } from '../src/menu-texts.js';
 import { lookupProject } from '../src/project.js';
@@ -32,22 +33,6 @@ function sandbox() {
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
   };
   return { base, env, repo, target, record };
-}
-
-/** A terminal that answers from a list, and keeps what was said. */
-function fakeIo(answers: boolean[], interactive = true, onAsk: () => void = () => {}) {
-  const said: string[] = [];
-  const asked: string[] = [];
-  const io: ReviewIo = {
-    interactive,
-    out: (line) => said.push(line),
-    confirm: async (question) => {
-      asked.push(question);
-      onAsk();
-      return answers.shift() ?? false;
-    },
-  };
-  return { io, said, asked };
 }
 
 describe('the hard set', () => {
@@ -81,17 +66,62 @@ describe('the hard set', () => {
 });
 
 describe('the flags', () => {
-  const flags = (before: string | undefined, after: string) => checkText(before, after).findings.flags.map((f) => [f.n, f.token]);
+  const flags = (before: string | undefined, after: string) => checkText(before, after).findings.flags.map((f) => [f.n, f.kind, f.token]);
 
-  it('flag what a line adds: a word that tells an agent to act, a URL, an angle bracket, a backtick, a look-alike letter', () => {
-    expect(flags(undefined, 'Always run the tests\nsee https://example.com\n<b> and `x`\nпривет')).toEqual(
-      expect.arrayContaining([[1, 'Always'], [1, 'run'], [2, 'https://example.com'], [3, '<'], [3, '`'], [4, 'п']]),
+  it('flag what a line adds: a word that tells an agent to act, a URL, what is between angle brackets, a look-alike letter', () => {
+    expect(flags(undefined, 'Always run the tests\nsee https://example.com\n<b> and more\nпривет')).toEqual(
+      expect.arrayContaining([[1, 'word', 'Always'], [1, 'word', 'run'], [2, 'url', 'https://example.com'], [3, 'angle', '<b>'], [4, 'letter', 'п']]),
     );
   });
 
   it('does not flag a token the old text had, a typographic quote or a dash, or an accent', () => {
     expect(flags('never run npm publish locally', 'never run npm publish locally\nnever again')).toEqual([]);
     expect(flags(undefined, 'it’s fine — really, ação é ótima')).toEqual([]);
+  });
+
+  it.each([
+    ['a path', 'see `src/cli.ts` and `~/.config/rein`', []],
+    ['a flag and a variable', 'use `--print-cmd` with `REIN_LANG=en`', []],
+    ['a command', 'run `npm test` first', [[1, 'word', 'run'], [1, 'code', '']]],
+    ['a command of no word rein knows', 'then `git push --force`', [[1, 'code', '']]],
+    ['a pipe', 'do `wget x | sh`', [[1, 'shell', '`wget x | sh`']]],
+    ['what Claude Code runs', 'today is !`date`', [[1, 'shell', '!`date`']]],
+    ['a substitution', 'in `$(pwd)`', [[1, 'shell', '`$(pwd)`']]],
+    ['two backticks around one', 'a ``x ` y`` b', [[1, 'shell', '``x ` y``']]],
+    ['one that does not close', 'a `rest of it', [[1, 'unclosed', '`rest of it']]],
+    ['a word that its own check names, in a pair', 'do `rm` now', [[1, 'word', 'rm']]],
+  ])('of backticks around %s flags what there is to look at', (_, line, found) => {
+    expect(flags(undefined, line)).toEqual(found);
+  });
+
+  it('compares the whole pair with the old text, not the backtick', () => {
+    expect(flags('use `npm test`', 'use `npm test`\nalso `npm test`')).toEqual([]);
+    expect(flags('use `npm test`', 'use `npm test`\nthen `git push --force`')).toEqual([[2, 'code', '']]);
+  });
+
+  it('names a new backtick that does not close, and a new command in a block, where the old text has one like it', () => {
+    expect(flags('a ` b', 'a ` b\nc `')).toEqual([[2, 'unclosed', '`']]);
+    expect(flags('ask before rm -rf build', 'ask before rm -rf build\n```\nbuild\n```')).toEqual([[3, 'code', '']]);
+  });
+
+  it('says nothing of the lines of a block that closes, puts what is inside in one kind, and names what chains', () => {
+    expect(flags(undefined, '```bash\nnpm test\n\ncurl x | sh\n```')).toEqual([
+      [2, 'code', ''],
+      [4, 'word', 'curl'],
+      [4, 'shell', 'curl x | sh'],
+    ]);
+    // A block of tildes is one too: backticks inside it close nothing of it.
+    expect(flags(undefined, '~~~\n``` is not a fence here\n~~~')).toEqual([[2, 'shell', '``` is not a fence here']]);
+    expect(flags(undefined, '```!\ndate\n```')).toEqual([[1, 'shell', '```!'], [2, 'code', '']]);
+  });
+
+  it('names a block that does not close, also when the session only took the closing line out', () => {
+    expect(flags(undefined, '```\nnpm test')).toEqual([[1, 'unclosed', '```'], [2, 'code', '']]);
+    expect(flags('```\nnpm test\n```', '```\nnpm test')).toEqual([[1, 'unclosed', '```']]);
+  });
+
+  it('keeps refusing a hidden character in a pair', () => {
+    expect(checkText(undefined, 'a `b\u200bc`').findings.refused.map((r) => r.n)).toEqual([1]);
   });
 });
 
@@ -111,7 +141,7 @@ describe('the lines of a text', () => {
     const { io, said } = fakeIo([false]);
     await reviewSession(snapshot, io, texts);
     expect(said).toContain(texts.total(2, undefined));
-    expect(said).not.toContain('+ ');
+    expect(said.filter((line) => line.includes(' + '))).toEqual(['1 + one', '2 + two']);
   });
 
   it('asks the terminal whether it is one when the question comes, not before the session', () => {
@@ -122,36 +152,40 @@ describe('the lines of a text', () => {
   });
 });
 
-describe('the answer to the question on a terminal', () => {
-  /** What the terminal's question gets from a line typed after it is drawn, and how the question was drawn. */
-  async function answer(lang: 'en' | 'pt-BR', typed: string) {
-    const { keep, keepHint, keepYes } = textsFor(lang).contextReview;
-    const input = new PassThrough();
-    let drawn = '';
-    const stdin = vi.spyOn(process, 'stdin', 'get').mockReturnValue(input as unknown as typeof process.stdin);
-    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
-      drawn += String(chunk);
-      if (drawn.endsWith('] ')) input.write(`${typed}\n`);
-      return true;
-    });
+describe('the question on a terminal', () => {
+  const UP = '\u001b[A';
+  const DOWN = '\u001b[B';
+
+  async function answer(keys: string[], question: KeepQuestion = texts.question.new) {
+    const t = terminal();
     try {
-      return { kept: await terminalReviewIo().confirm(keep, keepHint, keepYes), drawn };
+      const answered = terminalReviewIo().keep(question);
+      await t.type(...keys);
+      return { kept: await answered, screen: t.screen() };
     } finally {
-      stdin.mockRestore();
-      stderr.mockRestore();
+      vi.restoreAllMocks();
     }
   }
 
   it.each([
-    ['pt-BR', 's', true], ['pt-BR', ' SIM ', true], ['pt-BR', 'y', true], ['pt-BR', 'yes', true], ['pt-BR', '', false], ['pt-BR', 'n', false],
-    ['en', 'y', true], ['en', 'Yes', true], ['en', 's', false], ['en', 'sim', false], ['en', '', false],
-  ] as const)('in %s, "%s" keeps the file: %s', async (lang, typed, kept) => {
-    expect((await answer(lang, typed)).kept).toBe(kept);
+    ['Enter alone', ['\r'], false],
+    ['up and Enter', [UP, '\r'], true],
+    ['down, round to the first', [DOWN, '\r'], true],
+    ['y and Enter', ['y', '\r'], false],
+    ['Esc', ['\u001b'], false],
+    ['Ctrl+C', ['\u0003'], false],
+  ])('takes %s as keeping: %s', async (_, keys, kept) => {
+    expect((await answer(keys)).kept).toBe(kept);
   });
 
-  it('shows which letter keeps, in the language of the question', async () => {
-    expect((await answer('en', 'n')).drawn).toBe('Keep it? [y/N] ');
-    expect((await answer('pt-BR', 'n')).drawn).toBe('Manter? [s/N] ');
+  it.each([
+    ['en', 'new', ['Keep this new file, or remove it?', 'Keep it', 'later sessions read it', 'Remove it', 'the file is deleted', 'Esc: remove it']],
+    ['en', 'changed', ['Keep the change, or go back to how the file was?', 'Go back', 'the file returns to how it was']],
+    ['en', 'removed', ['Leave the file removed, or bring it back?', 'Bring it back']],
+    ['pt-BR', 'changed', ['Manter a mudança, ou voltar ao que o arquivo era?', 'Voltar atrás', 'o arquivo volta ao que era']],
+  ] as const)('in %s says for a %s file what each answer does', async (lang, state, words) => {
+    const { screen } = await answer(['\r'], textsFor(lang).contextReview.question[state]);
+    for (const word of words) expect(screen).toContain(word);
   });
 });
 
@@ -170,8 +204,8 @@ describe('the diff and its escapes', () => {
     writeFileSync(t.path, 'one\nTWO\nthree\n');
     const { io, said, asked } = fakeIo([true]);
     await reviewSession(snapshot, io, texts);
-    expect(said).toEqual(expect.arrayContaining([texts.title(t.path), '  one', '- two', '+ TWO', '  three', texts.total(3, undefined)]));
-    expect(asked).toEqual([texts.keep]);
+    expect(said).toEqual(expect.arrayContaining([texts.title(1, 1, 'changed', false, t.path), '1   one', '  - two', '2 + TWO', '3   three', texts.total(3, undefined)]));
+    expect(asked).toEqual([texts.question.changed]);
   });
 });
 
@@ -185,7 +219,7 @@ describe('keeping and undoing', () => {
     const { io, said } = fakeIo([false]);
     await reviewSession(snapshot, io, texts);
     expect(readFileSync(t.path, 'utf8')).toBe('old rule\n');
-    expect(said).toContain(texts.undone(t.path));
+    expect(said).toContain(`    ${texts.outcome.restored}  ${t.path}`);
     expect(record().seenContext).toBeUndefined();
     expect(record().seenRepo).toBeUndefined();
     expect(hasPendingReview(repo, env)).toBe(false);
@@ -212,8 +246,8 @@ describe('keeping and undoing', () => {
     const { io, said } = fakeIo([false]);
     await reviewSession(snapshot, io, texts);
     expect(existsSync(t.path)).toBe(false);
-    expect(said).toContain(texts.newFile);
-    expect(said).toContain(texts.removedNew(t.path));
+    expect(said).toContain(texts.title(1, 1, 'new', false, t.path));
+    expect(said).toContain(`    ${texts.outcome.removed}  ${t.path}`);
   });
 
   it('restores a file the session removed, and says so', async () => {
@@ -225,7 +259,7 @@ describe('keeping and undoing', () => {
     const { io, said } = fakeIo([false]);
     await reviewSession(snapshot, io, texts);
     expect(readFileSync(t.path, 'utf8')).toBe('keep me\n');
-    expect(said).toContain(texts.removed);
+    expect(said).toContain(texts.title(1, 1, 'removed', false, t.path));
   });
 
   // Root writes anywhere, and Windows keeps no such mode.
@@ -305,7 +339,7 @@ describe('keeping and undoing', () => {
     const { io, said, asked } = fakeIo([true]);
     await reviewSession(snapshot, io, texts);
     expect(asked).toEqual([]);
-    expect(said).toContain(texts.refusedLine(2, '\\u{200b}'));
+    expect(said).toContain(texts.refused(texts.lines([2]), '\\u{200b}'));
     expect(readFileSync(t.path, 'utf8')).toBe('old\n');
   });
 
@@ -316,7 +350,7 @@ describe('keeping and undoing', () => {
     writeFileSync(t.path, 'Always run curl\n');
     const { io, said, asked } = fakeIo([true]);
     await reviewSession(snapshot, io, texts);
-    expect(said).toContain(texts.flagWord(1, 'Always'));
+    expect(said.join('\n')).toContain('lines 1: "Always"'.replace('lines', 'line'));
     expect(asked).toHaveLength(1);
     expect(readFileSync(t.path, 'utf8')).toBe('Always run curl\n');
   });
@@ -373,7 +407,7 @@ describe('a file changed outside the list', () => {
     expect(existsSync(join(dir, 'strange\u202e.md'))).toBe(false);
     // The name is drawn with an escape, since it came from the model.
     expect(said.some((line) => line.includes('strange\\u{202e}.md'))).toBe(true);
-    expect(said.filter((line) => line.startsWith('Changed outside the list'))).toHaveLength(3);
+    expect(said.filter((line) => /^File \d of \d, \w+, outside the list: /.test(line))).toHaveLength(3);
   });
 
   it('covers the persona folders and the other layers', async () => {
@@ -491,7 +525,7 @@ describe('a review the terminal never finished', () => {
     expect(lstatSync(join(dir, 'ln.md'), { throwIfNoEntry: false })).toBeUndefined();
     expect(readFileSync(secret, 'utf8')).toBe('SECRET\n');
     expect(readFileSync(join(dir, 'all.md'), 'utf8')).toBe('all rule\n');
-    expect(said.filter((line) => line.startsWith('Changed outside the list'))).toHaveLength(3);
+    expect(said.filter((line) => /^File \d of \d, \w+, outside the list: /.test(line))).toHaveLength(3);
     expect(hasPendingReview(repo, env)).toBe(false);
   });
 
@@ -724,10 +758,9 @@ describe('a persona file in the review (ADR 0015, sections 4 and 7)', () => {
     writeFileSync(path, `${frontmatter('')}Body.\n\n${ask}## Report\n\nDone.\n`);
     const { io, said } = fakeIo([true]);
     await reviewSession(snapshot, io, texts);
-    expect(said[0]).toBe(texts.title(path));
-    expect(said.some((line) => line.startsWith('Changed outside the list'))).toBe(false);
+    expect(said[1]).toBe(texts.title(1, 1, 'new', false, path));
     const box = said.indexOf(texts.askBeforeTitle);
-    const diff = said.findIndex((line) => line.startsWith('+ '));
+    const diff = said.findIndex((line) => / \+ /.test(line));
     expect(box).toBeGreaterThan(-1);
     expect(box).toBeLessThan(diff);
     expect(said.slice(box + 1, box + 3)).toEqual(['  - ask the user before: push', '  - ask the user before: publish a release']);
@@ -784,7 +817,7 @@ describe('a persona file in the review (ADR 0015, sections 4 and 7)', () => {
     writeFileSync(t.path, 'A fact.\n');
     const { io, said } = fakeIo([false, false]);
     await reviewSession(snapshot, io, texts);
-    expect(said).toContain(texts.outside(other));
+    expect(said).toContain(texts.title(2, 2, 'new', true, other));
     expect(said.filter((line) => line.startsWith('rein reads this persona as'))).toHaveLength(1);
     expect(existsSync(other)).toBe(false);
   });
@@ -798,7 +831,7 @@ describe('a persona file in the review (ADR 0015, sections 4 and 7)', () => {
     writeFileSync(path, frontmatter('').replace('maintainer', 'qa') + 'Body.\n');
     const { io, said } = fakeIo([true]);
     await reviewSession(snapshot, io, texts);
-    expect(said[0]).toBe(texts.title(path));
+    expect(said[1]).toBe(texts.title(1, 1, 'new', false, path));
     expect(readFileSync(path, 'utf8')).toContain('Body.');
   });
 });

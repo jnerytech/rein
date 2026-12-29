@@ -1,14 +1,14 @@
 /**
- * A question of `rein memory` on a screen of its own, answered with the arrows (ADR 0026, sections 2, 3 and 5). What
- * comes from a file or from a model is quoted, a mark on every line that no line of rein's has, so no text can draw
+ * A question on a screen of its own, answered with the arrows: those of `rein memory` (ADR 0026, sections 2, 3 and 5)
+ * and of the review after a guided session (ADR 0015, section 4). What comes from a file or from a model is quoted, a mark on every line that no line of rein's has, so no text can draw
  * rein's own lines; what does not fit above the answers is printed first.
  */
 import { PassThrough } from 'node:stream';
-import { select, SELECT_INSTRUCTIONS } from '../clack.js';
-import { stopReading } from '../context-review.js';
-import type { MenuTexts } from '../menu-texts.js';
-import { wordKeyHints } from '../prompts.js';
-import { visible } from '../terminal.js';
+import { select, SELECT_INSTRUCTIONS } from './clack.js';
+import type { MenuTexts } from './menu-texts.js';
+import { wordKeyHints } from './prompts.js';
+import { visible } from './terminal.js';
+import { stopReading } from './typed-input.js';
 
 /** How long what is typed is thrown away before a question shows: a second Enter must not answer the next one. */
 const SETTLE_MS = 100;
@@ -115,6 +115,12 @@ function fitted(parts: readonly Part[], answers: number): string[] {
   // Printed in the order the question has them.
   for (const part of parts) if (typeof part !== 'string' && moved.has(part.lines)) process.stderr.write(`${visible(part.lines.join('\n'))}\n`);
   return shown.flatMap((part) => (typeof part === 'string' ? [part] : part.lines));
+}
+
+/** Answers that each say beside them what they do, in a column: all of it is read before one is chosen. */
+export function explained<T extends string>(options: readonly { value: T; label: string; hint: string }[]): { value: T; label: string }[] {
+  const wide = Math.max(...options.map((option) => option.label.length)) + 3;
+  return options.map(({ value, label, hint }) => ({ value, label: `${label.padEnd(wide)}${hint}` }));
 }
 
 /**

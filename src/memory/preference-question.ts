@@ -1,7 +1,7 @@
 /** The question of one preference, on a screen of its own (ADR 0026, section 2). */
 import type { MenuTexts } from '../menu-texts.js';
 import type { PreferenceAnswer, PreferenceAsked } from './preferences.js';
-import { askOnScreen, quoted } from './screen.js';
+import { askOnScreen, quoted } from '../question-screen.js';
 
 /** Asks about one preference. Enter alone decides nothing: the choice starts on "later". */
 export function askPreferenceTerminal(texts: MenuTexts['memory'], { preference, replaced, index, total }: PreferenceAsked): Promise<PreferenceAnswer> {

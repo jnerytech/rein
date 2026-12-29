@@ -4,7 +4,7 @@ import { tildePath } from '../file-place.js';
 import type { MenuTexts } from '../menu-texts.js';
 import type { FactsAnswer, FactsAsked } from './fact-question.js';
 import type { Answer } from './preferences.js';
-import { askOnScreen, quoted, wrapped } from './screen.js';
+import { askOnScreen, quoted, wrapped } from '../question-screen.js';
 
 type Texts = MenuTexts['memory'];
 

@@ -1,5 +1,7 @@
 /** Context files and their guided session, review, offer and reading copies, and the guard, in both languages; `menu-texts.ts` joins the subjects (ADR 0009). */
 
+import { commonEn, commonPt } from './common.js';
+
 export const contextEn = {
   /** The guided session that writes this project's instructions for a persona. */
   context: {
@@ -22,25 +24,38 @@ export const contextEn = {
     finished: 'rein: press Enter when you have saved the file and closed the editor.',
   },
   contextReview: {
-    title: (path: string): string => `Review: ${path}`,
-    outside: (path: string): string => `Changed outside the list: ${path}`,
-    newFile: 'The session created this file.',
-    removed: 'The session removed this file.',
+    /** Which file of how many, and what the session did to it. */
+    title: (index: number, total: number, state: 'new' | 'changed' | 'removed', outside: boolean, path: string): string =>
+      `File ${index} of ${total}, ${state}${outside ? ', outside the list' : ''}: ${path}`,
     total: (lines: number, limit: number | undefined): string => {
       const over = limit === undefined ? '' : ` (over ${limit}: consider trimming it)`;
       return `${lines} line${lines === 1 ? '' : 's'} after the session${over}.`;
     },
-    refusedLine: (n: number, chars: string): string => `line ${n} has a character you cannot see (${chars}). The previous text is restored.`,
-    warnedLine: (n: number, chars: string): string => `line ${n} had a character you cannot see (${chars}) before the session; it was left as it was.`,
-    flagWord: (n: number, token: string): string => `line ${n}: this line tells an agent to do something ("${token}").`,
-    flagOther: (n: number, token: string): string => `line ${n}: look at "${token}" in this line.`,
     unusable: (path: string, why: string): string => `${path} cannot be read as context (${why}). The previous text is restored.`,
-    keep: 'Keep it?',
-    keepHint: 'y/N',
-    keepYes: ['y', 'yes'],
-    kept: (path: string): string => `Kept ${path}.`,
-    undone: (path: string): string => `Restored ${path}.`,
-    removedNew: (path: string): string => `Removed ${path}.`,
+    refused: (lines: string, chars: string): string => `Not accepted, so rein undoes it: a character you cannot see (${chars}), ${lines}.`,
+    lines: (numbers: readonly number[]): string => `${numbers.length === 1 ? 'line' : 'lines'} ${numbers.join(', ')}`,
+    look: 'Look at these before you decide:',
+    /** One row for each kind that the text has. */
+    kinds: {
+      shell: 'may run or chain commands',
+      unclosed: 'a backtick that does not close',
+      word: 'tells the agent to do something',
+      url: 'has a web address',
+      angle: 'has < or >',
+      letter: 'a letter that may pass for another',
+      hidden: 'a character you cannot see, from before',
+      code: 'commands or code in backticks',
+    },
+    question: {
+      new: { title: 'Keep this new file, or remove it?', yes: 'Keep it', yesHint: 'later sessions read it', no: 'Remove it', noHint: 'the file is deleted', keys: { ...commonEn.keys, back: 'remove it' } },
+      changed: { title: 'Keep the change, or go back to how the file was?', yes: 'Keep the change', yesHint: 'later sessions read it', no: 'Go back', noHint: 'the file returns to how it was', keys: { ...commonEn.keys, back: 'go back' } },
+      removed: { title: 'Leave the file removed, or bring it back?', yes: 'Leave it removed', yesHint: 'no session reads it', no: 'Bring it back', noHint: 'the file returns as it was', keys: { ...commonEn.keys, back: 'bring it back' } },
+    },
+    summary: ({ kept, restored, removed, stuck }: { kept: number; restored: number; removed: number; stuck: number }): string => {
+      const parts = [`${kept} kept`, ...(restored ? [`${restored} put back`] : []), ...(removed ? [`${removed} removed`] : []), ...(stuck ? [`${stuck} rein could not put back`] : [])];
+      return `Review done: ${parts.join(', ')}.`;
+    },
+    outcome: { kept: 'kept', restored: 'put back', removed: 'removed', stuck: 'not put back' },
     changedWhileReading: 'The file changed while you were reading it. Here it is again.',
     changedAgain: 'The file kept changing, so the previous text is restored.',
     cannotRestore: (path: string, why: string): string => `rein could not restore ${path} (${why}). Check it by hand.`,
@@ -142,25 +157,44 @@ export const contextPt: typeof contextEn = {
     finished: 'rein: aperte Enter quando tiver salvado o arquivo e fechado o editor.',
   },
   contextReview: {
-    title: (path: string): string => `Revisão: ${path}`,
-    outside: (path: string): string => `Mudou fora da lista: ${path}`,
-    newFile: 'A sessão criou este arquivo.',
-    removed: 'A sessão removeu este arquivo.',
+    title: (index: number, total: number, state: 'new' | 'changed' | 'removed', outside: boolean, path: string): string => {
+      const what = { new: 'novo', changed: 'alterado', removed: 'removido' }[state];
+      return `Arquivo ${index} de ${total}, ${what}${outside ? ', fora da lista' : ''}: ${path}`;
+    },
     total: (lines: number, limit: number | undefined): string => {
       const over = limit === undefined ? '' : ` (mais de ${limit}: pense em enxugar)`;
       return `${lines} linha${lines === 1 ? '' : 's'} depois da sessão${over}.`;
     },
-    refusedLine: (n: number, chars: string): string => `a linha ${n} tem um caractere invisível (${chars}). O texto anterior foi restaurado.`,
-    warnedLine: (n: number, chars: string): string => `a linha ${n} já tinha um caractere invisível (${chars}) antes da sessão; ela ficou como estava.`,
-    flagWord: (n: number, token: string): string => `linha ${n}: esta linha manda um agente fazer algo ("${token}").`,
-    flagOther: (n: number, token: string): string => `linha ${n}: olhe "${token}" nesta linha.`,
     unusable: (path: string, why: string): string => `${path} não pode ser lido como contexto (${why}). O texto anterior foi restaurado.`,
-    keep: 'Manter?',
-    keepHint: 's/N',
-    keepYes: ['s', 'sim'],
-    kept: (path: string): string => `Mantido ${path}.`,
-    undone: (path: string): string => `Restaurado ${path}.`,
-    removedNew: (path: string): string => `Removido ${path}.`,
+    refused: (lines: string, chars: string): string => `Não aceito, então o rein desfaz: um caractere que não se vê (${chars}), ${lines}.`,
+    lines: (numbers: readonly number[]): string => `${numbers.length === 1 ? 'linha' : 'linhas'} ${numbers.join(', ')}`,
+    look: 'Olhe isto antes de decidir:',
+    kinds: {
+      shell: 'pode executar ou encadear comandos',
+      unclosed: 'crase que não fecha',
+      word: 'manda o agente fazer algo',
+      url: 'tem um endereço da web',
+      angle: 'tem < ou >',
+      letter: 'letra que pode se passar por outra',
+      hidden: 'caractere invisível, de antes',
+      code: 'comandos ou código entre crases',
+    },
+    question: {
+      new: { title: 'Manter este arquivo novo, ou removê-lo?', yes: 'Manter', yesHint: 'as próximas sessões o leem', no: 'Remover', noHint: 'o arquivo é apagado', keys: { ...commonPt.keys, back: 'remover' } },
+      changed: { title: 'Manter a mudança, ou voltar ao que o arquivo era?', yes: 'Manter a mudança', yesHint: 'as próximas sessões o leem', no: 'Voltar atrás', noHint: 'o arquivo volta ao que era', keys: { ...commonPt.keys, back: 'voltar atrás' } },
+      removed: { title: 'Deixar o arquivo removido, ou trazê-lo de volta?', yes: 'Deixar removido', yesHint: 'nenhuma sessão o lê', no: 'Trazer de volta', noHint: 'o arquivo volta como era', keys: { ...commonPt.keys, back: 'trazer de volta' } },
+    },
+    summary: ({ kept, restored, removed, stuck }: { kept: number; restored: number; removed: number; stuck: number }): string => {
+      const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
+      const parts = [
+        counted(kept, 'mantido', 'mantidos'),
+        ...(restored ? [counted(restored, 'restaurado', 'restaurados')] : []),
+        ...(removed ? [counted(removed, 'removido', 'removidos')] : []),
+        ...(stuck ? [`${stuck} que o rein não conseguiu restaurar`] : []),
+      ];
+      return `Revisão terminada: ${parts.join(', ')}.`;
+    },
+    outcome: { kept: 'mantido', restored: 'restaurado', removed: 'removido', stuck: 'não restaurado' },
     changedWhileReading: 'O arquivo mudou enquanto você lia. Aqui está de novo.',
     changedAgain: 'O arquivo continuou mudando, então o texto anterior foi restaurado.',
     cannotRestore: (path: string, why: string): string => `o rein não conseguiu restaurar ${path} (${why}). Confira à mão.`,

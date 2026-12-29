@@ -1,6 +1,6 @@
 /** The screen of one preference, answered with the arrows (ADR 0026, section 2). */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dropTypedInput } from '../../src/context-review.js';
+import { dropTypedInput } from '../../src/typed-input.js';
 import { askPreferenceTerminal } from '../../src/memory/preference-question.js';
 import type { PreferenceAsked } from '../../src/memory/preferences.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';

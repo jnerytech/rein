@@ -11,9 +11,10 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, symlinkSync } from 'node:fs';
 import { basename, dirname, join, normalize, relative, resolve, sep } from 'node:path';
-import { createInterface } from 'node:readline';
 import { byCode } from './by-code.js';
 import { RefusedError } from './errors.js';
+import { type Flag, flagsOf } from './context-flags.js';
+import { numbered, warnings, wrappedBehind } from './context-view.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextDirs, MAX_CONTEXT_LINES } from './context.js';
 import { configPathProblem } from './rein-path.js';
 import { isBelow, isUnder } from './file-place.js';
@@ -21,13 +22,15 @@ import { readPlain, replaceFile, safeRead, tempPathOf, writeFileAtomic } from '.
 import { quietStatus } from './git-status.js';
 import { checkoutRoot, repositoryRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
+import type { Message } from './message.js';
 import { ALL_COMPLEMENT, complementNames, parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
 import { refused } from './say.js';
 import { contextText } from './shared/context-digest.js';
 import { contextFiles, lookupProject } from './project.js';
 import { contextPrevDir, markContextSeen, refuseContextWrite, type ContextTarget } from './context-command.js';
 import { assertReinPath } from './storage.js';
-import { printErr, visible } from './terminal.js';
+import { printErr, showMessage } from './terminal.js';
+import { atTerminal, dropTypedInput } from './typed-input.js';
 import { diffLines, escaped, hardChars, type Op, splitLines } from './text-lines.js';
 
 type Texts = MenuTexts['contextReview'];
@@ -35,17 +38,20 @@ type Texts = MenuTexts['contextReview'];
 /** The largest context file the review reads, and the most files it watches. */
 const MAX_BYTES = 64 * 1024;
 const MAX_WATCHED = 300;
-/** Lines of the diff kept around a change. */
-const AROUND = 2;
+
+/** The question of one file: what keeping it and what not keeping it do. */
+export type KeepQuestion = Texts['question']['new'];
 
 /** What the review needs from a terminal. */
 export interface ReviewIo {
   /** Whether a person can answer. Without one a review stays pending. */
   interactive: boolean;
+  /** The columns a line of a file may take. */
+  readonly width: number;
   out(line: string): void;
-  /** Asks a yes/no question, default no. Input typed before the question is drawn is dropped. */
-  /** True only for a yes typed as a line: `y`, `yes` or one of `yesAnswers`; `hint` shows the person which. */
-  confirm(question: string, hint: string, yesAnswers: readonly string[]): Promise<boolean>;
+  show(message: Message): Promise<void>;
+  /** Asks what to do with one file. True only when the person chose to keep what the session left; the choice starts on no. */
+  keep(question: KeepQuestion): Promise<boolean>;
 }
 
 /** What a path held: a file with its bytes, which are what goes back, their text to show, and its mode, a link, a file too big to keep, or something else. */
@@ -286,49 +292,11 @@ function clearPending(cwd: string, env: NodeJS.ProcessEnv): void {
 
 // ---- Checking and showing a text ----
 
-/** The lines of the diff with `AROUND` lines around each change, a `…` where lines were left out. */
-function hunks(ops: Op[]): string[] {
-  const show = new Set<number>();
-  ops.forEach((op, i) => {
-    if (op.t === ' ') return;
-    for (let k = Math.max(0, i - AROUND); k <= Math.min(ops.length - 1, i + AROUND); k++) show.add(k);
-  });
-  const out: string[] = [];
-  let last = -1;
-  for (const i of [...show].sort((x, y) => x - y)) {
-    if (last >= 0 && i > last + 1) out.push('…');
-    const op = ops[i]!;
-    out.push(`${op.t} ${escaped(op.line)}`);
-    last = i;
-  }
-  return out;
-}
-
-const WORDS = ['sudo', 'curl', 'rm', 'npm publish', 'ignore', 'execute', 'rode', 'apague', 'sempre', 'nunca', 'always', 'never', 'run', 'delete'];
-/** What stands between the words of an entry such as `npm publish`. */
-const SPACES = String.raw`\s+`;
-const WORD = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${WORDS.map((w) => w.replace(' ', SPACES)).join('|')})(?![\p{L}\p{N}_])`, 'giu');
-const OTHER = [/(?:https?|ftp):\/\/\S+|mailto:\S+|data:\S+/giu, /[<>]/gu, /`/gu, /\p{L}/gu];
-
-/** What a line the session added carries that the old text did not: only the new is worth a look. */
-function flagsOf(line: string, previous: string): { word: boolean; token: string }[] {
-  const old = previous.toLowerCase();
-  const found: { word: boolean; token: string }[] = [];
-  const take = (regex: RegExp, word: boolean, ok: (m: string) => boolean = () => true): void => {
-    for (const [match] of line.matchAll(regex)) if (ok(match) && !old.includes(match.toLowerCase())) found.push({ word, token: match });
-  };
-  take(WORD, true);
-  OTHER.slice(0, 3).forEach((regex) => take(regex, false));
-  // A letter outside ASCII, Latin-1 and Latin Extended-A may be a look-alike; typographic quotes and dashes are not letters.
-  take(OTHER[3]!, false, (m) => m.codePointAt(0)! > 0x17f);
-  return found;
-}
-
 /** What the check of a text found: lines it refuses, lines that only warn, and the flags. */
 export interface Findings {
   refused: { n: number; chars: string[] }[];
   warned: { n: number; chars: string[] }[];
-  flags: { n: number; word: boolean; token: string }[];
+  flags: Flag[];
 }
 
 /**
@@ -344,8 +312,9 @@ export function checkText(before: string | undefined, after: string): { findings
     if (op.t === '-') continue;
     const chars = hardChars(op.line);
     if (chars.length) (op.t === '+' ? findings.refused : findings.warned).push({ n: op.at!, chars });
-    if (op.t === '+') for (const flag of flagsOf(op.line, before ?? '')) findings.flags.push({ n: op.at!, ...flag });
   }
+  const added = new Set(ops.flatMap((op) => (op.t === '+' ? [op.at!] : [])));
+  findings.flags = flagsOf(lines(after), added, (before ?? '').replaceAll('\r\n', '\n'));
   return { findings, ops };
 }
 
@@ -429,7 +398,7 @@ function showAskBefore(text: string, name: string, io: ReviewIo, texts: Texts): 
     return;
   }
   io.out(texts.askBeforeTitle);
-  for (const line of section) io.out(`  ${escaped(line)}`);
+  for (const line of section) for (const piece of wrappedBehind('  ', line, io.width)) io.out(piece);
   io.out(texts.askBeforeNote);
 }
 
@@ -468,7 +437,7 @@ function unusableWhy(entry: Entry): string {
 }
 
 /** Shows the text a session left in an item. False when rein refuses what it holds. */
-function showText(item: Item, text: string, io: ReviewIo, texts: Texts): boolean {
+async function showText(item: Item, text: string, io: ReviewIo, texts: Texts): Promise<boolean> {
   const label = escaped(item.path);
   if (/\0/.test(text)) {
     io.out(texts.unusable(label, 'it holds a NUL'));
@@ -476,61 +445,83 @@ function showText(item: Item, text: string, io: ReviewIo, texts: Texts): boolean
   }
   const before = item.before?.kind === 'file' ? item.before.text : undefined;
   const { findings, ops } = checkText(before, text);
-  if (item.before === undefined) io.out(texts.newFile);
   if (item.persona) showAskBefore(text, basename(item.path, '.md'), io, texts);
-  for (const line of hunks(ops)) io.out(line);
+  for (const line of numbered(ops, io.width)) io.out(line);
   const lines = splitLines(text).length;
   io.out(texts.total(lines, lines > MAX_CONTEXT_LINES ? MAX_CONTEXT_LINES : undefined));
   if (item.persona) showFields(text, before, io, texts);
-  for (const w of findings.warned) io.out(texts.warnedLine(w.n, w.chars.join(' ')));
-  for (const f of findings.flags) io.out(f.word ? texts.flagWord(f.n, escaped(f.token)) : texts.flagOther(f.n, escaped(f.token)));
-  for (const r of findings.refused) io.out(texts.refusedLine(r.n, r.chars.join(' ')));
-  return findings.refused.length === 0;
+  const look = warnings(findings.flags, findings.warned, texts);
+  if (look) await io.show(look);
+  if (!findings.refused.length) return true;
+  const chars = [...new Set(findings.refused.flatMap((one) => one.chars))];
+  io.out(texts.refused(texts.lines(findings.refused.map((one) => one.n)), chars.join(' ')));
+  return false;
+}
+
+/** Which of how many a file is, in the review of one session. */
+interface Place {
+  index: number;
+  total: number;
+}
+
+/** What a session did to an item, which is `now`. */
+function stateOf(item: Item, now: Entry | undefined): 'new' | 'changed' | 'removed' {
+  if (now === undefined) return 'removed';
+  return item.before === undefined ? 'new' : 'changed';
+}
+
+/** Puts an item back as it was before the session, and says when it could not. */
+function putBack(item: Item, io: ReviewIo, texts: Texts): Outcome {
+  const label = escaped(item.path);
+  try {
+    restore(item.path, item.before);
+    return item.before === undefined ? 'removed' : 'restored';
+  } catch (err) {
+    io.out(item.before?.kind === 'big' ? texts.cannotRestoreBig(label) : texts.cannotRestore(label, (err as Error).message));
+    return 'stuck';
+  }
 }
 
 /**
  * Shows what a session did to one item, which is `now`. `gone`: a file that came and went, with nothing to decide.
  * `refused`: what is there cannot be kept. Else the user is asked.
  */
-function showItem(item: Item, now: Entry | undefined, io: ReviewIo, texts: Texts): 'ask' | 'refused' | 'gone' {
+async function showItem(item: Item, now: Entry | undefined, { index, total }: Place, io: ReviewIo, texts: Texts): Promise<'ask' | 'refused' | 'gone'> {
   const label = escaped(item.path);
-  io.out(item.target || item.expected ? texts.title(label) : texts.outside(label));
+  if (now === undefined && item.before === undefined) return 'gone';
+  io.out('');
+  io.out(texts.title(index, total, stateOf(item, now), !item.target && !item.expected, label));
+  io.out('');
   if (now === undefined) {
-    if (item.before === undefined) return 'gone';
-    io.out(texts.removed);
-    if (item.before.kind === 'file') for (const line of hunks(diffLines(splitLines(item.before.text), []))) io.out(line);
+    if (item.before?.kind === 'file') for (const line of numbered(diffLines(splitLines(item.before.text), []), io.width)) io.out(line);
     return 'ask';
   }
   if (now.kind !== 'file') {
     io.out(texts.unusable(label, unusableWhy(now)));
     return 'refused';
   }
-  return showText(item, now.text, io, texts) ? 'ask' : 'refused';
+  return (await showText(item, now.text, io, texts)) ? 'ask' : 'refused';
+}
+
+/** How a file ends: as the session left it, gone, as it was, or one rein could not put back. */
+type Outcome = 'kept' | 'removed' | 'restored' | 'stuck';
+
+interface Decided {
+  item: Item;
+  outcome: Outcome;
 }
 
 /**
  * Decides one item: checks it, shows it, asks, and keeps or restores. The hash of what was shown is checked again before
- * the file is marked as seen. `kept`: the file stays as the session left it; `stuck`: it was to be undone, and could not be.
+ * the file is marked as seen.
  */
-async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<'kept' | 'undone' | 'stuck'> {
-  const label = escaped(item.path);
-  const undo = (say: (path: string) => string = texts.undone): 'undone' | 'stuck' => {
-    try {
-      restore(item.path, item.before);
-      io.out(item.before === undefined ? texts.removedNew(label) : say(label));
-      return 'undone';
-    } catch (err) {
-      io.out(item.before?.kind === 'big' ? texts.cannotRestoreBig(label) : texts.cannotRestore(label, (err as Error).message));
-      return 'stuck';
-    }
-  };
+async function decide(item: Item, place: Place, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<Outcome> {
   for (let round = 0; round < 3; round++) {
     const now = entryAt(item.path);
-    const shown = showItem(item, now, io, texts);
-    if (shown === 'gone') return 'undone';
-    if (shown === 'refused' || !(await io.confirm(texts.keep, texts.keepHint, texts.keepYes))) {
-      return undo();
-    }
+    const shown = await showItem(item, now, place, io, texts);
+    // It came and went: there is nothing to put back.
+    if (shown === 'gone') return 'removed';
+    if (shown === 'refused' || !(await io.keep(texts.question[stateOf(item, now)]))) return putBack(item, io, texts);
     // The text that was shown must be the text that is marked: a session or another program may have written since.
     const again = entryAt(item.path);
     if (!same(again, now)) {
@@ -541,11 +532,25 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
       const text = contextText(again.text);
       if (text !== undefined) markContextSeen(cwd, [{ layer: item.target.layer, name: item.target.name, text }], env, io.out);
     }
-    io.out(texts.kept(label));
     return 'kept';
   }
   io.out(texts.changedAgain);
-  return undo();
+  return putBack(item, io, texts);
+}
+
+/** Decides every item in turn, then says once what became of each. */
+async function decideAll(items: readonly Item[], io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<Decided[]> {
+  const done: Decided[] = [];
+  for (const [i, item] of items.entries()) done.push({ item, outcome: await decide(item, { index: i + 1, total: items.length }, io, texts, cwd, env) });
+  if (!done.length) return done;
+  const count = (outcome: Outcome): number => done.filter((one) => one.outcome === outcome).length;
+  const counts = { kept: count('kept'), restored: count('restored'), removed: count('removed'), stuck: count('stuck') };
+  await io.show({
+    mark: counts.stuck ? 'attention' : 'done',
+    title: texts.summary(counts),
+    rows: done.map(({ item, outcome }) => ({ cells: [texts.outcome[outcome], escaped(item.path)] })),
+  });
+  return done;
 }
 
 /**
@@ -608,17 +613,14 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
   const items = changedItems(snapshot, after);
   if (snapshot.truncated || after.truncated) io.out(texts.truncated(MAX_WATCHED));
   if (!items.length) io.out(texts.nothingChanged);
-  const kept: { layer: ContextLayer; name: string }[] = [];
-  const stuck: Item[] = [];
-  for (const item of items) {
-    const end = await decide(item, io, texts, cwd, env);
-    if (end === 'kept' && item.target) kept.push(item.target);
-    if (end === 'stuck') stuck.push(item);
-  }
+  const done = await decideAll(items, io, texts, cwd, env);
   showGitChanges(snapshot.git, snapshot.dirs, cwd, io, texts);
-  endReview(stuck, snapshot.pending, io, texts, cwd, env, snapshot);
-  return kept;
+  endReview(stuckOf(done), snapshot.pending, io, texts, cwd, env, snapshot);
+  return done.flatMap(({ item, outcome }) => (outcome === 'kept' && item.target ? [item.target] : []));
 }
+
+/** Those that could not be put back. */
+const stuckOf = (done: readonly Decided[]): Item[] => done.flatMap(({ item, outcome }) => (outcome === 'stuck' ? [item] : []));
 
 /** A target of the manifest is one rein wrote: the path rein gives that layer and name, and a copy named as rein names one. */
 function isPendingTarget(target: Pending['targets'][number], cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv): boolean {
@@ -666,21 +668,18 @@ function readPending(dir: string, dirs: readonly string[], cwd: string, personas
   return manifest;
 }
 
-/** Decides the targets of a review left in `dir` that are not as their copies. Returns those that could not be put back. */
-async function decidePendingTargets(targets: Pending['targets'], dir: string, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<Item[]> {
-  const stuck: Item[] = [];
+/** The targets of a review left in `dir` that are not as their copies. */
+function pendingTargets(targets: Pending['targets'], dir: string): Item[] {
+  const items: Item[] = [];
   for (const target of targets) {
     let before: Entry | undefined;
     if (typeof target.copy === 'string') {
       before = fileEntry(join(dir, target.copy), pendingMode(target));
       if (!before) continue; // The copy is gone: there is nothing to compare with, and nothing to restore.
     }
-    const now = entryAt(target.path);
-    if (same(now, before)) continue;
-    const item: Item = { path: target.path, target: { layer: target.layer, name: target.name }, before };
-    if ((await decide(item, io, texts, cwd, env)) === 'stuck') stuck.push(item);
+    if (!same(entryAt(target.path), before)) items.push({ path: target.path, target: { layer: target.layer, name: target.name }, before });
   }
-  return stuck;
+  return items;
 }
 
 /** The mode a file of the manifest had; private when it does not say. */
@@ -693,12 +692,11 @@ function pendingBefore(file: Pending['files'][number] | undefined, dir: string):
   return fileEntry(join(dir, file.copy), pendingMode(file)) ?? null;
 }
 
-/** Decides the other files of the watched folders that changed, appeared or went away since a review left in `dir` began. Returns those that could not be put back. */
-async function decidePendingFiles(manifest: Pending, dirs: readonly string[], dir: string, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<Item[]> {
-  const stuck: Item[] = [];
+/** The other files of the watched folders that changed, appeared or went away since a review left in `dir` began. */
+function pendingFiles(manifest: Pending, now: ReturnType<typeof scan>, dir: string, cwd: string, env: NodeJS.ProcessEnv): Item[] {
+  const items: Item[] = [];
   const targetPaths = new Set(manifest.targets.map((target) => target.path));
   const was = new Map(manifest.files.map((file) => [file.path, file]));
-  const now = scan(dirs);
   for (const path of [...new Set([...was.keys(), ...now.tree.keys()])].toSorted(byCode)) {
     if (targetPaths.has(path)) continue;
     const file = was.get(path);
@@ -706,11 +704,9 @@ async function decidePendingFiles(manifest: Pending, dirs: readonly string[], di
     if (file?.sig === (entry && signature(entry))) continue;
     const before = pendingBefore(file, dir);
     if (before === null) continue;
-    const item: Item = { path, before, ...(isPersonaFile(path, cwd, env) ? { persona: true } : {}) };
-    if ((await decide(item, io, texts, cwd, env)) === 'stuck') stuck.push(item);
+    items.push({ path, before, ...(isPersonaFile(path, cwd, env) ? { persona: true } : {}) });
   }
-  if (now.truncated) io.out(texts.truncated(MAX_WATCHED));
-  return stuck;
+  return items;
 }
 
 /**
@@ -725,59 +721,47 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
   const dirs = watchedDirs(cwd, env);
   const manifest = readPending(dir, dirs, cwd, personas, env);
   io.out(texts.pendingNote);
-  const stuck = await decidePendingTargets(manifest.targets, dir, io, texts, cwd, env);
-  stuck.push(...(await decidePendingFiles(manifest, dirs, dir, io, texts, cwd, env)));
+  const now = scan(dirs);
+  if (now.truncated) io.out(texts.truncated(MAX_WATCHED));
+  const done = await decideAll([...pendingTargets(manifest.targets, dir), ...pendingFiles(manifest, now, dir, cwd, env)], io, texts, cwd, env);
   showGitChanges(manifest.git, dirs, cwd, io, texts);
-  endReview(stuck, manifest, io, texts, cwd, env);
+  endReview(stuckOf(done), manifest, io, texts, cwd, env);
   return true;
 }
 
-/**
- * Stops reading the terminal, and only then leaves raw mode. On Windows, a mode changed while a read runs starts a line
- * read, which libuv ends by pressing Enter itself and putting the cursor back: the next question was typed over.
- */
-export async function stopReading(): Promise<void> {
-  const input = process.stdin;
-  input.pause();
-  // Node stops the read on the next tick.
-  await new Promise((done) => setImmediate(done));
-  if (typeof input.setRawMode === 'function') input.setRawMode(false);
-}
-
-/** Throws away what the terminal holds unread (keys typed during the session), so a stray `y` cannot answer the question. */
-export async function dropTypedInput(): Promise<void> {
-  const input = process.stdin;
-  if (typeof input.setRawMode === 'function') input.setRawMode(true);
-  const discard = (): void => {};
-  input.on('data', discard);
-  input.resume();
-  await new Promise((done) => setTimeout(done, 100));
-  input.off('data', discard);
-  await stopReading();
-}
-
-/** The review on this terminal: the question is read as a whole line after it is drawn, and only a yes keeps. */
+/** The review on this terminal. */
 export function terminalReviewIo(): ReviewIo {
+  let shown = false;
   return {
     // Read when it is asked, after the session: a terminal closed during it is no terminal to ask.
     get interactive() {
-      return !!process.stdin.isTTY && !!process.stdout.isTTY;
+      return atTerminal();
+    },
+    get width() {
+      return process.stderr.columns || 80;
     },
     out: (line) => printErr(line),
-    async confirm(question, hint, yesAnswers) {
+    async show(message) {
+      // Set apart from the lines before it; from the second message on, `showMessage` does that.
+      if (!shown) printErr('');
+      shown = true;
+      showMessage(message);
+    },
+    async keep({ title, yes, yesHint, no, noHint, keys }) {
+      // What was typed during the session, a Ctrl+C too, answers nothing.
       await dropTypedInput();
-      const rl = createInterface({ input: process.stdin, output: process.stderr });
-      try {
-        const answer = await new Promise<string>((resolve) => {
-          rl.once('close', () => resolve(''));
-          rl.question(`${visible(question)} [${hint}] `, resolve);
-        });
-        await stopReading();
-        // `y` and `yes` count in every language: the prompts around this one are answered so.
-        return ['y', 'yes', ...yesAnswers].includes(answer.trim().toLowerCase());
-      } finally {
-        rl.close();
-      }
+      // The screen is loaded by the reviews that have something to ask.
+      const { askOnScreen, explained } = await import('./question-screen.js');
+      const answer = await askOnScreen<'keep' | 'undo'>({
+        parts: [title],
+        options: explained([
+          { value: 'keep', label: yes, hint: yesHint },
+          { value: 'undo', label: no, hint: noHint },
+        ]),
+        initialValue: 'undo',
+        keys,
+      });
+      return answer === 'keep';
     },
   };
 }

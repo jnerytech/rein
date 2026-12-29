@@ -199,12 +199,11 @@ describe('a command that is printed', () => {
 const BY_THEMSELVES: Record<string, string> = {
   'terminal.ts': 'the functions themselves',
   'ask-sync.ts': 'cleans the question',
-  'context-review.ts': 'cleans the question',
   'cli.ts': 'its own version, texts and cursor',
   'cli-commands.ts': 'its own version; the MCP configuration, which a program reads',
   'prompts.ts': "the menu's own drawing",
   'memory/start.ts': 'cleans the question',
-  'memory/screen.ts': 'cleans the quoted lines it prints above a question, as they are: fitted again, a line would lose its mark',
+  'question-screen.ts': 'cleans the quoted lines it prints above a question, as they are: fitted again, a line would lose its mark',
   'team/ports.ts': "the closing notice, which has rein's colours",
   'team/status-command.ts': 'JSON for a program',
   'team/tmux.ts': 'what tmux says',

@@ -4,7 +4,7 @@ import { keyLine, MAX_NOTE_BYTES } from '../notes.js';
 import { personalLine, personalLines, type Personal } from './checks.js';
 import type { Question, Shown } from './judge.js';
 import { named } from './fact-question.js';
-import { askOnScreen, quoted, wrapped, type Part } from './screen.js';
+import { askOnScreen, explained, quoted, wrapped, type Part } from '../question-screen.js';
 
 type Texts = MenuTexts['memory'];
 type Judge = Texts['judge'];
@@ -124,20 +124,23 @@ function shownParts(t: Judge, { question, who, seen }: JudgeAsked, file: Shown):
 export function askJudgeTerminal(texts: Texts, asked: JudgeAsked): Promise<JudgeAnswer> {
   const t = texts.judge;
   const { question, index, total } = asked;
-  const labels = [t.keep, t.discard, t.delete, t.later];
-  const wide = Math.max(...labels.map((label) => label.length)) + 3;
-  const option = (value: 'keep' | 'discard' | 'delete' | 'later', label: string, hint: string) => ({ value, label: `${label.padEnd(wide)}${hint}` });
-  const later = option('later', t.later, t.laterHint);
-  const discard = option('discard', t.discard, t.discardHint);
+  // All in one column, those of the other screens too.
+  const all = explained([
+    { value: 'keep' as const, label: t.keep, hint: t.keepHint },
+    { value: 'discard' as const, label: t.discard, hint: t.discardHint },
+    { value: 'delete' as const, label: t.delete, hint: t.deleteHint },
+    { value: 'later' as const, label: t.later, hint: t.laterHint },
+  ]);
+  const options = (...values: ('keep' | 'discard' | 'delete' | 'later')[]) => all.filter((option) => values.includes(option.value));
   const screen =
     question.kind === 'key'
       ? {
           parts: [t.keyTitle(index, total), '', t.holdsKey(keyLine(question.id) === undefined ? question.id : t.noName), t.revoke],
-          options: [option('delete', t.delete, t.deleteHint), later],
+          options: options('delete', 'later'),
         }
       : {
           parts: [question.kind === 'offer' ? t.title(index, total) : t.refusedTitle(index, total), '', ...shownParts(t, asked, question.file!)],
-          options: [...(question.kind === 'offer' ? [option('keep', t.keep, t.keepHint)] : []), discard, later],
+          options: question.kind === 'offer' ? options('keep', 'discard', 'later') : options('discard', 'later'),
         };
   return askOnScreen<'keep' | 'discard' | 'delete' | 'later'>({ ...screen, initialValue: 'later', keys: t.keys });
 }
