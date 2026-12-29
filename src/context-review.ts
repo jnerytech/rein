@@ -528,9 +528,10 @@ async function decide(item: Item, place: Place, io: ReviewIo, texts: Texts, cwd:
       io.out(texts.changedWhileReading);
       continue;
     }
-    if (item.target && again?.kind === 'file') {
-      const text = contextText(again.text);
-      if (text !== undefined) markContextSeen(cwd, [{ layer: item.target.layer, name: item.target.name, text }], env, io.out);
+    if (item.target) {
+      // One removed and left removed is forgotten.
+      const text = again?.kind === 'file' ? contextText(again.text) : undefined;
+      if (again === undefined || text !== undefined) markContextSeen(cwd, [{ layer: item.target.layer, name: item.target.name, text }], env, io.out);
     }
     return again === undefined ? 'leftRemoved' : 'kept';
   }

@@ -6,7 +6,7 @@ import { LocalizedError } from '../../src/errors.js';
 import type { BypassWarning } from '../../src/claude-settings.js';
 import type { LaunchHooks } from '../../src/launch.js';
 import { noticeText } from '../../src/team/closing-notice.js';
-import type { TeamPorts } from '../../src/team/ports.js';
+import type { TeamPorts, RestartFrom } from '../../src/team/ports.js';
 import { FakeClaudeStore } from './fake-claude-store.js';
 import { FakeHost } from './fake-host.js';
 import { FakeRunStore } from './fake-run-store.js';
@@ -18,6 +18,8 @@ export interface FakePorts extends TeamPorts {
   host: FakeHost;
   /** Every `exec`, in order (the lead or a member's claude). */
   execs: { bin: string; args: string[]; hooks?: LaunchHooks }[];
+  /** Every time a lead was to open again. */
+  restarts: RestartFrom[];
   chdirs: string[];
   /** Every `mkdir`, in order. */
   mkdirs: string[];
@@ -49,6 +51,7 @@ export interface FakePorts extends TeamPorts {
 
 export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: NodeJS.ProcessEnv = {}): FakePorts {
   const execs: FakePorts['execs'] = [];
+  const restarts: RestartFrom[] = [];
   const chdirs: string[] = [];
   const mkdirs: string[] = [];
   const writes: { file: string; text: string }[] = [];
@@ -82,6 +85,8 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
       isContextOutOfDate: (_run, session) => outdated.has(session),
     },
     exec: (bin, args, hooks) => execs.push({ bin, args, hooks }),
+    restart: (from) => void restarts.push(from),
+    waits: () => false,
     chdir: (dir) => chdirs.push(dir),
     mkdir: (dir) => mkdirs.push(dir),
     writeNew: (file, text) => void writes.push({ file, text }),
@@ -118,6 +123,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     sleep: (ms) => sleeps.push(ms),
     env,
     execs,
+    restarts,
     chdirs,
     mkdirs,
     writes,

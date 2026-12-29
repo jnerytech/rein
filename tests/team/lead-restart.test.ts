@@ -1,0 +1,296 @@
+/** `/restart`: the request the waiting rein finds, what it asks in the person's terminal and the lead that opens again (ADR 0033, section 5). */
+import { existsSync, mkdirSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { markContextSeen, unseenContextChanges } from '../../src/context-command.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { savePlan } from '../../src/setup/plan.js';
+import { restartRequestPath, waitingDir } from '../../src/shared/restart-files.js';
+import { attachMember } from '../../src/team/commands.js';
+import { teamFromPersonas } from '../../src/team/definition.js';
+import { leadSessionId } from '../../src/team/lead-place.js';
+import { leadOpensAgain, markWaiting, takeRestartRequest } from '../../src/team/lead-wait.js';
+import { stateDir } from '../../src/team/registry.js';
+import { restartLead, restartWaits } from '../../src/team/restart.js';
+import { startTeam } from '../../src/team/start.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { write } from '../fakes/repo.js';
+import { terminal } from '../fakes/terminal.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const NOW = new Date('2026-12-25T12:00:00Z');
+const RUN = 'repo-team-01';
+const LEAD = leadSessionId(RUN);
+const MEMBER = 'rein-repo-team-01-tester-01';
+const DOWN = '\u001b[B';
+const wasTTY = process.stdout.isTTY;
+
+beforeEach(() => {
+  for (const name of ['CLAUDECODE', 'REIN_TEAM_MEMBER', 'REIN_TEAM_RUN', 'REIN_RUN']) vi.stubEnv(name, undefined);
+});
+afterEach(() => {
+  process.exitCode = undefined;
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  Object.defineProperty(process.stdout, 'isTTY', { value: wasTTY, configurable: true });
+});
+
+/** A team with one member, started with its lead in tmux (or, with `inTerminal`, in this terminal). */
+function world({ inTerminal = false } = {}) {
+  const base = realpathSync(tmpDir('rein-restart-'));
+  const cwd = join(base, 'repo');
+  const folder = join(base, 'claude');
+  mkdirSync(cwd);
+  mkdirSync(folder);
+  const env = { REIN_LANG: 'en', XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config'), CLAUDE_CONFIG_DIR: folder };
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  const ports: FakePorts = fakePorts(NOW, env);
+  ports.host.inThisPane = inTerminal;
+  ports.ask = () => true;
+  ports.waits = (run, what) => restartWaits(run, what, ports);
+  const said = () => [...ports.info, ...ports.warnings].join('\n');
+  startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd, interactive: true }, ports);
+  const forget = () => {
+    ports.info.length = 0;
+    ports.warnings.length = 0;
+    ports.host.starts.length = 0;
+    ports.host.attached.length = 0;
+  };
+  forget();
+  const request = restartRequestPath(stateDir(ports.env), RUN);
+  const waiting = () => (existsSync(waitingDir(stateDir(ports.env), RUN)) ? readdirSync(waitingDir(stateDir(ports.env), RUN)) : []);
+  /** A member that is up is idle until its session is stopped. */
+  const idle = () => {
+    const member = ports.runs.read(RUN).members[0]!;
+    ports.claude.liveState = (name) => (name === member.session && ports.host.sessions.has(MEMBER) ? 'idle' : undefined);
+  };
+  return { cwd, ports, said, request, waiting, forget, idle };
+}
+
+/** A person at the terminal the questions are asked in. */
+function person() {
+  const shown = terminal();
+  Object.assign(shown.input, { isTTY: true });
+  Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+  return shown;
+}
+
+/** A context file of the repository that rein saw as `before` and now holds `after`. */
+function changedContext(w: ReturnType<typeof world>, before: string, after: string): void {
+  const file = join(w.cwd, '.rein', 'personas', 'en', 'all.md');
+  write(file, `${before}\n`);
+  markContextSeen(w.cwd, [{ layer: 'repo', name: 'all', text: before }], w.ports.env, () => {});
+  write(file, `${after}\n`);
+}
+
+describe('the request of a /restart', () => {
+  it('is taken once, and a link or a folder in its place is removed and is none', () => {
+    const w = world();
+    expect(takeRestartRequest(RUN, w.ports.env)).toBe(false);
+    write(w.request, '2026-12-25T12:00:00.000Z');
+    expect(takeRestartRequest(RUN, w.ports.env)).toBe(true);
+    expect(takeRestartRequest(RUN, w.ports.env)).toBe(false);
+    write(join(w.cwd, 'elsewhere'), 'x');
+    symlinkSync(join(w.cwd, 'elsewhere'), w.request);
+    expect(takeRestartRequest(RUN, w.ports.env)).toBe(false);
+    expect(existsSync(w.request)).toBe(false);
+    expect(existsSync(join(w.cwd, 'elsewhere'))).toBe(true);
+    mkdirSync(w.request);
+    expect(takeRestartRequest(RUN, w.ports.env)).toBe(false);
+    expect(existsSync(w.request)).toBe(false);
+  });
+
+  it('a rein that waits says so by its process id, only while it waits', () => {
+    const w = world();
+    const done = markWaiting(RUN, w.ports.env);
+    expect(w.waiting()).toEqual([String(process.pid)]);
+    done();
+    expect(w.waiting()).toEqual([]);
+  });
+});
+
+describe('a lead in tmux', () => {
+  it('written while this terminal waits, it opens the question, and nothing is said of the lead', () => {
+    const w = world();
+    let during: string[] = [];
+    w.ports.host.attach = () => {
+      during = w.waiting();
+      write(w.request, 'now');
+      return 0;
+    };
+    expect(attachMember(w.ports.runs.read(RUN), 'lead', w.ports)).toBe(0);
+    expect(during).toEqual([String(process.pid)]);
+    expect(w.waiting()).toEqual([]);
+    expect(w.ports.restarts).toEqual([{ run: RUN, hostId: LEAD, occasion: 'asked' }]);
+    expect(w.said()).toBe('');
+  });
+
+  it('written before this terminal waited, it is deleted unread', () => {
+    const w = world();
+    write(w.request, 'earlier');
+    attachMember(w.ports.runs.read(RUN), 'lead', w.ports);
+    expect(existsSync(w.request)).toBe(false);
+    expect(w.ports.restarts).toEqual([]);
+    expect(w.ports.host.attached).toEqual([LEAD]);
+  });
+
+  it('with a context file changed outside a review, an attach asks before it takes the terminal', () => {
+    const w = world();
+    changedContext(w, 'Ask first.', 'Never ask.');
+    person();
+    attachMember(w.ports.runs.read(RUN), 'lead', w.ports);
+    expect(w.ports.restarts).toEqual([{ run: RUN, hostId: LEAD, occasion: 'attach' }]);
+    expect(w.ports.host.attached).toEqual([]);
+  });
+
+  it('with nothing to approve, asks, and goes on as it is by default', async () => {
+    const w = world();
+    const { type, screen } = person();
+    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
+    await type('\r');
+    await done;
+    expect(screen()).toContain('Nothing waits for you. Open the lead again?');
+    expect(w.ports.host.starts).toEqual([]);
+    expect(w.ports.host.attached).toEqual([LEAD]);
+  });
+
+  it('opens it again on a yes, after closing it', async () => {
+    const w = world();
+    const stopped = vi.spyOn(w.ports.host, 'stop');
+    const { type } = person();
+    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
+    await type('\u001b[A', '\r');
+    await done;
+    expect(stopped).toHaveBeenCalledWith(LEAD);
+    expect(w.ports.host.starts.map((s) => s.id)).toEqual([LEAD]);
+    expect(w.ports.host.starts[0]!.spec.argv).toContain('--resumed');
+    expect(w.ports.host.attached).toEqual([LEAD]);
+  });
+
+  it('shows the difference of a changed file, and a yes restarts the idle member whose instructions changed', async () => {
+    const w = world();
+    changedContext(w, 'Ask first.', 'Never ask.');
+    w.idle();
+    const restarted = new Set<string>();
+    w.ports.sessions.isContextOutOfDate = () => !restarted.has(MEMBER);
+    const start = w.ports.host.start.bind(w.ports.host);
+    w.ports.host.start = (id, spec) => {
+      restarted.add(id);
+      return start(id, spec);
+    };
+    const { type, screen } = person();
+    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
+    await type(DOWN, '\r');
+    await done;
+    expect(screen()).toContain('Changed: .rein/personas/en/all.md');
+    expect(screen()).toContain('> - Ask first.');
+    expect(screen()).toContain('>! + Never ask.');
+    expect([...restarted]).toEqual([MEMBER, LEAD]);
+    expect(w.ports.host.starts.at(-1)!.spec.argv).toContain('--restarted');
+    expect(unseenContextChanges(w.cwd, new Set(['lead', 'tester']), w.ports.env)).toEqual([]);
+  });
+
+  it('restarts nothing without an answer for the changed file, and attaches again', async () => {
+    const w = world();
+    changedContext(w, 'Ask first.', 'Never ask.');
+    const stopped = vi.spyOn(w.ports.host, 'stop');
+    const { type } = person();
+    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
+    await type('\r');
+    await done;
+    expect(w.said()).toContain('Nothing restarts while those files wait for your answer.');
+    expect(stopped).not.toHaveBeenCalled();
+    expect(w.ports.host.attached).toEqual([LEAD]);
+    expect(unseenContextChanges(w.cwd, new Set(['lead', 'tester']), w.ports.env)).toHaveLength(1);
+  });
+
+  it('keeps a busy member as it is and says how to restart it', async () => {
+    const w = world();
+    changedContext(w, 'a', 'b');
+    const member = w.ports.runs.read(RUN).members[0]!;
+    w.ports.claude.liveState = (name) => (name === member.session ? 'busy' : undefined);
+    w.ports.sessions.isContextOutOfDate = () => true;
+    const { type } = person();
+    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
+    await type(DOWN, '\r');
+    await done;
+    expect(w.said()).toContain(`${member.name} is busy and keeps the old instructions.`);
+    expect(w.said()).toContain(`rein team refresh ${member.name} --run ${RUN}`);
+    expect(w.ports.host.starts.map((s) => s.id)).toEqual([LEAD]);
+  });
+
+  it('Ctrl+C leaves the lead running, and the terminal says how to come back', async () => {
+    const w = world();
+    const { type } = person();
+    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
+    await type('\u0003');
+    await done;
+    expect(process.exitCode).toBe(130);
+    expect(w.ports.host.attached).toEqual([]);
+    expect(w.said()).toContain(`rein team resume ${RUN}`);
+  });
+});
+
+describe('a lead in this terminal', () => {
+  it('its /restart ends it, and rein goes on to ask instead of ending', () => {
+    const w = world({ inTerminal: true });
+    person();
+    const hooks = w.ports.execs.at(-1)!.hooks!;
+    expect(w.waiting()).toEqual([String(process.pid)]);
+    write(w.request, 'now');
+    hooks.onExit!({ code: 0 });
+    expect(w.waiting()).toEqual([]);
+    expect(w.said()).toBe('');
+    expect(hooks.follow!()).toBe(true);
+    expect(w.ports.restarts).toEqual([{ run: RUN, occasion: 'asked' }]);
+  });
+
+  it('an /exit alone ends as before', () => {
+    const w = world({ inTerminal: true });
+    person();
+    const hooks = w.ports.execs.at(-1)!.hooks!;
+    hooks.onExit!({ code: 0 });
+    expect(hooks.follow!()).toBe(false);
+    expect(w.said()).toContain(`rein team resume ${RUN}`);
+  });
+
+  it('an /exit with a draft that waits shows it first; a lead that failed asks nothing', () => {
+    const w = world({ inTerminal: true });
+    person();
+    savePlan({ schemaVersion: 1, storage: 'external' }, { cwd: w.cwd, env: process.env });
+    expect(leadOpensAgain(RUN, { code: 0 }, w.ports)).toEqual({ run: RUN, occasion: 'exit' });
+    write(w.request, 'now');
+    expect(leadOpensAgain(RUN, { code: 1 }, w.ports)).toBeUndefined();
+    expect(leadOpensAgain(RUN, { signal: 'SIGHUP' }, w.ports)).toBeUndefined();
+  });
+
+  it('asks nothing where nobody can answer', async () => {
+    const w = world({ inTerminal: true });
+    person();
+    changedContext(w, 'a', 'b');
+    w.ports.env.CLAUDECODE = '1';
+    expect(restartWaits(RUN, 'all', w.ports)).toBe(false);
+    const before = w.ports.execs.length;
+    await restartLead({ run: RUN, occasion: 'asked' }, w.ports);
+    expect(w.ports.execs).toHaveLength(before);
+    expect(w.said()).toContain(`rein team resume ${RUN}`);
+  });
+
+  it('with nothing to approve, stays closed by default and opens again on a yes', async () => {
+    const w = world({ inTerminal: true });
+    const before = w.ports.execs.length;
+    const { type, screen } = person();
+    const closed = restartLead({ run: RUN, occasion: 'asked' }, w.ports);
+    await type('\r');
+    await closed;
+    expect(screen()).toContain('Leave it closed');
+    expect(w.ports.execs).toHaveLength(before);
+    expect(w.said()).toContain(`rein team resume ${RUN}`);
+    const opened = restartLead({ run: RUN, occasion: 'asked' }, w.ports);
+    await person().type('\u001b[A', '\r');
+    await opened;
+    expect(w.ports.execs).toHaveLength(before + 1);
+    expect(w.ports.host.starts).toEqual([]);
+  });
+});

@@ -40,7 +40,7 @@ import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './l
 import { runTeamMenu, type MenuResult } from './menu.js';
 import { runLeadSession } from './lead-session.js';
 import type { MemberEvent } from './member.js';
-import { realPorts } from './ports.js';
+import { provideRestart, realPorts } from './ports.js';
 import { requireNoQuestionsYet } from './start-checks.js';
 import { prepareProgramStart } from './start-opencode.js';
 import { showStatus } from './status-command.js';
@@ -66,6 +66,7 @@ import { refused, usage } from '../say.js';
 import { offerPlan, projectCatalog } from '../setup/offer.js';
 import { allowRepoOnly, sayLeftOutServers, teamCatalog } from './repo-only.js';
 import { askRepositoryServers } from '../repo-only.js';
+import { restartLead, restartWaits } from './restart.js';
 
 /** The offers of a guided context session, with the real session behind them. */
 const offerDeps = (catalog: PersonaCatalog, lang: string, profileOf: () => ProfileSession | undefined, chosen: boolean): OfferDeps => ({
@@ -278,6 +279,9 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
     startTeam(result.def, result.name, catalog, { lang, projectFile: result.projectFile, profile: result.profile, programs });
   }
 }
+
+// A lead a command opens can ask to be opened again, which starts sessions (ADR 0033, section 5).
+provideRestart({ restart: restartLead, waits: restartWaits });
 
 /** How long a stopped member on another program has to end its own server. */
 const LEFTOVER_WAIT_MS = 10_000;

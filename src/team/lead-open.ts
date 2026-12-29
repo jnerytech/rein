@@ -7,6 +7,7 @@ import { attention } from '../message.js';
 import { checkFolder, runFolder } from './account.js';
 import { readLeadEnd } from './lead-end.js';
 import { leadPlace } from './lead-place.js';
+import { markWaiting, takeRestartRequest } from './lead-wait.js';
 import type { TeamPorts } from './ports.js';
 import type { RunMember, TeamRun } from './registry.js';
 import { isDown, isLeadInTmux, memberState } from './run-state.js';
@@ -98,8 +99,23 @@ export function openLead({ run, hostId, lang }: { run: string; hostId: string; l
     if (readLeadEnd(run, ports.env) !== undefined) for (let tries = 0; tries < 20 && runs(); tries++) ports.sleep(100);
     return runs();
   };
+  // While it waits, the lead's `/restart` can send this terminal back to ask what waits (ADR 0033, section 5). One written
+  // before is not for this rein, and a switch-client waits for nothing: it returns at once.
+  const attach = (): number => {
+    takeRestartRequest(run, ports.env);
+    const waited = markWaiting(run, ports.env);
+    try {
+      return ports.host.attach(hostId);
+    } finally {
+      waited();
+    }
+  };
   // A lead that has ended sends nobody back any more: there is nothing to attach to.
-  const attached = isUp() ? ports.host.attach(hostId) : undefined;
+  const attached = isUp() ? attach() : undefined;
+  if (attached === 0 && takeRestartRequest(run, ports.env) && isUp()) {
+    ports.restart({ run, hostId, occasion: 'asked' });
+    return 0;
+  }
   if (attached !== undefined && isUp()) {
     const t = texts.launch;
     ports.out.notice({
