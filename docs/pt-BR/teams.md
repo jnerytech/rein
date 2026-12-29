@@ -170,7 +170,9 @@ conexão SSH que caiu não a encerra.
 - **Encerrar:** `/exit` na líder, ou `rein team stop <run>`, que encerra a equipe inteira. Rodado de uma sessão da
   equipe, o `stop` deixa a líder ativa, para que ela possa relatar, e diz como encerrá-la. O `stop` não fecha uma líder
   que roda fora das sessões tmux do rein, no seu terminal ou num painel do seu tmux: ele avisa que ela continua aberta, e
-  você a encerra com `/exit`. Uma líder que falha deixa as últimas linhas no seu terminal.
+  você a encerra com `/exit`. O `stop` funciona de qualquer terminal e, quando uma sessão continua onde o rein não a
+  encontra, ele [avisa que a equipe não foi encerrada](team-lifecycle.md#remover-um-membro), diz quem continua e termina
+  com 1. Uma líder que falha deixa as últimas linhas no seu terminal.
 
 A líder roda no próprio terminal, e não no tmux, nestes casos:
 

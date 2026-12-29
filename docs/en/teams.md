@@ -171,7 +171,8 @@ terminal or a dropped SSH connection does not end it.
 - **End it:** `/exit` in the lead, or `rein team stop <run>`, which ends the whole team. Run from a session of the
   team, `stop` leaves the lead up, so that it can report, and says how to end it. `stop` does not close a lead that runs
   outside rein's tmux sessions, in your terminal or in a pane of your own tmux: it says the lead is still open, and you
-  end it with `/exit`. A lead that fails leaves its last lines in your terminal.
+  end it with `/exit`. `stop` works from any terminal, and when a session goes on where rein does not find it, it
+  [says that the team is not stopped](team-lifecycle.md#removing-a-member), names who goes on and ends with 1. A lead that fails leaves its last lines in your terminal.
 
 The lead runs in your terminal itself, not in tmux, in these cases:
 

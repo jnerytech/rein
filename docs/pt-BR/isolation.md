@@ -118,7 +118,8 @@ rein bring remove skill release-notes           # tirar
   ser que ela esteja diferente do seu original: aí o rein a move para fora do que as sessões carregam e diz onde ela está.
   Desmarcá-la na tela do primeiro início faz o mesmo.
 - **Uma cópia no repositório, ou um texto num arquivo de contexto, fica** depois do `remove`: apague no arquivo. Até lá,
-  as sessões continuam recebendo.
+  as sessões continuam recebendo, e o `rein bring` mostra o item à parte, em **Fora da sua lista, mas as sessões ainda
+  recebem estes**, com o arquivo ou a pasta de onde tirar.
 - `add`, `edit` e `remove` só funcionam num terminal seu, não de dentro de uma sessão.
 - A mudança vale para as sessões que começam depois dela. Numa equipe que está rodando, digite `/restart` na líder, ou rode
   `rein team refresh` para um membro.

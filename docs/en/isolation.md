@@ -116,7 +116,8 @@ rein bring remove skill release-notes           # take it out
   differs from your original: then rein moves it out of what sessions load and says where it is. Unmarking it on the
   first-start screen does the same.
 - **A copy in the repository, or text in a context file, stays** after `remove`: delete it in that file. Until you do,
-  sessions still get it.
+  sessions still get it, and `rein bring` lists it apart, under **Not on your list, and sessions still get these**, with the
+  file or folder to take it out of.
 - `add`, `edit` and `remove` work only in a terminal of yours, not from a session.
 - A change is for the sessions that start after it. In a team that runs, type `/restart` in the lead, or run
   `rein team refresh` for a member.
