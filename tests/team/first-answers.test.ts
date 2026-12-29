@@ -108,6 +108,11 @@ describe('askInClaude', () => {
     mkdirSync(empty);
     stubHome(empty);
     ports.env.HOME = empty;
+    // Opened with CLAUDE_CONFIG_DIR, Claude Code would keep the answers where rein does not read them.
+    const no = await start(AUTO, deps(undefined, { ask: () => Promise.resolve('no') })).catch((err: Error) => err.message);
+    expect(no).toContain('/login');
+    expect(no).not.toContain('CLAUDE_CONFIG_DIR');
+    questions = [];
     await start(AUTO, deps(() => void mkdirSync(join(empty, '.claude'))));
     expect(questions).toEqual([expect.stringContaining('sign in')]);
   });

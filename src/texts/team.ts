@@ -39,7 +39,6 @@ export const teamEn = {
     openIt: 'To open its session:',
     staysRecorded: (member: string, run: string, why: string): string => `${member} stays recorded in ${run}: ${why}`,
   },
-  /** What `rein team <name>` says as it saves and starts a team, and what a resume says. */
   /** Before the first team: what only the person answers in Claude Code. */
   firstAnswers: {
     why: 'Before this team starts, Claude Code has something to ask you that its members cannot answer:',
@@ -52,6 +51,7 @@ export const teamEn = {
     open: 'Open Claude Code',
     notNow: 'Not now: the team does not start',
   },
+  /** What `rein team <name>` says as it saves and starts a team, and what a resume says. */
   teamStart: {
     saved: (name: string, path: string): string => `saved team ${name} to ${path}`,
     uncommitted: (cwd: string): string => `Your uncommitted changes in ${cwd} are not in the members' folders.`,
