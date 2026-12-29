@@ -19,6 +19,7 @@ For what is `old` or `missing`, one thing at a time:
 - With a row, run `bash "${CLAUDE_SKILL_DIR}/scripts/install.sh" --show <row>`. It prints the command and what it changes. Ask with `AskUserQuestion`, both in the question, and on a yes run the same line without `--show`.
 - When two things name the same row, one run is for both. `libatomic` comes before Node.
 - When it says the command needs `sudo`, give the person the line for a terminal of theirs.
+- To update a rein that is there, look at `runningTeams` first: with one running, say which, and that the person stops it before (`rein team stop`).
 - With `-` as the row, tell them what the remark says and wait.
 - Never write an install command yourself, and run nothing piped from the network.
 
@@ -70,7 +71,7 @@ Write the whole draft in your reply: the choices as a short list, with "acts wit
 ## 5. Keep it
 
 ```sh
-rein setup save <<'PLAN'
+rein setup save <<'PLAN_0000'
 plan: 1
 kind: team
 name: app-build
@@ -89,10 +90,10 @@ The whole new text of the file.
 
 === persona maintainer ===
 The whole persona file, front lines included.
-PLAN
+PLAN_0000
 ```
 
-Keep the tag quoted, and put nothing else in that command: no redirect, nothing after `PLAN`. Anything else makes Claude Code ask. Instructions do not start with `---`; only the maintainer does.
+In place of `PLAN_0000` use the `planTag` that `rein setup facts` gave, new each time, at both ends. No line of the plan may be the tag: a file of the project that held it would end the text there, and the shell would run the rest. Keep it quoted, and put nothing else in that command: no redirect, nothing after the last tag. Anything else makes Claude Code ask. Instructions do not start with `---`; only the maintainer does.
 
 - `permission` is always in a team or single plan.
 - One session: `kind: single`, with `persona`, `language`, `permission`, `model` and `effort`; no `name`, `members`, `recruit`, `worktrees` or `limit`.

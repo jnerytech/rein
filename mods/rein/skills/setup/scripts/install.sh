@@ -20,6 +20,7 @@ command=()
 says=
 root=
 new=
+is_local=
 
 package() {
   local by
@@ -66,15 +67,11 @@ case "$row" in
     prefix=$(npm prefix -g 2>/dev/null)
     command=(npm install -g --ignore-scripts "@jnerytech/rein@$version")
     says="Installs rein $version with npm, in $prefix."
-    if [ "$(system)" != windows ] && ! { [ -w "$prefix/bin" ] && [ -w "$prefix/lib" ] && { [ ! -e "$prefix/lib/node_modules" ] || [ -w "$prefix/lib/node_modules" ]; }; }; then
+    if [ "$(system)" != windows ] && { is_npm_local || ! { [ -w "$prefix/bin" ] && [ -w "$prefix/lib" ] && { [ ! -e "$prefix/lib/node_modules" ] || [ -w "$prefix/lib/node_modules" ]; }; }; }; then
       command=(npm install -g --ignore-scripts --prefix "$HOME/.local" "@jnerytech/rein@$version")
-      says="Installs rein $version with npm in ~/.local, because npm's own folder is not yours. No setting of npm changes."
-      if [ -e "$STARTER" ] || [ -L "$STARTER" ]; then
-        case "$(readlink "$STARTER" 2>/dev/null)" in
-          ../lib/node_modules/@jnerytech/rein/*) ;;
-          *) die "there is a ~/.local/bin/rein that npm did not put there; move it away first" ;;
-        esac
-      fi
+      says="Installs rein $version with npm in ~/.local, in your home folder. No setting of npm changes."
+      is_local=1
+      if { [ -e "$STARTER" ] || [ -L "$STARTER" ]; } && ! is_npm_local; then die 'there is a ~/.local/bin/rein that npm did not put there; move it away first'; fi
     fi
     ;;
   rein-own-node)
@@ -117,12 +114,14 @@ own_node() {
   new=$(mktemp -d "$OWN_DIR/.new-XXXXXX") || exit 1
   # Not local: it goes away when the script ends, after this function.
   trap 'rm -rf "$new"' EXIT
-  if [ ! -x "$home/bin/node" ]; then
+  if [ "$("$home/bin/node" --version 2>/dev/null)" != "v$NODE_VERSION" ]; then
     fetch "https://nodejs.org/dist/v$NODE_VERSION/$name.tar.gz" "$new/node.tar.gz" || die 'the download of Node failed; nothing changed'
     [ "$(sha_of "$new/node.tar.gz")" = "$(node_sha "$build")" ] || die 'what was downloaded is not the Node this rein knows; nothing changed'
     tar -xzf "$new/node.tar.gz" -C "$new" || die 'the archive of Node could not be unpacked; nothing changed'
     said=$("$new/$name/bin/node" --version 2>&1)
     [ "$said" = "v$NODE_VERSION" ] || die "the official Node does not run on this machine; nothing changed. It says: $(printf %s "$said" | head -n 1 | tr -cd '[:print:]' | sed 's/^.*bin\/node: //' | cut -c1-160)"
+    # One that is there and does not start goes away with the rest of the new folder.
+    [ ! -e "$home" ] || mv "$home" "$new/broken" || die 'the Node that is there could not be replaced'
     mv "$new/$name" "$home" || die 'Node could not be put in its place'
   fi
   PATH="$home/bin:$PATH" npm_config_prefix= NPM_CONFIG_PREFIX= "$home/bin/node" "$home/lib/node_modules/npm/bin/npm-cli.js" install -g --ignore-scripts --no-fund --no-audit --no-update-notifier --prefix "$home" "@jnerytech/rein@$version" ||
@@ -134,7 +133,11 @@ own_node() {
   chmod 755 "$new/rein" && mv -f "$new/rein" "$STARTER" || die '~/.local/bin/rein could not be written'
   "$STARTER" --version >/dev/null || die 'rein was installed and does not start'
   # Older ones stay: a session that is open may be running on them.
-  printf 'rein %s is in place: ~/.local/bin/rein\n' "$version"
+  printf 'rein %s is in place.\n' "$version"
+}
+
+# How to start what is in ~/.local/bin, when this terminal does not look there.
+say_path() {
   case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
     *) printf 'This terminal does not look in ~/.local/bin. Here, type ~/.local/bin/rein. For new terminals, add to the start file of your shell: export PATH="$HOME/.local/bin:$PATH"\n' ;;
@@ -153,4 +156,7 @@ if [ -n "$root" ]; then
   printf 'It needs sudo, so the person runs that line in a terminal of theirs.\n'
   [ -n "$show" ] || exit 3
 fi
-[ -n "$show" ] || "${command[@]}"
+[ -z "$show" ] || exit 0
+"${command[@]}" || exit
+if [ -n "$is_local" ] || [ "$row" = rein-own-node ]; then say_path; fi
+if [ "$(system)" = windows ]; then printf 'This terminal may not find it yet: open a new one.\n'; fi

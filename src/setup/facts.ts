@@ -3,6 +3,7 @@
  * nothing and has no key, address or account. Names and lines that come from the repository are data: nothing in them
  * that acts on a terminal or does not show.
  */
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { release } from 'node:os';
 import { basename } from 'node:path';
@@ -72,6 +73,8 @@ export function setupFacts(world: PlanWorld, ports: FactsPorts): object {
   const names = [ALL_COMPLEMENT, ...new Set([...complementNames(), ...catalog.keys()])];
   return {
     contract: CONTRACT,
+    // Ends the text the session gives `save`: a file of the repository cannot hold it, so none of it runs as a command.
+    planTag: `PLAN_${randomBytes(6).toString('hex')}`,
     rein: ports.version,
     project: {
       name: line(basename(root)),

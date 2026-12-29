@@ -81,6 +81,15 @@ STARTER_MARK='# Written by the setup of rein (rein-own-node).'
 # Whether the file at $STARTER is the one the setup writes.
 is_own_starter() { [ -f "$STARTER" ] && [ ! -L "$STARTER" ] && [ "$(sed -n 2p "$STARTER" 2>/dev/null)" = "$STARTER_MARK" ]; }
 
+# Whether the file at $STARTER is the one npm writes for `--prefix ~/.local`.
+is_npm_local() {
+  case "$(readlink "$STARTER" 2>/dev/null)" in ../lib/node_modules/@jnerytech/rein/*) return 0 ;; esac
+  return 1
+}
+
+# Whether `git` is only the stand-in macOS has before its developer tools: to run it opens a window that offers them.
+is_git_stub() { [ "$(system)" = macos ] && [ "$(command -v git)" = /usr/bin/git ] && ! xcode-select -p >/dev/null 2>&1; }
+
 # The program that manages the Node found first, when one does: its global programs go with one version of Node.
 manager_of() {
   case "$1" in

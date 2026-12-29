@@ -16,14 +16,17 @@ line() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3:--}" "${4:--}" "${5:--}"; 
 
 # $1 the program, $2 its remark when it is missing.
 packaged() {
-  local version row=-
-  if has "$1"; then
-    if [ "$1" = tmux ]; then version=$(tmux -V 2>/dev/null | version_in); else version=$("$1" --version 2>/dev/null | version_in); fi
+  local version= row=- remark=$2
+  # The one that would open a window is not run: this script only reads.
+  if [ "$1" = git ] && is_git_stub; then remark="$2; here it comes with xcode-select --install, which opens a window of macOS"
+  elif [ "$1" = tmux ]; then version=$(tmux -V 2>/dev/null | version_in)
+  else version=$("$1" --version 2>/dev/null | version_in); fi
+  if [ -n "$version" ]; then
     line "$1" ok "$version"
     return
   fi
   if [ -n "$(packager)" ]; then row=$1; fi
-  line "$1" missing - "$2" "$row"
+  line "$1" missing - "$remark" "$row"
 }
 
 os=$(system)
@@ -68,18 +71,20 @@ fi
 wanted=$(wanted_rein)
 rein=$(command -v rein 2>/dev/null)
 outside=
-if [ -z "$rein" ] && is_own_starter; then
+if [ -z "$rein" ] && { is_own_starter || is_npm_local; }; then
   rein=$STARTER
   outside="it is in ~/.local/bin, which this terminal does not look in"
 fi
 if [ -z "$rein" ]; then
-  line rein missing - - "$rein_place"
+  line rein missing - "$(if [ "$rein_place" = - ]; then echo 'after Node, in a new terminal'; fi)" "$rein_place"
 else
   version=$("$rein" --version 2>/dev/null | version_in)
   if [ -n "$version" ] && at_least "$version" "${wanted:-0}"; then
     line rein ok "$version" "$outside"
   elif is_own_starter && [ "$rein" -ef "$STARTER" ]; then
     line rein old "$version" "this skill is of rein $wanted${outside:+; $outside}" rein-own-node
+  elif is_npm_local && [ "$rein" -ef "$STARTER" ]; then
+    line rein old "$version" "this skill is of rein $wanted${outside:+; $outside}" rein-npm
   elif has npm && [ "$rein" -ef "$(npm prefix -g 2>/dev/null)/bin/rein" ]; then
     line rein old "$version" "this skill is of rein $wanted" rein-npm
   else

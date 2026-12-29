@@ -293,6 +293,7 @@ describe('rein setup', () => {
     expect(files(dirname(at.cwd))).toEqual(before);
     expect(facts).toMatchObject({
       contract: 1,
+      planTag: expect.stringMatching(/^PLAN_[0-9a-f]{12}$/),
       rein: '1.2.3',
       project: { name: 'shop', git: true, branch: 'main', isSetUp: true, files: null, gitTracked: null, runningTeams: ['shop-build-01'], hasDraft: false },
       machine: { system: 'wsl', tmux: false },
