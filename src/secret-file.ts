@@ -7,16 +7,14 @@ import { join } from 'node:path';
 import { readDotenvFile } from './dotenv-file.js';
 import { gitChecks } from './env-profile.js';
 import { HIDDEN, openPlain } from './fs-util.js';
-import type { MenuTexts } from './menu-texts.js';
-import type { Message } from './message.js';
-import { refusedWhole as refusal, usage } from './say.js';
+import { refusedWhole, usage } from './say.js';
 import { isReinName, readSecrets, SECRET_FILES, type Secrets } from './secret-entries.js';
 import { lineNaming } from './secret-env.js';
 
 const NEW_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 const LONGEST_PURPOSE = 200;
 
-export { refusal };
+export { refusedWhole as refusal } from './say.js';
 
 export interface Added {
   /** `there`: the name is in a file already, and nothing was written. */
@@ -32,14 +30,14 @@ function textToAppend(file: string): string {
   if (!('unreadable' in read)) return read.text;
   const { unreadable } = read;
   if (unreadable === 'missing') return '';
-  throw refusal((t) => t.secret.unwritable(file, t.secret.why[unreadable]));
+  throw refusedWhole((t) => t.secret.unwritable(file, t.secret.why[unreadable]));
 }
 
 function checkGit(root: string, env: NodeJS.ProcessEnv, file: string): void {
   const { refuse, warnings } = gitChecks({ root, env }, SECRET_FILES[0], file);
-  if (refuse?.code === 'tracked') throw refusal((t) => t.secret.tracked(file, SECRET_FILES[0]));
-  if (refuse) throw refusal((t) => t.secret.gitUnknown(file, refuse.detail ?? ''));
-  if (warnings.some(({ code }) => code === 'not-ignored')) throw refusal((t) => t.secret.notIgnored(file, join(root, '.gitignore')));
+  if (refuse?.code === 'tracked') throw refusedWhole((t) => t.secret.tracked(file, SECRET_FILES[0]));
+  if (refuse) throw refusedWhole((t) => t.secret.gitUnknown(file, refuse.detail ?? ''));
+  if (warnings.some(({ code }) => code === 'not-ignored')) throw refusedWhole((t) => t.secret.notIgnored(file, join(root, '.gitignore')));
 }
 
 /** Where `name` already is, if it is in either file, in whatever form a reader may take it. */
@@ -60,7 +58,7 @@ function found(secrets: Secrets, name: string): Added | undefined {
  * it is. Refuses a file that is in git or that git would see, a link, and another user's file.
  */
 export function addSecret(cwd: string, env: NodeJS.ProcessEnv, name: string, purpose: string | undefined): Added {
-  if (isReinName(name)) throw refusal((t) => t.secret.reinName(name));
+  if (isReinName(name)) throw refusedWhole((t) => t.secret.reinName(name));
   if (!NEW_NAME.test(name)) throw usage((t) => t.secret.badName(name));
   if (purpose !== undefined && (purpose.length > LONGEST_PURPOSE || HIDDEN.test(purpose))) throw usage((t) => t.secret.badPurpose);
   const secrets = readSecrets(cwd);
@@ -68,7 +66,7 @@ export function addSecret(cwd: string, env: NodeJS.ProcessEnv, name: string, pur
   if (there) return there;
 
   const file = join(secrets.root, SECRET_FILES[0]);
-  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw refusal((t) => t.secret.unwritable(file, t.secret.why.link));
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw refusedWhole((t) => t.secret.unwritable(file, t.secret.why.link));
   const before = textToAppend(file);
   checkGit(secrets.root, env, file);
   const eol = before.includes('\r\n') ? '\r\n' : '\n';
@@ -78,8 +76,8 @@ export function addSecret(cwd: string, env: NodeJS.ProcessEnv, name: string, pur
   const fd = openPlain(file, 'append', 0o600);
   try {
     const stat = fstatSync(fd);
-    if (!stat.isFile()) throw refusal((t) => t.secret.unwritable(file, t.secret.why['not-file']));
-    if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) throw refusal((t) => t.secret.unwritable(file, t.secret.why['not-owner']));
+    if (!stat.isFile()) throw refusedWhole((t) => t.secret.unwritable(file, t.secret.why['not-file']));
+    if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) throw refusedWhole((t) => t.secret.unwritable(file, t.secret.why['not-owner']));
     writeSync(fd, added);
   } finally {
     closeSync(fd);
