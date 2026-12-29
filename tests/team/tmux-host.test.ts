@@ -24,7 +24,7 @@ const { reinStateDir } = await import('../../src/locations.js');
 const { enterMemberFolder } = await import('../../src/team/launch.js');
 const { memberCommand } = await import('../../src/team/session-args.js');
 const { isLeadSession, leadPlace, leadSessionId, leadView } = await import('../../src/team/lead-place.js');
-const { attachSession } = await import('../../src/team/tmux.js');
+const { attachSession, isOwnPane } = await import('../../src/team/tmux.js');
 const { MENU_TEXTS } = await import('../../src/menu-texts.js');
 
 const exec = vi.mocked(execFileSync);
@@ -683,6 +683,14 @@ describe.skipIf(!TMUX || !hasTmux())('TmuxHost for the lead of a team, on its ow
 });
 
 describe('where the lead runs (ADR 0027, section 1)', () => {
+  it('takes $TMUX_PANE at its word on native Windows, which has no terminal device to compare', () => {
+    const env = { TMUX: '/tmp/msys/default,1,0', TMUX_PANE: '%3' };
+    expect(isOwnPane(env, undefined, 'win32')).toBe(true);
+    expect(isOwnPane({ ...env, TMUX_PANE: undefined }, undefined, 'win32')).toBe(false);
+    expect(isOwnPane({ ...env, TMUX: undefined }, undefined, 'win32')).toBe(false);
+    expect(isOwnPane(env, undefined, 'linux')).toBe(false);
+  });
+
   const host = new FakeHost();
   host.inThisPane = false;
   const asked = { env: {}, platform: 'linux' as const, interactive: true, source: 'claude.ai' as const, host };

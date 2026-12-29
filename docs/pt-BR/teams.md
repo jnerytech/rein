@@ -163,7 +163,7 @@ A líder roda no próprio terminal, e não no tmux, nestes casos:
 | --- | --- |
 | Você inicia a equipe num painel do tmux | Esse painel já sobrevive, e nada é aninhado |
 | Sem terminal (um script), ou sem um tmux que funcione | Não há o que conectar. Só uma equipe dinâmica sem membro inicial começa sem tmux |
-| Windows nativo | Não há tmux |
+| Windows nativo | O rein não abre uma sessão de tmux própria ali. Para a líder sobreviver a uma janela fechada, inicie a equipe num painel do tmux (MSYS2) |
 | A conta é de um provedor de nuvem (Bedrock e parecidos) | As credenciais são do seu terminal, e no tmux a líder pegaria as de quem abriu o servidor do tmux. O rein avisa |
 | [`REIN_LEAD_TMUX=off`](usage.md#a-líder-no-seu-terminal) | Você pediu |
 
@@ -656,7 +656,7 @@ cada início: veja [A partir de uma equipe salva](repo-only.md#a-partir-de-uma-e
 
 ## Requisitos e limites
 
-- tmux. No Windows, as equipes rodam no WSL. Uma equipe dinâmica sem tmux ainda abre a líder, depois de avisar
+- tmux. No Windows, as equipes rodam no WSL, ou nativamente com um tmux no `PATH`, como o do MSYS2. Uma equipe dinâmica sem tmux ainda abre a líder, depois de avisar
   que ela não consegue recrutar membros.
 - Um tmux feito para o Windows nativo estraga letras com acento e de outros alfabetos. A pasta do projeto e as
   worktrees dos membros podem ter essas letras. Um membro não abre quando a sua pasta de usuário do Windows, as

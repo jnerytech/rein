@@ -164,7 +164,7 @@ The lead runs in your terminal itself, not in tmux, in these cases:
 | --- | --- |
 | You start the team in a tmux pane | That pane survives already, and nothing is nested |
 | No terminal (a script), or no working tmux | There is nothing to attach. Only a dynamic team with no starting member starts without tmux |
-| Native Windows | There is no tmux |
+| Native Windows | rein opens no tmux session of its own there. For a lead that survives a closed window, start the team in a tmux pane (MSYS2) |
 | The account is a cloud provider's (Bedrock and the like) | Its credentials are your terminal's, and in tmux the lead would get those of whoever started the tmux server. rein says so |
 | [`REIN_LEAD_TMUX=off`](usage.md#the-lead-in-your-terminal) | You asked for it |
 
@@ -653,7 +653,7 @@ asks you at each start: see [From a saved team](repo-only.md#from-a-saved-team).
 
 ## Requirements and limits
 
-- tmux. On Windows, teams run in WSL. A dynamic team without tmux still opens its lead, after a warning that
+- tmux. On Windows, teams run in WSL, or natively with a tmux on `PATH`, such as the one of MSYS2. A dynamic team without tmux still opens its lead, after a warning that
   the lead cannot recruit members.
 - A tmux built for native Windows garbles accented letters and other alphabets. The project's folder and the
   members' worktrees may have them. A member cannot start when your Windows user folder, the folders of rein or
