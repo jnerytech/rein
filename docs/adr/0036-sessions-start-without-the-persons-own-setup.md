@@ -72,7 +72,7 @@ On 2026-12-28 the user decided, through the lead: "it should always be repo only
 - **It is fixed at the start.** The run's record keeps it (`options.repoOnly`, whose name stays inside the code), and resume, add, restart and the automatic resume follow it. A record without it goes on as it began. `--with-my-setup` at the resume of an isolated conversation is refused. A conversation that rein did not record as isolated is resumed as it began too, and one line says so: what came from outside is in it already.
 - **Where isolation cannot be:** in a folder whose `.claude/` is the person's own Claude Code folder, the session starts not isolated and says why.
 - **A permission rule that rein cannot rewrite** still stops the start and names the rule, with `--with-my-setup` as the way on. It is rare, and the other choice is a protection that matches nothing.
-- **`--bg` has to be solved before the default flips.** Whatever is a string of the person's goes in the private file that rein deletes at the end, and a session in the background cannot use it. That is no longer only a saved rule: a status line, a guard or its variables are enough, so it would be most people. While isolation is an option, the refusal says what blocks it and how to go on: "--bg does not work with --repo-only while things of your own pass in a private file. Leave --repo-only out, or start a team: its sessions run in the background". For the default, step 7 tries a file for each such session, deleted by a later start of rein once the session is gone.
+- **`--bg` is tried before the default flips.** Whatever is a string of the person's goes in the private file that rein deletes at the end, and a session in the background cannot use it. That is no longer only a saved rule: a status line, a guard or its variables are enough, so it would be most people. While isolation is an option, the refusal says what blocks it and how to go on: "--bg does not work with --repo-only while things of your own pass in a private file. Leave --repo-only out, or start a team: its sessions run in the background". For the default, step 7 tries a file for each such session, deleted by a later start of rein once the session is gone.
 
 ### 3. The list: `rein bring`
 
@@ -110,7 +110,7 @@ For each project rein keeps, in its private folder (mode 0600), a list of what c
 - **Until the person has answered for a project, their guards come in,** and every start names them. This holds with a terminal and without: a member, a script and `-p` start with the guards on and wait for nobody. After the answer the list decides, and leaving a guard out is a choice made on a screen that names it.
 - **A guard comes with what it needs.** The person's `env` passes too while a guard is in. Three kinds of it do not: the account's variables, which ADR 0028 section 3 handles; every other `CLAUDE_*`, `ANTHROPIC_*` and `REIN_*`, since `CLAUDE_CODE_PLUGIN_DIRS`, for one, brings plugins back; and a name that the repository's settings set too, because what rein passes wins over the repository's, and a value of the person's never loosens one of the repository's (ADR 0028). For the last the start says: "This repository sets NAME, which a guard of yours may read". A guard that says "if the variable is there, check" would else let everything through (security-01 tried one). After the answer, the item in the list names the variables, and only those pass. `--print-cmd`, the log and the run's record show names or a number, never a value.
 - **A guard that cannot work is named as not working, and never counted as on:** a hook that calls an MCP server which does not come in (security-01 tried it: the command ran, with no word), a plugin's guard that needs the plugin's own server, a command whose program is not there. The start says: "This guard of yours does NOT work here: <name>, because <reason>". The screen shows it apart, with "bring its server too" where that is what is missing. What rein cannot see, such as a guard that relies on something a `SessionStart` hook did, is written in the docs.
-- **`disableAllHooks: false` passes with the guards,** or a repository with `true` would silence them, as it can today. Where the person's own file has it `true`, they turned their hooks off: no guard passes. rein passes `false` also with no guard in, wherever its own hook for the passwords of `.env` is (ADR 0037): in 0.65.0 a repository with `true` silences that hook in an isolated session.
+- **`disableAllHooks: false` passes with the guards,** or a repository with `true` would silence them, as it can today. Where the person's own file has it `true`, they turned their hooks off: no guard passes. With no guard in, this ADR changes nothing about that key: what rein does for its own hook is the same in every session (ADR 0037).
 - **Only guards that are surely the person's:** from their `settings.json`, or a `settings.local.json` that passes the check of ADR 0028, section 3. A repository could have written the others: they are named and not run. A `settings.json` that does not parse stops the start, as today.
 - **A new guard,** added after the answer, comes in and is named, until the person takes it out of the list. The answer covers what was on the screen.
 - A guard may also give text to the model, and ADR 0028 left it out for that. A protection lost weighs more than a text too many.
@@ -154,14 +154,15 @@ rein: Sessions here start with what this project has, and not with your own setu
 - **Esc decides nothing:** guards stay on, the rest stays out, and the next start asks again. Three times at most; then it is a line that names `rein bring`.
 - **With the setup by Claude** (ADR 0033) the screen does not come first. `rein setup facts` gives the names and one line of each thing, never a definition or a secret. The draft has a part `bring`, with the name, the kind and for whom, and why the project needs it, from its texts and its history (`setup-history`). The review shows each as a line, with the guards apart: what it is and where it is from in rein's words, and the reason as "Claude says", since a model wrote it after reading the repository. The plan carries names and no text: a copy is edited after, with `rein bring edit`. The yes to that plan answers this screen.
 - **Its place among the questions of a start:** after what Claude Code asks (login, trust, the warning; `src/team/first-answers.ts`), and before a team is saved, the memory's question and the one about the repository's servers. A resume shows it only for an isolated team or conversation.
-- **It adds no question to a start that had the setup.** The whole setup took 16 to 30 keys in the trials of 0.65.0, so the plan's yes has to answer it.
+- **It adds no question to a start that had the setup.** The whole setup took the person 16 to 30 actions in tester-01's trials of 2026-12-29, so the plan's yes has to answer it.
 - No line of the screen or of the plan names an option the person did not type.
 
 ### 6. What each start says, and the rest of rein
 
 - **A start says one line,** and only when something of the person's comes in: "From your own setup: 1 guard, 2 skills (rein bring)". The long list of what stays out is in `rein bring`. The lines about a guard not brought, a rule or a server that needs the person stay.
 - `rein team status` and the hub say it only for a team that is **not** isolated.
-- **`rein context`, the persona creator and the setup** open as any session of the project, isolated, with its guards.
+- **The setup's session** opens as any session of the project, isolated, with its guards.
+- **`rein context` and the persona creator** stay as they are. They read the person's settings and none of the repository's (`--setting-sources user`, ADR 0017), so that no permission rule, hook or variable of a repository reaches a session that writes instructions. Isolation reads the repository's, which is the opposite. What they still take from the person is for later.
 - **The memory's curator and review, the translations and the notes** already start with no settings of the person's, and do not change.
 - **The docs:** `repo-only.md` becomes `isolation.md`, still starting with "not a security sandbox".
 
@@ -189,23 +190,23 @@ None that cannot be undone. The list is a file of its own that rein can stop rea
 
 ## Implementation plan
 
-Each step has both languages, ships alone and changes nothing for whoever does not turn isolation on, until step 8. security-01 reads the steps marked with *(security)*.
+Each step has both languages, ships alone (8 and 9 go together) and changes nothing for whoever does not turn isolation on, until step 8. security-01 reads the steps marked with *(security)*.
 
 **In 0.65.0:** the trials (table below); the guards, the settings of section 1, and this project's private instructions, preferences and personas; the option in the team's menu, in `/rein:setup` and in the docs.
 
 **The next version:**
 
-1. **Two corrections to what 0.65.0 has** *(security)*. rein's own plugin is not named as the person's; `disableAllHooks: false` where rein's hook for passwords is. `src/guards.ts`, `src/repo-only.ts`. *Verify:* a repository with `true` and no guard, one with a guard, the person's own `true`.
+1. **rein's own plugin is not named as the person's,** neither as a plugin left out nor by the settings that turn it on. `src/guards.ts`, `src/repo-only.ts`. *Verify:* it alone, and beside another plugin.
 2. **The list and what there is to bring** *(security)*. New `src/bring.ts`: the list's file with its checks, and `foundFor(cwd, env)`, which gives each thing of the person's as kind, name, where it is from, one line about it, whether it works here and why not, and whether the original changed. No definition, value or secret is in it, so that the screens and `rein setup facts` can show all of it. *Verify:* a list behind a link, under the checkout, of another user, and one of another repository at the same path; the names of 300 skills read in under 100 ms.
 3. **The list decides what a session gets** *(security)*. Guards, plugins, servers and rein's instructions by name; the connectors; the copies as one plugin folder, `mine`, so that a command line on Windows grows by one path however many there are. `src/repo-only.ts`, `src/guards.ts`, `src/launch.ts`, `src/context.ts`, `src/team/session-args.ts`. *Verify:* each kind reaches a lead, a member and a single session; a guard with no answer, with a yes, taken out, added later, with a variable missing, with one the repository sets too, with a `CLAUDE_*` one, with its server brought, from a file in doubt; a list changed before `/restart`; the original gone.
 4. **Copies** *(security)*. For the person and for everyone: `src/bring-copy.ts`. One check for keys, `keyLine` of `src/notes.ts`, and for everyone also the values of the project's `.env` (ADR 0037). *Verify:* a key in a copy; every value of `env` and `headers` turned into a variable; a link in a folder; over 5 MB; a file that is there already.
 5. **`rein bring` and the menu's list.** `src/bring-command.ts`, `src/args.ts`, `src/interactive.ts`, `src/texts/bring.ts`, help, docs. The list alone needs step 2; `add`, `edit` and `remove` need step 4. *Verify:* the editor closed with no change; refused inside a session; 80 and 50 columns.
-6. **The one screen.** `src/bring-screen.ts`, `src/session-project.ts`, `src/team/index.ts`. Needs steps 2 and 3. *Verify:* each answer; Enter alone; Esc three times; nothing to bring; a member, a script and `-p`; a name written by the repository; the order of the questions of a first start.
-7. **`--bg`** *(security)*, as section 2 says. It needs a trial first, and can start at any time. If it fails, the lead decides whether the default goes on with `--bg` refused.
-8. **The default** *(security)*, once 1 to 7 are in: `--with-my-setup`, the project's choice, the end of `--repo-only`. The setup's session, `rein context` and the persona creator become isolated too (today they are not). `src/args.ts`, `src/solo-command.ts`, `src/menu-command.ts`, `src/setup-command.ts`, `src/team/{repo-only,definition,refresh,resume,menu}.ts`, `mods/rein-hub/`; `rein --plain` stays out by one condition in one place, so that it can change. The docs, `isolation.md` in place of `repo-only.md`, go with it. *Verify:* a team and a conversation from before go on as they were; a folder that is the person's own; the check before a release, with a marked guard of each kind.
-9. **The setup's part `bring`.** `src/setup/{facts,plan,plan-text,review,apply}.ts`, the skill. *Verify:* a plan that names what does not exist, or a thing of the repository's; a guard left out is a line above the answers; the screen does not come after the plan's yes.
+6. **The one screen.** `src/bring-screen.ts`, `src/session-project.ts`, `src/team/index.ts`. Needs steps 2 to 5: its rows bring copies, and it names `rein bring`. *Verify:* each answer; Enter alone; Esc three times; nothing to bring; a member, a script and `-p`; a name written by the repository; the order of the questions of a first start.
+7. **`--bg`** *(security)*, as section 2 says. It needs a trial first, and can start at any time. If it fails, `--bg` stays refused in an isolated session, with a text that names `--with-my-setup`, and the default goes on (the lead, 2026-12-29).
+8. **The default** *(security)*, once 1 to 7 are in: `--with-my-setup`, the project's choice, the end of `--repo-only`. The setup's session becomes isolated too (today it is not). `src/args.ts`, `src/solo-command.ts`, `src/menu-command.ts`, `src/setup-command.ts`, `src/team/{repo-only,definition,refresh,resume,menu}.ts`, `mods/rein-hub/`; `rein --plain` stays out by one condition in one place, so that it can change. The docs, `isolation.md` in place of `repo-only.md`, go with it. *Verify:* a team and a conversation from before go on as they were; a folder that is the person's own; the check before a release, with a marked guard of each kind.
+9. **The setup's part `bring`.** Needs steps 2, 4 and 6. `src/setup/{facts,plan,plan-text,review,apply}.ts`, the skill. *Verify:* a plan that names what does not exist, or a thing of the repository's; a guard left out is a line above the answers; the screen does not come after the plan's yes.
 
-Steps 8 and 9 go out in the same version: a default without the setup's part asks twice.
+Steps 8 and 9 go together because a default without the setup's part asks twice.
 
 **Later:** hooks and plugins for everyone, the account's plugins, a single connector, an edited text inside the plan.
 
@@ -229,7 +230,7 @@ Steps 8 and 9 go out in the same version: a default without the setup's part ask
 | `theme`, `statusLine`, `editorMode` in `--settings` | Applied |
 | `keybindings.json` of the person's | Loads with nothing passed |
 
-Not tried: a copied skill of the account's, which step 3 tries; macOS, Windows, a real account; `viewMode`, `verbose` and the other settings of section 1 one by one; a guard in a plugin of the skills folder; an `mcp_tool` guard with its server brought.
+Not tried: a copied skill of the account's, which step 4 tries; macOS, Windows, a real account; `viewMode`, `verbose` and the other settings of section 1 one by one; a guard in a plugin of the skills folder; an `mcp_tool` guard with its server brought.
 
 ### Accepted by the lead
 
@@ -237,5 +238,4 @@ On 2026-12-29, under the user's delegation: the rule of section 1, with the inst
 
 ## Open questions
 
-- Does `rein --plain`, and "None" in the menu, stay as Claude Code is? The user said "always". Proposed answer: yes, since it is the name for Claude Code with nothing of rein's. (the user)
-- Is a file for each background session, deleted by a later start, good enough for `--bg`? Proposed answer: try it in step 7; if not, `--bg` stays refused with its text, and the flip waits for the lead's word. (the lead, then)
+- Does `rein --plain`, and "None" in the menu, stay as Claude Code is? The user said "always". Proposed answer: yes, since it is the name for Claude Code with nothing of rein's. (the user; the lead keeps it as it is until they answer)
