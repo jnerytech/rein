@@ -2,6 +2,7 @@
  * `rein` with nothing after it: the menu, then the session or the team it chose. Both menus and the team are imported before
  * the first question, so an update of rein while somebody answers mixes no two versions.
  */
+import { offerPlugin } from './setup/plugin.js';
 import type { ActionOf } from './args.js';
 import { terminalAsk } from './ask-sync.js';
 import { claudeConfigDir, continuedConversation } from './claude-store.js';
@@ -80,6 +81,7 @@ export async function interactiveCommand(parsed: ActionOf<'interactive'>, catalo
   const language = menuLanguage(parsed.lang);
   if (language.notice) printErr(`rein: ${language.notice}`);
   sayNewer(language.texts);
+  await offerPlugin(process.env, language.texts);
   const waiting = await openWaitingSetup(language, catalog, bin, parsed.profile);
   if (waiting !== 'go on') return;
   let result = await runInteractive(catalog, bin, process.cwd(), { language, profile: parsed.profile });

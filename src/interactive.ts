@@ -1,4 +1,5 @@
 import { confirm, intro, note, outro, select, text } from './clack.js';
+import { addPlugin, INSTALL_LINE, offersPluginRow } from './setup/plugin.js';
 import { logState, setLogSwitch } from './log-place.js';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -311,7 +312,7 @@ async function answered<T>(question: Promise<T | typeof BACK>, take: (answer: T)
 }
 
 /** A row the start screen's cursor can be on. */
-type MenuRow = StartChoice | 'setup' | 'read' | 'settings' | 'profiles';
+type MenuRow = StartChoice | 'setup' | 'plugin' | 'read' | 'settings' | 'profiles';
 
 /** The first screen: what to start, and the settings and profiles when there are some to open. */
 function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, isNew: boolean, t: MenuTexts): Promise<MenuRow> {
@@ -331,6 +332,7 @@ function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, isNew: bool
           : []),
         { value: 'team', label: t.start.team, hint: t.start.teamHint },
         ...(isNew ? [] : setupRow),
+        ...(offersPluginRow(process.env) ? [{ value: 'plugin' as const, label: t.start.plugin, hint: INSTALL_LINE }] : []),
         ...(project ? [{ value: 'read' as const, label: t.start.read, hint: t.start.readHint }] : []),
         ...(hasProfilesFile(cwd) ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
         ...(project
@@ -805,6 +807,10 @@ export async function runInteractive(
     // Nothing to go back to here: Esc leaves the menu.
     wordKeyHints(t);
     const picked = await askStart(cwd, catalog, at, isNew, t);
+    if (picked === 'plugin') {
+      addPlugin(process.env, t);
+      continue;
+    }
     if (picked === 'profiles') {
       at = picked;
       await profilesMenu({ cwd, env: process.env, texts: t, screen: clackScreen(t) });
