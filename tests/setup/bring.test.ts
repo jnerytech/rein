@@ -156,7 +156,7 @@ describe('the part bring of a plan', () => {
       const read = readPlanText(`${PLAN}files: repo\ngit: ${git}\n${claude}`, at);
       expect('problems' in read ? read.problems : [], git).toEqual([]);
       const preview = previewPlan((read as { plan: SetupPlan }).plan, at, { activeRuns: () => [], texts: MENU_TEXTS.en });
-      expect('reason' in preview ? preview.reason : 'shown', git).toContain(goes ? 'shown' : 'git leaves');
+      expect('reason' in preview ? preview.reason : 'shown', git).toContain(goes ? 'shown' : 'git would leave');
     }
   });
 

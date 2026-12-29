@@ -103,7 +103,7 @@ function uncopiable(one: PlannedBring, found: ToBring, { cwd, env }: PlanWorld):
   const thing = found.things.find((other) => isSame(other, one))!;
   if (!isCopied(one) || thing.for === one.for) return undefined;
   const { refused: why } = draftFor(cwd, env, thing, one.for);
-  if (!why || (why.why === 'ignored' && one.kind === 'claude-md')) return undefined;
+  if (!why || why.why === 'not-shared') return undefined;
   return `${one.kind} ${quoted(one.name)}: ${refusedWords(why, MENU_TEXTS.en.bring)}`;
 }
 

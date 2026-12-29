@@ -15,11 +15,12 @@ import { envSecretValues } from './egress-secrets.js';
 import { isBelow } from './file-place.js';
 import { readRegular, SECRET_NAME, writeFileAtomic, writeNewFile } from './fs-util.js';
 import { checkoutRoot, runGit } from './locations.js';
+import { gitWouldSee, inWorkTree } from './storage.js';
 import { personalLines, thisMachine } from './memory/checks.js';
 import { keyLine } from './notes.js';
 import { onlyTheirs, outOfTheRepository } from './own-file.js';
 import { ownServers } from './own-servers.js';
-import { projectPrivateDir } from './project.js';
+import { projectPrivateDir, projectStorage } from './project.js';
 import { hasValues, withoutValues } from './server-values.js';
 import { MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
 
@@ -39,8 +40,8 @@ export type CopyRefusal =
   | { why: 'there'; file: string }
   /** A link on the way: the copy would go elsewhere. */
   | { why: 'link'; file: string }
-  /** git leaves that place out, so nobody else would get it. */
-  | { why: 'ignored'; file: string }
+  /** git leaves that place out, so nobody else would get it. `not-shared`: the project's instructions, which git leaves or will leave out. */
+  | { why: 'ignored' | 'not-shared'; file: string }
   | { why: 'not-json'; file: string }
   /** The list cannot be kept where rein's folders are. */
   | { why: 'no-store' }
@@ -318,6 +319,18 @@ export function copyPath(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
 }
 
 /**
+ * Why git would not keep `to` for the others. The project's instructions are judged as they will be once a session has run: rein
+ * then ignores `.rein/` by a file of its own, unless this machine has git track it.
+ */
+function notKeptByGit({ cwd, env }: { cwd: string; env: NodeJS.ProcessEnv }, thing: Thing, root: string, to: string, leftOut: ((to: string) => boolean) | undefined): CopyRefusal | undefined {
+  if (thing.kind === 'claude-md' && inWorkTree(root)) {
+    const isLeft = leftOut ? leftOut(to) : !gitWouldSee(root, to, undefined, projectStorage(cwd, env).tracking);
+    return isLeft ? { why: 'not-shared', file: to } : undefined;
+  }
+  return runGit(root, ['check-ignore', '-q', '--', relative(root, to)], { env }).ok ? { why: 'ignored', file: to } : undefined;
+}
+
+/**
  * What bringing `thing` as a copy would write, for the person alone or for everyone in the repository. `leftOut`: whether git will
  * leave the project's instructions out, where something is about to change that; else git is asked as things are.
  */
@@ -342,8 +355,8 @@ export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
     const link = [to, ...(isFolder ? source.pieces.map(({ path }) => join(to, path)) : [])].map((path) => linkOnTheWay(root, path)).find((path) => path !== undefined);
     if (link !== undefined) return { why: 'link', file: link };
     if (!isBelow(root, to)) return { why: 'link', file: to };
-    const isLeftOut = (): boolean => (thing.kind === 'claude-md' && leftOut ? leftOut(to) : runGit(root, ['check-ignore', '-q', '--', relative(root, to)], { env }).ok);
-    if (who === 'everyone' && isLeftOut()) return { why: 'ignored', file: to };
+    const unkept = who === 'everyone' ? notKeptByGit({ cwd, env }, thing, root, to, leftOut) : undefined;
+    if (unkept) return unkept;
     const had = readBringList(cwd, env).items.find((item) => isSame(item, thing));
     // A second time, the text of a CLAUDE.md would be there twice: it is edited where it is.
     if (thing.kind === 'claude-md') return had ? { why: 'there', file: targetFile(had.for) } : undefined;
@@ -428,14 +441,30 @@ function wrongServer(name: string, text: string): CopyRefusal | undefined {
 }
 
 /**
- * Takes the copy of `thing` away, when it is for the person alone and in a place of its own. Gives the file of one that stays, in
- * the repository or in the project's instructions, where sessions go on reading it.
+ * Takes the copy of `thing` away, when it is for the person alone and in a place of its own. `stays`: the file of one that stays, in
+ * the repository or in the project's instructions, where sessions go on reading it. `kept`: a copy that is not as the original is
+ * moved aside instead of deleted, to where no session reads it, since what the person changed in it is nowhere else.
  */
-export function takeCopy(cwd: string, env: NodeJS.ProcessEnv, thing: Thing & { for?: BroughtItem['for'] }): string | undefined {
+export function takeCopy(cwd: string, env: NodeJS.ProcessEnv, thing: Thing & { for?: BroughtItem['for']; from?: string }): { stays?: string; kept?: string } {
   const copied = !isNamed(thing.kind) || thing.for === 'everyone';
   const file = copied && thing.for !== undefined ? copyPath(cwd, env, thing, thing.for) : undefined;
-  const gone = readBringList(cwd, env).items.some((one) => isSame(one, thing) && one.for === 'me') && dropPrivate(cwd, env, thing);
-  return gone ? undefined : file;
+  const isMine = readBringList(cwd, env).items.some((one) => isSame(one, thing) && one.for === 'me');
+  if (isMine && FOLDER_OF[thing.kind] !== undefined) {
+    // With the original gone, the copy is all there is of it.
+    const pieces = thing.from && existsSync(thing.from) ? sourceOf(thing, thing.from, cwd, env).pieces : [];
+    if (editedPrivate(cwd, env, thing, pieces).length) return { kept: setAside(cwd, env, thing) };
+  }
+  return isMine && dropPrivate(cwd, env, thing) ? {} : { stays: file };
+}
+
+/** Moves the person's own copy of `thing` out of the folder that sessions load; undefined where rein does not touch it. */
+function setAside(cwd: string, env: NodeJS.ProcessEnv, thing: Thing): string | undefined {
+  const { root, to } = claudeTarget(thing, 'me', cwd, env);
+  const aside = join(root, 'removed', FOLDER_OF[thing.kind]!, `${Date.now()}-${basename(to)}`);
+  if (!onlyTheirs(join(root, 'list.json')) || [to, aside].some((path) => linkOnTheWay(root, path) !== undefined) || !isBelow(join(root, 'mine'), to)) return undefined;
+  mkdirSync(dirname(aside), { recursive: true, mode: 0o700 });
+  renameSync(to, aside);
+  return aside;
 }
 
 function dropPrivate(cwd: string, env: NodeJS.ProcessEnv, thing: Thing): boolean {

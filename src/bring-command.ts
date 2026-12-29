@@ -109,10 +109,10 @@ function takeOut(thing: Found, found: ToBring, { cwd, env, texts }: BringContext
   const t = texts.bring;
   const { kind, name } = thing;
   if (!isIn(thing)) return t.notIn(kind, name);
-  const stays = takeCopy(cwd, env, thing);
+  const { stays, kept } = takeCopy(cwd, env, thing);
   if (!found.remove(thing)) throw refusal(({ bring }) => bring.notKept(plain(tildePath(bringDir(cwd, env), homedir()))));
   const said = stays === undefined ? t.removed(kind, name) : t.stillThere(kind, name, plain(tildePath(stays, homedir())));
-  return { ...said, text: thing.isGuard ? [t.unprotected] : [] };
+  return { ...said, text: [...(kept === undefined ? [] : [t.keptCopy(plain(tildePath(kept, homedir())))]), ...(thing.isGuard ? [t.unprotected] : [])] };
 }
 
 /** Brings `thing` in by its name, or takes it out, and says what that did. A copy comes in by `bringCopy`. */

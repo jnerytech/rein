@@ -6,6 +6,7 @@ import { bringDir, readBringList, type Thing } from '../src/bring.js';
 import { draftFor, takeCopy } from '../src/bring-copy.js';
 import { foundFor } from '../src/bring-found.js';
 import { projectPrivateDir } from '../src/project.js';
+import { setStorage } from '../src/project-storage.js';
 import { repoOnlySession } from '../src/repo-only.js';
 import { withoutValues } from '../src/server-values.js';
 import { POSIX_MODES, stubHome } from './fakes/machine.js';
@@ -83,12 +84,12 @@ describe('a copy for the person alone', () => {
   });
 
   it('goes away with its entry, and only there', () => {
-    const { draft, mine, repo, env } = world();
+    const { draft, mine, repo, env, claude } = world();
     draft(SKILL, 'me').write();
-    expect(takeCopy(repo, env, { ...SKILL, for: 'me' })).toBeUndefined();
+    expect(takeCopy(repo, env, { ...SKILL, for: 'me', from: join(claude, 'skills/mango') })).toEqual({});
     expect(existsSync(join(mine, 'skills/mango'))).toBe(false);
     draft(SKILL).write();
-    expect(takeCopy(repo, env, { ...SKILL, for: 'everyone' })).toBe(join(repo, '.claude/skills/mango/SKILL.md'));
+    expect(takeCopy(repo, env, { ...SKILL, for: 'everyone' })).toEqual({ stays: join(repo, '.claude/skills/mango/SKILL.md') });
     expect(existsSync(join(repo, '.claude/skills/mango/SKILL.md'))).toBe(true);
   });
 
@@ -204,6 +205,8 @@ describe('a CLAUDE.md', () => {
 
   it.each(['me', 'everyone'] as const)('goes at the end of the instructions of the project, once: %s', (who) => {
     const { draft, repo, env } = world(RULES);
+    // For everyone, git has to go on keeping rein's folder.
+    setStorage(repo, 'repo', { activeRuns: () => [], env, gitignore: false });
     const file = join(who === 'me' ? projectPrivateDir(repo, env) : join(repo, '.rein'), 'personas/en/all.md');
     write(file, 'Before.\n');
     expect(draft(RULE, who)).toMatchObject({ to: file, text: 'Use gofmt.' });

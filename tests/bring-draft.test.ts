@@ -7,6 +7,7 @@ import { runBring } from '../src/bring-command.js';
 import { contextFolder } from '../src/context.js';
 import { MenuCancelled } from '../src/errors.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
+import { setStorage } from '../src/project-storage.js';
 import { projectPrivateDir } from '../src/project.js';
 import { stubHome } from './fakes/machine.js';
 import { sh, write } from './fakes/repo.js';
@@ -204,6 +205,26 @@ describe('bringing a copy', () => {
     // Brought again, the text that stayed is not put in twice.
     await run(['add', 'claude-md', name], ENTER);
     expect(readFileSync(join(contextFolder(projectPrivateDir(repo, env)), 'all.md'), 'utf8').split('Answer briefly.')).toHaveLength(2);
+  });
+
+  it('puts a CLAUDE.md in the repository only where git goes on keeping it, and names the way there', async () => {
+    const { run, repo, env } = world();
+    // Nothing of rein's is ignored yet, and the first session here would ignore it.
+    await expect(run(['add', 'claude-md', 'CLAUDE.md', '--everyone'])).rejects.toThrow('rein project store repo --no-gitignore');
+    setStorage(repo, 'repo', { activeRuns: () => [], env, gitignore: false });
+    await run(['add', 'claude-md', 'CLAUDE.md', '--everyone'], UP, UP, ENTER);
+    expect(readFileSync(join(repo, '.rein/personas/en/all.md'), 'utf8')).toContain('Answer briefly.');
+  });
+
+  it('does not delete a copy of theirs that they changed, on remove: it says where it is', async () => {
+    const { run, mine, repo, env } = world();
+    await run(['add', 'skill', 'notes'], ENTER);
+    write(join(mine, 'skills/notes/more.md'), 'Mine.\n');
+    const { said } = await run(['remove', 'skill', 'notes']);
+    expect(said.replaceAll(/\s+/g, ' ')).toContain('differs from the original, so it is not deleted');
+    expect(existsSync(join(mine, 'skills/notes'))).toBe(false);
+    const aside = join(bringDir(repo, env), 'removed', 'skills');
+    expect(readFileSync(join(aside, readdirSync(aside)[0]!, 'more.md'), 'utf8')).toBe('Mine.\n');
   });
 
   it('says that sessions still get what stays in the repository', async () => {

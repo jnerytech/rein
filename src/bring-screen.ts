@@ -268,8 +268,10 @@ function copyMarked(picks: readonly Found[], kept: readonly Found[], due: Due): 
   for (const thing of picks.filter((one) => isText(one) && one.decision !== 'in')) copy(thing, due);
   // The answer leaves what is in for everyone, so an unmarked server of the repository is taken off here too.
   for (const thing of kept.filter((one) => !picks.includes(one) && (isText(one) || one.for === 'everyone'))) {
-    const stays = takeCopy(due.cwd, due.env, thing);
-    if (saidKept(due.found.remove(thing), due) && stays !== undefined) showMessage(due.texts.bring.stillThere(thing.kind, plain(thing.name), plain(tildePath(stays, homedir()))));
+    const { stays, kept: aside } = takeCopy(due.cwd, due.env, thing);
+    if (!saidKept(due.found.remove(thing), due)) continue;
+    if (stays !== undefined) showMessage(due.texts.bring.stillThere(thing.kind, plain(thing.name), plain(tildePath(stays, homedir()))));
+    if (aside !== undefined) sayLine(`${namedBy(thing, due.texts.bring.screen)}: ${due.texts.bring.keptCopy(plain(tildePath(aside, homedir())))}`);
   }
 }
 

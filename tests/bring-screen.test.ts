@@ -1,5 +1,5 @@
 /** The first-start screen of an isolated project (ADR 0036, section 5): when it shows, what it says, and what each answer keeps. */
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -213,6 +213,17 @@ describe('the first start of an isolated project', () => {
     expect(printed()).toContain('sessions still get it from');
     expect(names()).toEqual([]);
     expect(existsSync(join(repo, '.claude', 'skills', 'notes', 'SKILL.md'))).toBe(true);
+  });
+
+  it('keeps a copy of theirs that they changed when it is unmarked, and says where', async () => {
+    const { names, repo, env, start, printed } = world({ skill: true });
+    draftFor(repo, env, { kind: 'skill', name: 'notes' }, 'me').write();
+    write(join(bringDir(repo, env), 'mine', 'skills', 'notes', 'more.md'), 'Mine.\n');
+    const { asked } = await oneByOne(start, [' ', ENTER], [DOWN, ENTER]);
+    await asked;
+    expect(printed().replaceAll(/\s+/g, ' ')).toContain('so it is not deleted');
+    expect(names()).toEqual([]);
+    expect(readdirSync(join(bringDir(repo, env), 'removed', 'skills'))).toHaveLength(1);
   });
 
   it('takes a copy away that is unmarked in the list', async () => {
