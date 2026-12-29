@@ -613,6 +613,16 @@ function refuseDetachedBypass(options: LaunchOptions, settings: { permissions?: 
 }
 
 /**
+ * Over the user's own values: `/bg` and agent view would detach a session whose files rein deletes. One that starts in the
+ * background keeps them, so it needs none of this.
+ */
+function stayInForeground(settings: Record<string, unknown>, passthrough: string[]): void {
+  if (startsDetached(passthrough)) return;
+  settings.disableAgentView = true;
+  (settings.env as Record<string, unknown>)[NO_BACKGROUND_ENV] = '1';
+}
+
+/**
  * `args` without `--advisor` and its model, before any `--`: rein starts every session with the advisor off (`fixedSettings`),
  * and says so when one was typed.
  */
@@ -710,11 +720,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   // A server's definition may hold a key too, and its file is deleted as the settings' is.
   const prefix = filePrefix(options, fromFile, settings, repoOnly?.ofTheUser === true || mcpConfig !== options.mcpConfig);
   refuseDetachedBypass(options, settings, extras.cwd ?? process.cwd(), env);
-  // Over the user's own values: `/bg` and agent view would detach the session all the same.
-  if (prefix && !startsDetached(options.passthrough)) {
-    settings.disableAgentView = true;
-    (settings.env as Record<string, unknown>)[NO_BACKGROUND_ENV] = '1';
-  }
+  if (prefix) stayInForeground(settings, options.passthrough);
   sayRepoOnly(repoOnly, options, extras, flag, leftOfRein);
   const folders = (repoOnly?.pluginFolders ?? []).flatMap((folder) => ['--plugin-dir', folder]);
   return { value: prefix + JSON.stringify(settings), passthrough: [...folders, ...withoutAdvisor(taken.passthrough, options.lang)], mcpConfig };

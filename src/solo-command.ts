@@ -11,7 +11,7 @@ import { terminalAsk } from './ask-sync.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { flagValue, formatCommand, forwardsFlag, modeOf, PROMPT_FILE_PREFIX, resumesConversation, shouldNameSession, terminalShell } from './command.js';
 import { dropTypedInput } from './typed-input.js';
-import { launch, prepare } from './launch.js';
+import { launch, type LaunchHooks, prepare } from './launch.js';
 import { menuLanguage } from './menu-language.js';
 import type { MenuTexts } from './menu-texts.js';
 import type { LaunchOptions, PermissionMode } from './options.js';
@@ -153,10 +153,13 @@ function record(claudeDir: string, id: string, texts: MenuTexts): void {
   }
 }
 
-/** Records the conversations a `--repo-only` start left in the background, as their job names them. */
-export function noteDetached(claudeDir: string, sessions: string[], texts: MenuTexts): void {
-  if (sessions.length === 0) printErrWhole(`rein: ${texts.repoOnly.notRecorded(texts.repoOnly.backgroundId)}`);
-  for (const id of sessions) record(claudeDir, id, texts);
+/** What a `--repo-only` start does once claude left it in the background: records the conversations its job names. */
+function detachedRecord({ repoOnly }: LaunchOptions, texts: MenuTexts): LaunchHooks['onDetached'] {
+  if (!repoOnly) return undefined;
+  return (claudeDir, sessions) => {
+    if (sessions.length === 0) printErrWhole(`rein: ${texts.repoOnly.notRecorded(texts.repoOnly.backgroundId)}`);
+    for (const id of sessions) record(claudeDir, id, texts);
+  };
 }
 
 /**
@@ -167,7 +170,7 @@ export function noteRepoOnly(options: LaunchOptions, resumed: Resumed | undefine
   if (!options.repoOnly) return;
   const { passthrough } = options;
   const opensOne = !resumesConversation(options) || forwardsFlag(passthrough, '--fork-session');
-  // Under `--bg`, claude chooses the id and ignores one it is given: it is recorded once claude said it (`noteDetached`).
+  // Under `--bg`, claude chooses the id and ignores one it is given: it is recorded once claude said it (`detachedRecord`).
   if (opensOne && forwardsFlag(passthrough, '--bg', '--background')) return;
   let id = flagValue(passthrough, '--session-id');
   if (id === undefined && opensOne) id = options.sessionId = randomUUID();
@@ -244,7 +247,6 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   else {
     if (!forwardsFlag(parsed.options.passthrough, '-p', '--print')) sayNewer(texts);
     exportForHub(args, parsed.options.lang, process.env, memoryForSolo(parsed.options, process.cwd(), process.env));
-    const onDetached = parsed.options.repoOnly ? (claudeDir: string, sessions: string[]) => noteDetached(claudeDir, sessions, texts) : undefined;
-    launch(bin, args, { ...soloHooks(profile, undefined, parsed.options.passthrough), onDetached });
+    launch(bin, args, { ...soloHooks(profile, undefined, parsed.options.passthrough), onDetached: detachedRecord(parsed.options, texts) });
   }
 }
