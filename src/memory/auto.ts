@@ -11,6 +11,7 @@ import { reinConfigDir } from '../locations.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { factRoot, keyLine, notesProblem, NOTES_PROBLEMS } from '../notes.js';
 import { lookupProject, mayHaveNotes, notesFolder } from '../project.js';
+import { clean } from '../shared/clean-text.js';
 import { ignoreState } from '../storage.js';
 import type { ReviewFigures } from '../texts/memory.js';
 import { factHash, factsOf, reviewDir } from './accepted.js';
@@ -316,9 +317,12 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
       if (byProgram.has(candidate.name)) return { hash, why: { code: 'program', program: candidate.note.program! }, read: false };
       if (!judged.has(candidate.name)) return isLeft(state.waiting, candidate) ? state.waiting![candidate.name] : undefined;
       const found = decisions.find((decision) => decision.id === candidate.name);
-      // Without its words, which `why` holds cut and checked; and none of it with what looks like a key.
-      const { reason: _words, ...rest } = found ?? { id: candidate.name, outcome: 'leave' as const };
-      const proposal = found && keyLine(Object.values(rest).join('\n')) === undefined ? rest : undefined;
+      // Without its words, which `why` holds cut and checked.
+      const kept: Decision | undefined = found && { ...found };
+      delete kept?.reason;
+      // None of it with what looks like a key, as it is or once what does not show is taken out.
+      const fields = Object.values(kept ?? {}).join('\n');
+      const proposal = [fields, clean(fields)].some((text) => keyLine(text) !== undefined) ? undefined : kept;
       const target = facts.find((fact) => fact.name === proposal?.fact);
       return { hash, why: judged.get(candidate.name) ?? { code: 'unfit' }, read: found !== undefined, ...(proposal ? { proposal } : {}), ...(target ? { target: factHash(target.text) } : {}) };
     };

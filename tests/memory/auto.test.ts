@@ -157,7 +157,9 @@ describe('a review that runs by itself', () => {
       { id: 'fact-01', outcome: 'leave', reason: `it holds ${key}` },
       { id: 'fact-02', outcome: 'create', name: 'Bad Name!', reason: 'a long explanation' },
       { id: 'fact-03', outcome: 'create', name: key },
-      ...discards(4),
+      // A key that an invisible character splits.
+      { id: 'fact-04', outcome: 'merge', fact: 'x', with: `${key.slice(0, 12)}\u200b${key.slice(12)}` },
+      ...discards(5),
     ]);
     await r.run();
     const state = readFileSync(join(reviewDir(r.key, r.env), 'state.json'), 'utf8');
@@ -166,6 +168,7 @@ describe('a review that runs by itself', () => {
     const { waiting } = JSON.parse(state) as { waiting: Record<string, { proposal?: Decision; read: boolean }> };
     expect(waiting['fact-02']).toMatchObject({ read: true, proposal: { outcome: 'create', name: 'Bad Name!' } });
     expect([waiting['fact-03']!.read, waiting['fact-03']!.proposal]).toEqual([true, undefined]);
+    expect([waiting['fact-04']!.read, waiting['fact-04']!.proposal]).toEqual([true, undefined]);
   });
 
   it('does not count again what it left for the user', async () => {
