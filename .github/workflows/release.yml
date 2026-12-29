@@ -35,7 +35,7 @@ jobs:
         run: node scripts/release-entry.mjs check "$GITHUB_REF_NAME"
       # No dependency's install script runs in the job that builds what gets published.
       - run: npm ci --ignore-scripts
-      # Typecheck, test and build. Packing a tarball does not run this script by itself.
+      # Typecheck, build and test. Packing a tarball does not run this script by itself.
       - run: npm run prepublishOnly
       - run: mkdir pack && npm pack --pack-destination pack
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

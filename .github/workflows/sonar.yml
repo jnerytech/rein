@@ -32,6 +32,8 @@ jobs:
           node-version: 26.15.0
           cache: npm
       - run: npm ci --ignore-scripts
+      # Before the tests, as in ci.yml: those of the built command line and servers need dist/.
+      - run: npm run build
       - run: npm run test:coverage
       # "New code" is what changed since the previous version.
       - name: Read the version
