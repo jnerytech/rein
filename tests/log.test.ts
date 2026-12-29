@@ -1,7 +1,7 @@
 /** rein's own log and `rein report` (ADR 0035). */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COMMANDS, parseArgs } from '../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
@@ -31,7 +31,7 @@ import {
 import { claudeDebugFile, projectLogsDir, setLogSwitch } from '../src/log-place.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { REPORT_DAYS, runLog, runReport } from '../src/report.js';
-import { claudeLine } from '../src/report-claude.js';
+import { claudeLine, claudeLines } from '../src/report-claude.js';
 import { textNameOf } from '../src/say.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -562,6 +562,29 @@ describe('rein report --claude', () => {
 
   it('takes no line of no known kind, and none of a hook or a rule', () => {
     for (const raw of [line('DEBUG', `Hook SessionStart success: ${SECRET}`), line('WARN', SECRET), SECRET, `  ${line('ERROR', 'x')}`, '']) expect(claudeLine(raw)).toBeUndefined();
+  });
+
+  it('takes the lines of the days asked for, also of a session that started before them', () => {
+    const folder = join(tmpDir('rein-log-debug-'), '2026-12-20');
+    mkdirSync(folder);
+    const file = join(folder, 'lead-1.debug.log');
+    writeFileSync(file, ['2026-12-21T09:00:00.000Z [ERROR] old', '2026-12-28T09:00:00.000Z [ERROR] new'].join('\n'));
+    utimesSync(file, NOW, NOW);
+    expect(claudeLines(dirname(folder), '2026-12-26')).toEqual({ lines: ['session 1:', '2026-12-28T09:00:00Z error'], sessions: 1, count: 1 });
+  });
+
+  it.skipIf(process.platform === 'win32')('reads the other days of rein\'s log past one it cannot read', () => {
+    const dir = tmpDir('rein-log-days-');
+    for (const day of ['2026-12-27', '2026-12-28']) {
+      mkdirSync(join(dir, day));
+      writeFileSync(join(dir, day, 'rein.jsonl'), '{}\n');
+    }
+    chmodSync(join(dir, '2026-12-27'), 0o000);
+    try {
+      expect(logFiles(dir).map((one) => one.day)).toEqual(['2026-12-28']);
+    } finally {
+      chmodSync(join(dir, '2026-12-27'), 0o700);
+    }
   });
 
   it('adds the known lines of the sessions under numbers, with no name of a file', () => {

@@ -106,7 +106,8 @@ export function openGuided<T>(opening: GuidedOpening, run: (args: string[], hook
   const session = guard ? opened : withSetupSkill(opened);
   const logs = logSettings(process.cwd());
   const extras = guard ? { settings: mergeSettings(guard.settings, logs) } : { ...unguarded, solo: mergeSettings(unguarded?.solo, logs) };
-  const debugLog = { who: 'guided', session: options.sessionId ?? options.resumeId };
+  // With no guard it is the menu's ordinary session, told apart by its persona as `rein --<persona>` is.
+  const debugLog = { who: guard ? 'guided' : (options.persona ?? 'session'), session: options.sessionId ?? options.resumeId };
   const args = prepare(catalog, refreshPrompt ? withPromptRefresh(session, bin) : session, { ...extras, debugLog });
   exportForHub(args, options.lang);
   return run(args, soloHooks(options.profile, guard?.env, userFlags));

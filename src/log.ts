@@ -263,9 +263,13 @@ export function logFiles(dir: string): { day: string; file: string; size: number
   return names.flatMap((day) => {
     const folder = join(dir, day);
     const file = join(folder, LOG_FILE);
-    if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return [];
-    const stat = lstatSync(file, { throwIfNoEntry: false });
-    return stat?.isFile() ? [{ day, file, size: stat.size }] : [];
+    try {
+      if (!lstatSync(folder).isDirectory()) return [];
+      const stat = lstatSync(file);
+      return stat.isFile() ? [{ day, file, size: stat.size }] : [];
+    } catch {
+      return [];
+    }
   });
 }
 

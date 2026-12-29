@@ -65,12 +65,16 @@ export function claudeLines(dir: string, oldest: string): { lines: string[]; ses
   const lines: string[] = [];
   let sessions = 0;
   let count = 0;
-  // The newest files first, so that what is left out is the oldest.
-  for (const { file } of debugFiles(dir).filter((one) => one.day >= oldest).sort((a, b) => b.written - a.written)) {
+  // The newest files first, so that what is left out is the oldest. A file is chosen by when it was last written, not
+  // by the folder of the day its session started: a team runs for days.
+  const since = Date.parse(oldest);
+  for (const { file } of debugFiles(dir).filter((one) => one.written >= since).sort((a, b) => b.written - a.written)) {
     if (count >= MOST_LINES) break;
     const found = tail(file)
       .split('\n')
       .flatMap((raw) => claudeLine(raw) ?? [])
+      // Each line starts with its own time.
+      .filter((line) => line.slice(0, oldest.length) >= oldest)
       .slice(-(MOST_LINES - count));
     if (!found.length) continue;
     count += found.length;
