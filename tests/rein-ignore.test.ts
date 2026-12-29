@@ -206,3 +206,19 @@ describe("a .gitignore of rein's appears with its text, never empty first", () =
     expect(readdirSync(folder).sort()).toEqual(['.gitignore', 'second']);
   });
 });
+
+describe('a .gitignore is read as git reads it', () => {
+  const ALL = ['*\n', '*', '*   \n', '*\r\n', '*\r', '* \r\n', '# why\n*\n', '\uFEFF*\n', '*\n !secret\n'];
+  const NOT_ALL = [' *\n', '\t*\n', '*\t\n', '*\\ \n', '*\u00A0\n', '*\f\n', '*\r\r\n', '*\r \n', '#*\n', '*\n!secret\n', '*\n!secret \r\n'];
+
+  it.each([...ALL, ...NOT_ALL])('%j', (text) => {
+    const root = tmpDir('rein-ignore-lines-');
+    execFileSync('git', ['init', '-q', root]);
+    const folder = join(root, 'folder');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'secret'), 'x');
+    writeFileSync(join(folder, '.gitignore'), text);
+    const seen = execFileSync('git', ['-C', root, 'status', '--porcelain', '-uall'], { encoding: 'utf8' }).includes('folder/secret');
+    expect({ keepsOut: keepsOut(folder), gitSees: seen }).toEqual({ keepsOut: ALL.includes(text), gitSees: !ALL.includes(text) });
+  });
+});

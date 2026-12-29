@@ -11,7 +11,7 @@ import { RefusedError, type Worded } from './errors.js';
 import { MENU_TEXTS } from './menu-texts.js';
 import { reinPathProblem } from './rein-path.js';
 import { isUnder } from './file-place.js';
-import { git, gitPlace, runGit } from './locations.js';
+import { git, gitPlace, ignoresAll, runGit } from './locations.js';
 import { readRegular, removeFile, tempPathOf, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 import { refused } from './say.js';
 
@@ -458,8 +458,7 @@ export function keepsOut(folder: string): boolean {
     return (err as NodeJS.ErrnoException).code === 'ENOENT';
   }
   if (basename(folder) === 'memory' && text.replaceAll('\r\n', '\n') === MEMORY_GITIGNORE) return true;
-  const rules = text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
-  return rules.includes('*') && !rules.some((rule) => rule.startsWith('!'));
+  return ignoresAll(text);
 }
 
 /** Whether `dir` is a project's `.rein/specs`, the folder `prepareSpecsDir` makes. */
