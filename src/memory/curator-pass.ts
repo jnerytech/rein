@@ -10,9 +10,10 @@ import { committedCheck, type Personal } from './checks.js';
 import { askCurator, type CuratorRun } from './curator.js';
 import { itemId, mark, type Item, type Memory } from './curator-items.js';
 import { SAID, type Proposal } from './curator-tools.js';
-import type { Said } from './history.js';
 import { keepHeard } from './history-run.js';
 import { addCandidate, listCandidates, reworkCandidate } from './inbox.js';
+import { LEFT_OUT, type Said } from './history.js';
+import { SAID_BY } from './history-record.js';
 import { isAccepted, listPreferences, MAX_WAITING, preferencesDir, savePreference } from './preferences.js';
 import type { Look } from './review.js';
 import { curatorPersona } from '../personas.js';
@@ -79,15 +80,18 @@ const squeezed = (text: string): string => text.replaceAll(/\s+/g, ' ');
  * answers around it: what is not there is dropped. A fact waits for the person unless its check holds now.
  */
 function heard(memory: Memory, said: Said, proposal: Exclude<Proposal, { kind: 'drop' }>, now: Date, pass: Pass): void {
-  const { folder, key, env, repository } = memory;
+  const { folder, key, env } = memory;
   const { quote, name } = proposal;
-  if (!quote || !name || !squeezed(said.said).includes(squeezed(quote))) return;
-  const source = `said by the person, ${new Date(said.at).toISOString().slice(0, 10)}`;
+  // In one piece of their words: the line rein writes where it left one out is not theirs.
+  if (!quote || !name || !said.said.split(LEFT_OUT).some((part) => squeezed(part).includes(squeezed(quote)))) return;
+  const source = `${SAID_BY}, ${new Date(said.at).toISOString().slice(0, 10)}`;
   if (proposal.kind === 'preference') {
     const dir = preferencesDir(key, env);
     const waiting = listPreferences(dir, 'waiting');
     if (isAccepted(dir, name, proposal.rule) || waiting.length >= MAX_WAITING || waiting.some((one) => one.name === name)) return;
     savePreference(dir, 'waiting', { name, rule: proposal.rule, source, author: 'memory-curator' });
+    // Under the rule as it is read back, which is what its screen asks about.
+    keepHeard(key, env, factHash(listPreferences(dir, 'waiting').find((one) => one.name === name)!.rule), quote, now);
     return;
   }
   const { text, description, paths, check } = proposal;
@@ -96,7 +100,6 @@ function heard(memory: Memory, said: Said, proposal: Exclude<Proposal, { kind: '
   const file = listCandidates(folder).find((one) => one.name === added)!;
   keepHeard(key, env, factHash(file.text), quote, now);
   pass.looked.push(mark('candidate', file));
-  if (check && repository !== undefined && committedCheck(repository, check)?.found) pass.looks.set(added, { heard: true });
 }
 
 /** Asks the curator about `items` and what the person `said`, and writes down what it proposed. */

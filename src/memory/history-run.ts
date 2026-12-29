@@ -6,9 +6,11 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { safeRead, writeFileAtomic } from '../fs-util.js';
+import { factHash } from './accepted.js';
 import { thisMachine, type Personal } from './checks.js';
+import type { FactFile } from './facts.js';
 import { chooseWords, type Choice, type Position, type Said } from './history.js';
-import { accountOf, conversationsOf, historyDir, historyState, isRead, ownPrompts, recordedAccounts, recordsFile } from './history-record.js';
+import { accountOf, conversationsOf, historyDir, historyState, isRead, ownPrompts, recordedAccounts, recordsFile, SAID_BY } from './history-record.js';
 
 const KEPT_DAYS = 90;
 /** With this much said since its last run, a run is due by itself. */
@@ -51,6 +53,12 @@ const recent = (heard: Heard, now: Date): Heard =>
 export function keepHeard(key: string, env: NodeJS.ProcessEnv, mark: string, words: string, now: Date): void {
   writeJson(key, env, heardFile(key, env), recent({ ...heardOf(key, env), [mark]: { at: now.getTime(), words } }, now));
 }
+
+/**
+ * Whether a candidate came from what the person said: by its mark, and by its source, which stays when its text is
+ * edited. Such a one is for the person alone: another run may be of another account.
+ */
+export const isFromWords = ({ text, note }: FactFile, heard: Readonly<Record<string, unknown>>): boolean => factHash(text) in heard || note.source?.startsWith(SAID_BY) === true;
 
 export function dropOldWords(key: string, env: NodeJS.ProcessEnv, now: Date): void {
   const heard = heardOf(key, env);

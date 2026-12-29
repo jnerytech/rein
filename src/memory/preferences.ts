@@ -48,6 +48,8 @@ export interface PreferenceAsked {
   replaced?: string;
   index: number;
   total: number;
+  /** Of one written from what the person said: their words, while they are kept. */
+  heard?: { words?: string };
 }
 
 export type PreferenceState = 'waiting' | 'accepted';
@@ -139,7 +141,8 @@ export interface AskPreferences {
  * cancelled, and what asked should stop.
  */
 export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: AskPreferences): Promise<boolean> {
-  const dir = preferencesDir(lookupProject(cwd, env).key, env);
+  const { key } = lookupProject(cwd, env);
+  const dir = preferencesDir(key, env);
   const waiting = listPreferences(dir, 'waiting');
   if (!waiting.length) return false;
   const now = io.now ?? new Date();
@@ -151,7 +154,7 @@ export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: As
   const count = { kept: 0, discarded: 0, later: 0, full: 0 };
   let left: PreferenceAnswer | undefined;
   for (const [i, preference] of due.entries()) {
-    const got = await askOne(dir, preference, { index: i + 1, total: due.length }, { texts: io.texts, say: io.say, ask: io.ask }, now);
+    const got = await askOne(dir, preference, { index: i + 1, total: due.length }, { texts: io.texts, say: io.say, ask: io.ask }, now, { key, env });
     if (got === 'leave' || got === 'cancel') {
       // Whoever leaves here is not asked the next ones.
       for (const one of due.slice(i)) postpone(dir, one, now);
@@ -167,6 +170,15 @@ export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: As
   return left === 'cancel';
 }
 
+/** What the screen shows beside one written from the person's words. */
+async function theirWords(preference: Preference, key: string, env: NodeJS.ProcessEnv): Promise<Pick<PreferenceAsked, 'heard'>> {
+  // Loaded only for one: a plain start asks of no words.
+  const [{ factHash }, { SAID_BY }, { heardOf }] = await Promise.all([import('./accepted.js'), import('./history-record.js'), import('./history-run.js')]);
+  if (!preference.source.startsWith(SAID_BY)) return {};
+  const words = heardOf(key, env)[factHash(preference.rule)]?.words;
+  return { heard: words === undefined ? {} : { words: clean(words) } };
+}
+
 /** Asks about `preference`, unless the accepted ones leave it no room, and writes what was answered of it. */
 async function askOne(
   dir: string,
@@ -174,6 +186,7 @@ async function askOne(
   at: { index: number; total: number },
   io: Required<Pick<AskPreferences, 'texts' | 'say' | 'ask'>>,
   now: Date,
+  { key, env }: { key: string; env: NodeJS.ProcessEnv },
 ): Promise<'kept' | 'discarded' | 'later' | 'full' | 'leave' | 'cancel'> {
   const accepted = listPreferences(dir, 'accepted');
   const others = accepted.filter((one) => one.name !== preference.name);
@@ -183,7 +196,7 @@ async function askOne(
     io.say(io.texts.full(preference.name, join(dir, 'accepted')));
     return 'full';
   }
-  const answer = await io.ask({ preference, replaced, ...at });
+  const answer = await io.ask({ preference, replaced, ...at, ...(await theirWords(preference, key, env)) });
   if (answer === 'leave' || answer === 'cancel') return answer;
   if (answer === 'later') {
     postpone(dir, preference, now);

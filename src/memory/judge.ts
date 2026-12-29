@@ -21,7 +21,7 @@ import { planReview, writePlan, type Change, type Decision, type Plan, type Why 
 import { leftDrops, leftFacts, noteJudged, waitingFacts, type Left } from './auto.js';
 import { thisMachine, toCheck, type Personal } from './checks.js';
 import { ARCHIVE, FACTS, type FactFile } from './facts.js';
-import { heardOf } from './history-run.js';
+import { heardOf, isFromWords } from './history-run.js';
 import { freeName, INBOX, inboxDir, listCandidates } from './inbox.js';
 import type { JudgeAnswer, JudgeAsked } from './judge-question.js';
 import { fileAt, keepCopies, same } from './undo.js';
@@ -179,8 +179,8 @@ export function questionsOf(cwd: string, folder: string, key: string, env: NodeJ
   const mine = heardOf(key, env);
   return left.flatMap(({ candidate, left, fact, removed }): Question[] => {
     const look = lookOf(left.look);
-    const theirs = mine[factHash(candidate.text)];
-    const base = { ...(look ? { look } : {}), ...(theirs ? { heard: theirs.words === undefined ? {} : { words: cleaned(theirs.words).text } } : {}), id: candidate.name, hash: factHash(candidate.text), changes: [], outcome: 'create' as const, why: left.why, read: left.read, removed };
+    const words = mine[factHash(candidate.text)]?.words;
+    const base = { ...(look ? { look } : {}), ...(isFromWords(candidate, mine) ? { heard: words === undefined ? {} : { words: cleaned(words).text } } : {}), id: candidate.name, hash: factHash(candidate.text), changes: [], outcome: 'create' as const, why: left.why, read: left.read, removed };
     const item = items.find((one) => one.id === candidate.name);
     if (!item) return [{ ...base, kind: 'key', why: { code: 'key' } }];
     const no = refused.get(item.id);

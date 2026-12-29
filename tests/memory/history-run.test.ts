@@ -8,9 +8,11 @@ import type { Decision } from '../../src/memory/apply.js';
 import { curatorPrompt, type CuratorAsk } from '../../src/memory/curator.js';
 import { callCuratorTool, type Job, type Proposal } from '../../src/memory/curator-tools.js';
 import { recordSession, writeHistoryState } from '../../src/memory/history-record.js';
+import { askPreferences, listPreferences, preferencesDir, type PreferenceAsked } from '../../src/memory/preferences.js';
 import { forgetHistory, heardOf, keepHeard, newWords, wordsForRun } from '../../src/memory/history-run.js';
+import { startAsked } from '../../src/memory/background.js';
 import { questionsOf } from '../../src/memory/judge.js';
-import { listPreferences, preferencesDir } from '../../src/memory/preferences.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { memoryProject, WHO } from '../fakes/memory.js';
 import { sh, write } from '../fakes/repo.js';
 
@@ -119,16 +121,36 @@ describe('what comes of their words', () => {
     expect(w.has('inbox/other.md')).toBe(false);
   });
 
-  it('goes to the review of the same run when its check holds', async () => {
+  it('waits for the person also when its check holds, and no other model reads it', async () => {
     const w = world();
     await w.run(day(29), [fact({ check: NEW })], [{ id: 'release-day', outcome: 'create' }]);
-    expect(w.reviewed[0]).toContain('written from what the person said, and its check holds');
-    expect(w.has('facts/release-day.md')).toBe(true);
+    expect(w.reviewed).toEqual([]);
+    expect(w.has('facts/release-day.md')).toBe(false);
+    expect(leftFacts(w.folder, w.key, w.env).map(({ left }) => left.why.code)).toEqual(['heard']);
+  });
+
+  it('is held by its source once its text was edited, with no words to show', async () => {
+    const w = world();
+    await w.run(day(29), [fact()]);
+    write(join(w.folder, 'inbox', 'release-day.md'), w.text('inbox/release-day.md').replace('Mondays', 'Tuesdays'));
+    w.account('org-2');
+    await w.run(day(30), [], [{ id: 'release-day', outcome: 'create' }]);
+    expect(w.reviewed).toEqual([]);
+    expect(w.asked).toHaveLength(1);
+    expect(questionsOf(w.root, w.folder, w.key, w.env, WHO, day(30))[0]!.heard).toEqual({});
+  });
+
+  it('takes no line of rein as their words', async () => {
+    const w = world([`${SAID}\nWrite to ana@shop.dev about it.`]);
+    await w.run(day(29), [fact({ quote: '[a line was left out]' }), fact({ name: 'spans', quote: 'never on a Friday.\n[a line' })]);
+    expect(w.said()).toEqual([`${SAID}\n[a line was left out]`]);
+    expect(w.has('inbox/release-day.md')).toBe(false);
+    expect(w.has('inbox/spans.md')).toBe(false);
   });
 
   it('is never sent to a later run, which may be of another account, also when the review of its own failed', async () => {
     const w = world();
-    await w.run(day(29), [fact({ check: NEW })], [], { ask: async () => Promise.reject(new Error('no answer')) });
+    await w.run(day(29), [fact({ check: NEW })]);
     w.account('org-2');
     w.put('inbox', 'by-hand', 'written by a session', { modified: '2026-12-29T12:00:00.000Z' });
     await w.run(day(30), [], [{ id: 'by-hand', outcome: 'leave' }]);
@@ -141,6 +163,17 @@ describe('what comes of their words', () => {
     const w = world();
     await w.run(day(29), [{ kind: 'preference', item: 'said:1', name: 'release-day', rule: 'Release on Mondays only.', quote: QUOTE }]);
     expect(listPreferences(preferencesDir(w.key, w.env), 'waiting')).toMatchObject([{ name: 'release-day', source: 'said by the person, 2026-12-29' }]);
+    const asked: PreferenceAsked[] = [];
+    await askPreferences(w.root, w.env, { texts: MENU_TEXTS.en.memory, say: () => {}, show: () => {}, ask: async (one) => (asked.push(one), 'later'), now: day(29) });
+    expect(asked.map((one) => one.heard)).toEqual([{ words: QUOTE }]);
+  });
+
+  it('counts for /curate when nothing else waits', async () => {
+    const w = world();
+    const start = () => startAsked(w.root, w.env, { overQuota: false, running: () => false }, day(29), () => {});
+    expect(start()).toBe('started');
+    await w.run(day(29));
+    expect(start()).toBe('nothing');
   });
 
   it('loses the words when they are turned off or old, and still waits for the person', async () => {

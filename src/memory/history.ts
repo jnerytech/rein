@@ -18,7 +18,7 @@ export const BEFORE_CHARS = 1500;
 export const AFTER_CHARS = 600;
 /** How far back of where a file is read on from the answer before a message is looked for. */
 const LOOK_BACK = 256 * 1024;
-const LEFT_OUT = '[a line was left out]';
+export const LEFT_OUT = '[a line was left out]';
 
 /** A stretch of a conversation between two records of one account, both ends included. */
 export interface Span {

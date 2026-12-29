@@ -32,6 +32,9 @@ export interface HistoryState {
   without?: boolean;
 }
 
+/** How the `source` of what was written from the person's words begins. */
+export const SAID_BY = 'said by the person';
+
 /** Whether conversations are recorded and read: the person was told, and neither switch says no. */
 export const isRead = ({ told, off, without }: HistoryState): boolean => told !== undefined && !off && !without;
 

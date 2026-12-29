@@ -8,6 +8,7 @@ import { safeRead } from '../fs-util.js';
 import { MAX_DESCRIPTION, MAX_NOTE_BYTES, NOTE_NAME, oneLine } from '../notes.js';
 import { holdsEnvValue, splitsEnvValue } from '../secret-env.js';
 import { clean } from '../shared/clean-text.js';
+import { SAID_BY } from './history-record.js';
 import { committedCheck, committedLines, committedText, hasPrivateKey, personalLine, repositoryPath, type Personal } from './checks.js';
 import { looksLikeKey, MAX_PROPOSALS } from './curator-items.js';
 import { MAX_RULE, ruleLine } from './preferences.js';
@@ -227,7 +228,7 @@ function heardOf(job: Job, item: string, args: Args, who: Personal): Proposal {
   if (args.drop !== undefined) refuse('There is nothing to drop in what the person said: propose a fact or a preference, or leave it.');
   const name = newName(args);
   const quote = quoteOf(args, who);
-  return { ...(rewriteOf(job, item, { ...args, source: 'said by the person' }, who) as Extract<Proposal, { kind: 'rewrite' }>), name, quote };
+  return { ...(rewriteOf(job, item, { ...args, source: SAID_BY }, who) as Extract<Proposal, { kind: 'rewrite' }>), name, quote };
 }
 
 function proposalOf(job: Job, tool: string, args: Args, who: Personal): Proposal {

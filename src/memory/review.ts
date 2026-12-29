@@ -74,13 +74,12 @@ function checked(candidate: FactFile, checks: ReadonlyMap<string, Checked | unde
 }
 
 /** What the curator, which looked in the code, says of a candidate: a fact it is to take the place of, or why to drop it. */
-export type Look = { replaces: string } | { drop: string } | { preference: string } | { heard: true };
+export type Look = { replaces: string } | { drop: string } | { preference: string };
 
 function lookLine(look: Look | undefined): string[] {
   if (!look) return [];
   if ('replaces' in look) return [`a look in the code: written to replace the fact ${look.replaces}, which is to check now`];
   if ('drop' in look) return [`a look in the code: proposes to discard it: ${look.drop}`];
-  if ('heard' in look) return ['a look in the code: written from what the person said, and its check holds'];
   return [`a look in the code: the preference in it waits for the person already, as ${look.preference}`];
 }
 

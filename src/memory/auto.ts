@@ -28,7 +28,7 @@ import type { askCurator } from './curator.js';
 import { factItems, leftItems, MAX_PROPOSALS, type Memory } from './curator-items.js';
 import type { Pass } from './curator-pass.js';
 import { historyState, isRead, writeHistoryState } from './history-record.js';
-import { dropOldWords, forgetHistory, heardOf, newWords, TRIGGER_CHARS, wordsForRun, type RunWords } from './history-run.js';
+import { dropOldWords, forgetHistory, heardOf, isFromWords, newWords, TRIGGER_CHARS, wordsForRun, type RunWords } from './history-run.js';
 import { INBOX, listCandidates, moveSubjects, purgeDone } from './inbox.js';
 import { listPreferences, preferencesDir } from './preferences.js';
 import { progressOf, type Progress } from './progress.js';
@@ -399,7 +399,9 @@ export function askedRun(cwd: string, env: NodeJS.ProcessEnv, now: Date, { overQ
   if (running()) return 'running';
   const folder = notesFolder({ cwd, options: {} }, env);
   if (notesProblem(folder)) return 'nothing';
-  return waitingCount({ folder, key, env, repository: factRoot(folder, cwd) }, state, now) ? 'started' : 'nothing';
+  const repository = factRoot(folder, cwd);
+  // What the person said since the last run waits too.
+  return waitingCount({ folder, key, env, repository }, state, now) || (repository !== undefined && newWords(key, env, repository) > 0) ? 'started' : 'nothing';
 }
 
 /** What the first start of a project in a terminal says, once: that rein looks after its memory, and the switch. False where it is off. */
@@ -519,7 +521,7 @@ async function lookFirst(memory: Memory, who: Personal, first: FirstLook): Promi
   // An item whose text holds a value of the project's .env is left out, as a key-bearing one is (inside sendableItems, before its slice, so a left-out item takes no turn).
   // A candidate from the person's words is theirs: another run may be of another account.
   const mine = heardOf(key, env);
-  const left = leftFacts(folder, key, env).filter(({ candidate }) => !(factHash(candidate.text) in mine));
+  const left = leftFacts(folder, key, env).filter(({ candidate }) => !isFromWords(candidate, mine));
   const items = [...leftItems(memory, left, looked, envValues), ...factItems(memory, looked, now, envValues)].slice(0, MAX_PROPOSALS);
   dropOldWords(key, env, now);
   const heard = await words(memory, who, first);
@@ -610,9 +612,9 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     const state = readState(file);
     const left: Plan['left'] = [];
     const mine = heardOf(key, env);
-    /** What holds a key, a value of the project's .env, or something personal is never sent; nor the person's words to a later run. */
+    /** What holds a key, a value of the project's .env, or something personal is never sent; nor what came from the person's words. */
     const sendable = (candidate: FactFile): boolean => {
-      if (factHash(candidate.text) in mine && !looks.has(candidate.name)) {
+      if (isFromWords(candidate, mine)) {
         left.push({ id: candidate.name, why: 'it is from what the person said', code: { code: 'heard' } });
         return false;
       }
