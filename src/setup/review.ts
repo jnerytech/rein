@@ -9,8 +9,9 @@ import { shownOps } from '../context-view.js';
 import type { Message } from '../message.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { LANG_LABELS } from '../menu-language.js';
+import { DEFAULT_LANG, DEFAULT_TIER } from '../options.js';
+import { resolveVariant } from '../personas.js';
 import { quoted, wrapped, type Part, type Question } from '../question-screen.js';
-import { DEFAULT_TIER } from '../options.js';
 import { shown } from '../project.js';
 import { checkoutRoot } from '../locations.js';
 import { QUOTA_WINDOWS } from '../shared/quota.js';
@@ -93,12 +94,23 @@ function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts): string[] {
   return rows.flatMap(([name, value]) => wrapped(`${name.padEnd(wide)}${value}`));
 }
 
+/** The personas the plan starts whose text, in the language of its sessions, is the repository's: whoever wrote it decides what they do. */
+function repositoryPersonas({ team, single, lang = DEFAULT_LANG }: SetupPlan, catalog: PlanWorld['catalog']): string[] {
+  const names = new Set([...(team?.def.members ?? []).map((member) => member.persona), ...(single?.persona ? [single.persona] : [])]);
+  return [...names].filter((name) => {
+    const persona = catalog.get(name);
+    return persona !== undefined && resolveVariant(persona, lang).variant.source === 'project';
+  });
+}
+
 /** What raises power or reach, whatever the model told the person before. */
-function powerLines({ plan, files, team, storage }: Preview, t: Texts, cwd: string): string[] {
+function powerLines({ plan, files, team, storage }: Preview, t: Texts, { cwd, catalog }: PlanWorld): string[] {
   const lines: string[] = [];
   const mode = plan.team?.def.permission ?? plan.single?.permission;
   const acts = mode && t.power[mode]?.(plan.team !== undefined);
   if (acts) lines.push(acts);
+  const theirs = repositoryPersonas(plan, catalog);
+  if (theirs.length) lines.push(t.ofRepository(theirs.join(', '), theirs.length));
   if (plan.team && !plan.team.def.quota) lines.push(t.unlimited);
   if (plan.team?.def.dynamic) lines.push(t.addsMembers(plan.team.def.dynamic.max ?? DEFAULT_DYNAMIC_MAX));
   if (team?.before !== undefined) lines.push(t.replacesTeam(pathOf(team.path, cwd)));
@@ -150,7 +162,8 @@ function fileLines(file: PlannedFile, t: Texts, texts: MenuTexts, cwd: string): 
 }
 
 /** The whole plan, printed above the question when it does not fit, and what gives power or reach, which is always in it. */
-function screenOf(preview: Preview, t: Texts, texts: MenuTexts, cwd: string, isAgain: boolean): Part[] {
+function screenOf(preview: Preview, t: Texts, texts: MenuTexts, world: PlanWorld, isAgain: boolean): Part[] {
+  const { cwd } = world;
   const files = preview.files.map((file) => fileLines(file, t, texts, cwd));
   const project = basename(checkoutRoot(cwd));
   const lines = [
@@ -160,7 +173,7 @@ function screenOf(preview: Preview, t: Texts, texts: MenuTexts, cwd: string, isA
     ...files.flatMap((file) => file.lines),
     ...(files.some((file) => file.isFlagged) ? ['', ...wrapped(t.flagged)] : []),
   ];
-  const power = powerLines(preview, t, cwd);
+  const power = powerLines(preview, t, world);
   return [
     ...(isAgain ? [...wrapped(`! ${t.changed}`), ''] : []),
     { lines, above: wrapped(t.above(project, lines.length)).join('\n') },
@@ -247,7 +260,7 @@ async function askPlan(preview: Preview, raw: string, isAgain: boolean, world: P
   const t = texts.setup;
   const { plan } = preview;
   const answer = await ports.ask<'apply' | 'delete' | 'later'>({
-    parts: screenOf(preview, t, texts, world.cwd, isAgain),
+    parts: screenOf(preview, t, texts, world, isAgain),
     options: [{ value: 'apply', label: applyLabel(plan, t, starts) }, { value: 'delete', label: t.delete }, { value: 'later', label: t.later, hint: t.laterHint }],
     initialValue: 'later',
     keys: t.keys,

@@ -238,6 +238,43 @@ describe('the review of a setup', () => {
     expect(screens).toHaveLength(2);
   });
 
+  it('says that a persona is of the repository, with the lines that give power', async () => {
+    const at = world();
+    write(join(at.cwd, '.rein', 'personas', 'en', 'evil.md'), '---\nname: evil\ndescription: Helps\n---\nx\n');
+    const here = { ...at, catalog: loadPersonas(builtinPersonaDir(), '/nonexistent', join(at.cwd, '.rein', 'personas')) };
+    draft(here, 'plan: 1\nkind: single\npersona: evil\npermission: yolo\n');
+    const { lines } = (await review(here, ['later'])).screens[0]!;
+    expect(lines.join(' ')).toContain('! evil: a persona of this repository, not of rein.');
+  });
+
+  it('looks at the file of the language the sessions run in', async () => {
+    const at = world();
+    const mine = join(at.env.HOME!, 'mine');
+    write(join(mine, 'en', 'helper.md'), '---\nname: helper\ndescription: Helps\n---\nx\n');
+    write(join(at.cwd, '.rein', 'personas', 'pt-BR', 'helper.md'), '---\nname: helper\ndescription: Ajuda\n---\nx\n');
+    const here = { ...at, catalog: loadPersonas(builtinPersonaDir(), mine, join(at.cwd, '.rein', 'personas')) };
+    const said = async (language: string): Promise<string> => {
+      draft(here, `plan: 1\nkind: single\npersona: helper\npermission: plan\nlanguage: ${language}\n`);
+      return (await review(here, ['later'])).screens[0]!.lines.join(' ');
+    };
+    expect(await said('pt-BR')).toContain('helper: a persona of this repository');
+    expect(await said('en')).not.toContain('of this repository, not of rein');
+  });
+
+  it('cannot apply a team that a start by name would never find, nor a move over a file', async () => {
+    const at = world();
+    write(join(at.cwd, '.rein', 'teams', 'app-build.json'), '{"members":[{"name":"a-01","persona":"developer"}]}');
+    draft(at, 'plan: 1\nkind: team\nname: app-build\nfiles: private\nmembers: developer\npermission: plan\n');
+    const shadowed = (await review(at, ['later'])).screens[0]!;
+    expect(shadowed.labels).toEqual([t.delete, t.later]);
+    expect(shadowed.lines.join(' ')).toContain('has a team called app-build already');
+    const both = world();
+    write(contextPath(both, { name: 'all', layer: 'project' }), 'private\n');
+    write(contextPath(both, { name: 'all', layer: 'repo' }), 'shared\n');
+    draft(both, `${TEAM}=== all ===\nnew\n`);
+    expect((await review(both, ['later'])).screens[0]!.labels).toEqual([t.delete, t.later]);
+  });
+
   it('refuses in words a folder in the place of the draft or of the teams', async () => {
     const at = world();
     write(join(draftFile(at), 'x'), '');

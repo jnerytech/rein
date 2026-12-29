@@ -204,6 +204,7 @@ const BY_THEMSELVES: Record<string, string> = {
   'prompts.ts': "the menu's own drawing",
   'memory/start.ts': 'cleans the question',
   'question-screen.ts': 'cleans the quoted lines it prints above a question, as they are: fitted again, a line would lose its mark',
+  'setup-command.ts': 'whole texts and JSON for a session',
   'team/ports.ts': "the closing notice, which has rein's colours",
   'team/status-command.ts': 'JSON for a program',
   'team/tmux.ts': 'what tmux says',

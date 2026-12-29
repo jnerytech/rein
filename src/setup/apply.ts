@@ -71,6 +71,18 @@ function teamPlace(name: string, filesIn: StorageMode | undefined, root: string,
   return { source, path: join(source === 'project' ? projectTeamDir(cwd) : userTeamDir(env), `${name}.json`) };
 }
 
+/** Where the team goes, and the saved one it replaces. Refuses a place rein does not read, and a name the repository's own team has. */
+function teamOf(name: string, filesIn: StorageMode | undefined, root: string, world: Place): { source: TeamSource; path: string; before: string | undefined } {
+  const { source, path } = teamPlace(name, filesIn, root, world);
+  // A start by name takes the repository's first, and the plan's would never run.
+  const shadow = join(projectTeamDir(world.cwd), `${name}.json`);
+  if (source === 'user' && lstatSync(shadow, { throwIfNoEntry: false })) throw refused((texts) => texts.setup.teamInRepo(name, shadow));
+  const before = safeRead(path);
+  if ('text' in before) return { source, path, before: before.text };
+  if (before.unreadable !== 'missing') throw refused((texts) => texts.setup.notRead(path));
+  return { source, path, before: undefined };
+}
+
 /** What the plan would change, or `reason` why rein could not apply it now. */
 export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts): Preview | { reason: string } {
   const { cwd } = world;
@@ -78,6 +90,7 @@ export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts
     const { now, change, filesIn } = storageOf(plan, world, ports);
     const isSeen = (path: string): boolean => gitWouldSee(checkoutRoot(cwd), path, change?.gitignore, now.tracking);
     const coming = new Map([...(change?.moves ?? []), ...(change?.exposed ?? [])].map(({ from, to }) => [to, from]));
+    for (const [to, from] of coming) if (lstatSync(to, { throwIfNoEntry: false })) throw refused((texts) => texts.storage.collisions(1, `  ${from}\n  ${to}`));
     const exposed = new Set(change?.exposed.map(({ to }) => to));
     const fileOf = (name: string, layer: PlannedContext['layer'], path: string, { text, base }: PlannedText): PlannedFile => {
       const from = coming.get(path);
@@ -91,10 +104,8 @@ export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts
     if (plan.maintainer) files.push(fileOf(MAINTAINER, layer, maintainerPath(world, layer), plan.maintainer));
     const preview: Preview = { plan, root: now.root, ...(change ? { storage: { ...change, path: storageFile(now.root), isSeen: change.mode === 'repo' && isSeen(storageFile(now.root)) } } : {}), files };
     if (plan.team) {
-      const { source, path } = teamPlace(plan.team.name, filesIn, now.root, world);
-      const before = safeRead(path);
-      if ('unreadable' in before && before.unreadable !== 'missing') throw refused((texts) => texts.setup.notRead(path));
-      preview.team = { source, path, before: 'text' in before ? before.text : undefined, isSeen: source === 'project' && isSeen(path) };
+      const { source, path, before } = teamOf(plan.team.name, filesIn, now.root, world);
+      preview.team = { source, path, before, isSeen: source === 'project' && isSeen(path) };
     }
     return preview;
   } catch (err) {
