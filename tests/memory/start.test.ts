@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { claudeMemoryDir } from '../../src/claude-store.js';
 import { prepare } from '../../src/launch.js';
 import { factHash, reviewDir } from '../../src/memory/accepted.js';
-import { introduce } from '../../src/memory/auto.js';
+import { consent, introduce } from '../../src/memory/auto.js';
 import { runMemory } from '../../src/memory/command.js';
 import { type Answer, LATER_DAYS, listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
 import { hasDuePreference, installAtStart, type MemoryIo, reviewPreferences, startMemory, terminalMemoryIo } from '../../src/memory/start.js';
@@ -28,8 +28,11 @@ function project(told = true) {
   sh(cwd, 'init', '--quiet');
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: base, USERPROFILE: base, XDG_CONFIG_HOME: join(base, 'config'), CLAUDE_CONFIG_DIR: join(base, 'claude') };
   const key = lookupProject(cwd, env).key;
-  // Said once at the first start of all; it has a test of its own.
-  if (told) introduce(cwd, env);
+  // Both are said once, at the first start of all; they have a test of their own.
+  if (told) {
+    introduce(cwd, env);
+    consent(cwd, env, new Date());
+  }
   const dir = preferencesDir(key, env);
   const propose = (name: string, rule: string) => savePreference(dir, 'waiting', { name, rule, source: 'the user', author: 'solo_a' });
   /** A terminal that gives every question `answer`, and what it was told and asked. */
@@ -63,7 +66,7 @@ it('says once to a person, never to a session, that rein looks after the memory'
   await startMemory(p.cwd, { ...p.env, CLAUDECODE: '1' }, TEXTS, [], session.io);
   await startMemory(p.cwd, p.env, TEXTS, [], first.io);
   await startMemory(p.cwd, p.env, TEXTS, [], second.io);
-  expect([session.said, first.said, second.said]).toEqual([[], wordsOf(TEXTS.looksAfter()).split('\n').filter(Boolean), []]);
+  expect([session.said, first.said, second.said]).toEqual([[], [TEXTS.looksAfter(), TEXTS.readsToo()].flatMap((line) => wordsOf(line).split('\n').filter(Boolean)), []]);
 });
 
 it('says at a start what a review did, with what waits for the person in the same message', async () => {

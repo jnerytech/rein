@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { transcriptFolder } from '../../src/claude-store.js';
-import { accountOf, conversationsOf, historyDir, forgetHistory, historyHooks, historyState, noteOwnPrompt, ownPrompts, promptHash, recordSession, recordsFile, writeHistoryState, type HookInput } from '../../src/memory/history-record.js';
+import { accountOf, conversationsOf, historyDir, historyHooks, historyState, noteOwnPrompt, ownPrompts, promptHash, recordSession, recordsFile, writeHistoryState, type HookInput } from '../../src/memory/history-record.js';
 import { memoryProject } from '../fakes/memory.js';
 import { sh, write } from '../fakes/repo.js';
 
@@ -169,16 +169,6 @@ describe('the record of a session', () => {
     mkdirSync(tree);
     sh(tree, 'init', '-q');
     expect(of()).toEqual([]);
-  });
-
-  it('is deleted when it is turned off, and what the person was told stays', () => {
-    const w = world();
-    w.tell();
-    w.hook('SessionStart', 10, { source: 'startup' });
-    w.hook('Stop', 20);
-    forgetHistory(w.key, w.env);
-    expect(w.spans()).toEqual([]);
-    expect(historyState(w.key, w.env)).toEqual({ told: 1 });
   });
 
   it('starts anew when it is turned on again: what was said while it was off is in no stretch', () => {

@@ -219,7 +219,7 @@ export function readRecord(file: string): ProjectRecord | undefined {
 }
 
 /** The names in `projects/`: one folder per key. */
-function projectKeys(env: NodeJS.ProcessEnv): string[] {
+export function projectKeys(env: NodeJS.ProcessEnv): string[] {
   try {
     return readdirSync(projectsDir(env)).toSorted(byCode);
   } catch {

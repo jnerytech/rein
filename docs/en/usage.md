@@ -357,7 +357,8 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
 - **Read the documents**: writes the page of [`rein read`](read.md) and starts no session. Not shown outside a
   project.
 - **Project settings**: where rein keeps this project's files, whether git ignores `.rein/` and tracks the
-  specs, whether teams share one board, whether rein keeps its two [logs](logs.md) and, in Portuguese, whether documents
+  specs, whether teams share one board, what the [memory curator](team-notes.md#what-you-type-in-a-session) does, whether
+  rein keeps its two [logs](logs.md) and, in Portuguese, whether documents
   are [translated for you to read](read.md#read-in-portuguese) (see
   [Where rein keeps project files](project-files.md#where-rein-keeps-project-files)). When the only rule that ignores `.rein/`
   is on this machine (`.git/info/exclude`, or a global `core.excludesFile`), the item reads `Git ignores

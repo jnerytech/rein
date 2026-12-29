@@ -196,10 +196,36 @@ nada: a revisão vem logo depois e julga o que ela escreveu.
   usado, e o rein avisa: quem escreve ali dirigiria um modelo que lê a sua memória. As suas instruções para toda persona
   (`all.md`) não são somadas a ele.
 
+### O que você digita numa sessão
+
+O curador também lê o que você digitou nas sessões que o rein abriu neste projeto, com uma persona ou como lead ou
+membro, para que uma correção ou uma preferência dita de passagem não se perca. Ele só começa depois que o rein avisa:
+uma linha ao abrir uma sessão no seu terminal, ou no seu `rein memory curate --on` ali. O que você disse antes dessa
+linha nunca é lido, nem um `claude` puro, um `claude -p` ou outro projeto.
+
+- **O que é lido:** as suas mensagens, cada uma com o fim da resposta anterior e o começo da seguinte (1.500 e 600
+  caracteres). Não entram a saída das ferramentas, as mensagens entre sessões, os prompts que o rein escreve nem o que
+  você cola numa mensagem longa. Uma colagem curta não se distingue do que você digita, e é lida como sua.
+- **Só com a conta que a viu:** um login do claude.ai ou um [perfil de gateway](profiles.md). Com chave de API, token,
+  `apiKeyHelper` ou provedor de nuvem, o rein não distingue a conta e não lê nada.
+- **O que sai antes do envio:** a mensagem inteira onde há uma chave; cada linha com algo pessoal que o rein reconhece,
+  ou com um valor do seu `.env`. Um nome de pessoa escrito por extenso não é reconhecido.
+- **Quanto:** 60.000 caracteres por execução, das mais novas para as mais antigas.
+- **O que sai daí** sempre espera por você, fato ou preferência, mesmo quando o código confirma. A tela mostra as suas
+  palavras e a data delas. Onde o git versiona a memória, um sim a um fato o coloca onde outros veem, e a tela diz isso.
+- **O que o rein guarda:** a conta e a pasta de cada sessão, e as palavras que citou, por 90 dias, na pasta privada
+  dele. Nunca a conversa.
+
+Para manter o curador sem as suas conversas, ou desligá-lo, escolha **Curador da memória** nas **Configurações do
+projeto**, no menu do `rein`. Isso, ou o `rein memory curate --off` no seu terminal, apaga o que o rein guardou delas.
+Um `--off` dentro de uma sessão só para o curador. O `rein memory status` diz se as conversas são lidas e o que ficou de
+fora.
+
 ### Quando ela roda sozinha
 
 Uma revisão começa em segundo plano quando há 10 candidatas, ou uma com mais de 14 dias; as que uma revisão deixou para
-você não contam mais. Ela também começa quando algo espera pelo curador. O rein olha quando uma sessão
+você não contam mais. Ela também começa quando algo espera pelo curador, ou quando o que você digitou desde a última
+execução passa de 3.000 caracteres. O rein olha quando uma sessão
 com persona ou uma equipe começa ou é retomada, e quando uma sessão de equipe escreve uma candidata. Ela roda no máximo
 uma vez por dia num projeto, contando uma tentativa que falhou, nunca duas ao mesmo tempo, e não roda com `-p` ou
 `--print-cmd`, em CI, nem para uma equipe cujo [limite de cota](limits.md#o-limite-de-cota) já avisa ou foi atingido. O primeiro início de um projeto no seu terminal diz uma vez que o rein faz isso, e como desligar. Nada espera por ela, e o próximo início
@@ -217,7 +243,7 @@ mudança num fato espera por você, e tirar um fato também. Uma execução que 
 precisa de gatilho nem de dia. De dentro de uma sessão ela pode ser iniciada no máximo três vezes por dia; ali o [`/curate`](hub.md#a-memória-e-o-curate) a
 inicia, e uma linha do hub diz em que ponto ela está. O `rein memory status` soma o que as execuções custaram, por mês.
 
-**Ninguém confere o que ela acrescenta:** uma candidata falsa pode virar um fato sem nenhuma pessoa no meio. O revisor não
+**Ninguém confere o que ela acrescenta a partir do código:** uma candidata falsa pode virar um fato sem nenhuma pessoa no meio. O revisor não
 tem ferramentas, um fato não aprova nada, e cada revisão pode ser desfeita. Para desligar ou religar:
 
 ```bash
@@ -289,7 +315,7 @@ avisar" cobre. Para o que espera, uma linha diz quantos fatos são.
 | `rein memory` | Pergunta sobre as preferências, o que uma revisão deixou para você e os fatos que esperam |
 | `rein memory status` | Lista os fatos para conferir, as candidatas, o que não carrega e o que as revisões fizeram |
 | `rein memory curate` | Cuida da memória agora: o curador, depois a revisão |
-| `rein memory curate --off` ou `--on` | Se isso também roda sozinho; `--all-projects` para todos os projetos. Só você liga, fora de qualquer sessão |
+| `rein memory curate --off` ou `--on` | Se isso também roda sozinho; `--all-projects` para todos os projetos. Só você liga, fora de qualquer sessão. O seu `--off` apaga o que foi guardado das suas conversas |
 | `rein memory undo [<review>]` | Desfaz uma revisão, a última quando nenhuma é citada. Com o nome de uma preferência que você guardou, desfaz o seu sim: ela espera de novo, e a que ela substituiu carrega |
 
 O rein guarda o que cada uma das 10 últimas revisões mudou, fora do repositório. O undo devolve só os arquivos que

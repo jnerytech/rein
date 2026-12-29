@@ -8,6 +8,7 @@ import { safeRead } from '../fs-util.js';
 import { MAX_DESCRIPTION, MAX_NOTE_BYTES, NOTE_NAME, oneLine } from '../notes.js';
 import { holdsEnvValue, splitsEnvValue } from '../secret-env.js';
 import { clean } from '../shared/clean-text.js';
+import { SAID_BY } from './history-record.js';
 import { committedCheck, committedLines, committedText, hasPrivateKey, personalLine, repositoryPath, type Personal } from './checks.js';
 import { looksLikeKey, MAX_PROPOSALS } from './curator-items.js';
 import { MAX_RULE, ruleLine } from './preferences.js';
@@ -38,9 +39,16 @@ export interface Job {
 }
 
 export type Proposal =
-  | ({ kind: 'rewrite'; item: string; description: string; text: string } & Origin)
+  /** `name` and `quote` are of one made from what the person said: the fact's own, and their words. */
+  | ({ kind: 'rewrite'; item: string; description: string; text: string; name?: string; quote?: string } & Origin)
   | { kind: 'drop'; item: string; reason: string }
-  | { kind: 'preference'; item: string; name: string; rule: string };
+  | { kind: 'preference'; item: string; name: string; rule: string; quote?: string };
+
+/** An item that is something the person said, not a text of the memory. */
+export const SAID = 'said:';
+/** The least of their words that is taken as theirs: fewer are in any sentence. */
+export const MIN_QUOTE = 20;
+const MAX_QUOTE = 500;
 
 /** A line of the run's file. */
 export interface Logged {
@@ -50,6 +58,7 @@ export interface Logged {
 
 const written = (description: string) => ({ type: 'string', description });
 const ITEM = written('The id of the item it is about, as given.');
+const QUOTE = written(`Only for a \`${SAID}\` item: the person's words exactly, at least ${MIN_QUOTE} characters, from their message and never from an answer.`);
 
 export const CURATOR_TOOLS = [
   {
@@ -88,6 +97,8 @@ export const CURATOR_TOOLS = [
         paths: written('Files or folders between commas: a commit that changes one marks the fact to check.'),
         check_file: written('A committed file that holds check_text.'),
         check_text: written('One line of it, or a part of one, exactly as it is there: it must be gone once the fact is no longer true.'),
+        name: written(`Only for a \`${SAID}\` item: the new fact's name, small letters, digits and hyphens.`),
+        quote: QUOTE,
       },
       required: ['item'],
       additionalProperties: false,
@@ -98,7 +109,7 @@ export const CURATOR_TOOLS = [
     description: "Propose a preference of the person's, only when an item gives it as their own words or decision. It waits for their yes.",
     input: {
       type: 'object',
-      properties: { item: ITEM, name: written('Small letters, digits and hyphens.'), rule: written(`One line of at most ${MAX_RULE} characters.`) },
+      properties: { item: ITEM, name: written('Small letters, digits and hyphens.'), rule: written(`One line of at most ${MAX_RULE} characters.`), quote: QUOTE },
       required: ['item', 'name', 'rule'],
       additionalProperties: false,
     },
@@ -198,16 +209,40 @@ function rewriteOf(job: Job, item: string, args: Args, who: Personal): Proposal 
   return { kind: 'rewrite', item, description, text, ...origin };
 }
 
+function newName(args: Args): string {
+  const name = textOf(args, 'name');
+  if (!NOTE_NAME.test(name) || name.includes('_') || name.length > 64) refuse('`name` is at most 64 small letters, digits and hyphens.');
+  return name;
+}
+
+/** The person's words a proposal stands on. rein looks for them in what it read once the run ends. */
+function quoteOf(args: Args, who: Personal): string {
+  const quote = oneLine(textOf(args, 'quote'));
+  if ([...quote].length < MIN_QUOTE || [...quote].length > MAX_QUOTE) refuse(`\`quote\` is the person's words exactly, ${MIN_QUOTE} to ${MAX_QUOTE} characters.`);
+  refuseUnfit(quote, who);
+  return quote;
+}
+
+/** A new fact from what the person said: rein says itself where it is from. */
+function heardOf(job: Job, item: string, args: Args, who: Personal): Proposal {
+  if (args.drop !== undefined) refuse('There is nothing to drop in what the person said: propose a fact or a preference, or leave it.');
+  const name = newName(args);
+  const quote = quoteOf(args, who);
+  return { ...(rewriteOf(job, item, { ...args, source: SAID_BY }, who) as Extract<Proposal, { kind: 'rewrite' }>), name, quote };
+}
+
 function proposalOf(job: Job, tool: string, args: Args, who: Personal): Proposal {
   const item = job.items.find((one) => one === args.item) ?? refuse('`item` is not the id of an item you were given.');
+  const said = item.startsWith(SAID);
   if (tool === 'propose_preference') {
-    const name = textOf(args, 'name');
+    const name = newName(args);
     const rule = ruleLine(textOf(args, 'rule'));
-    if (!NOTE_NAME.test(name) || name.includes('_') || name.length > 64) refuse('`name` is at most 64 small letters, digits and hyphens.');
     if (!rule || [...rule].length > MAX_RULE) refuse(`\`rule\` is one line of 1 to ${MAX_RULE} characters.`);
     refuseUnfit(rule, who);
-    return { kind: 'preference', item, name, rule };
+    return { kind: 'preference', item, name, rule, ...(said ? { quote: quoteOf(args, who) } : {}) };
   }
+  if (said) return heardOf(job, item, args, who);
+  if (args.name !== undefined || args.quote !== undefined) refuse(`\`name\` and \`quote\` are for a \`${SAID}\` item.`);
   if (args.drop === undefined) return rewriteOf(job, item, args, who);
   if (args.text !== undefined) refuse('Give a new text or `drop`, not both.');
   const reason = oneLine(textOf(args, 'drop')).slice(0, MAX_REASON);
@@ -220,7 +255,9 @@ function propose(job: Job, tool: string, args: Args, who: Personal, before: read
   const made = before.flatMap((one) => one.proposal ?? []);
   if (made.length >= MAX_PROPOSALS) refuse(`${MAX_PROPOSALS} proposals were made, which is the most of a run: end with your report.`);
   const proposal = proposalOf(job, tool, args, who);
-  const same = (one: Proposal): boolean => one.item === proposal.item && (one.kind === 'preference') === (proposal.kind === 'preference');
+  // One thing the person said may hold two facts.
+  const nameOf = (one: Proposal): string => (one.item.startsWith(SAID) && 'name' in one ? (one.name ?? '') : '');
+  const same = (one: Proposal): boolean => one.item === proposal.item && (one.kind === 'preference') === (proposal.kind === 'preference') && nameOf(one) === nameOf(proposal);
   if (made.some(same)) refuse('You already proposed something for this item.');
   return proposal;
 }

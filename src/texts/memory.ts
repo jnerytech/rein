@@ -57,6 +57,14 @@ export const memoryEn = {
       cost: (months: readonly (readonly [month: string, usd: number])[]) => `Cost at list price: ${months.map(([month, usd]) => ['US$', Number(usd).toFixed(2), 'in', month].join(' ')).join(', ')}.`,
       reviews: (reviews: number, known: number, undone: number) => `${reviews} ${reviews === 1 ? 'review' : 'reviews'} so far, ${undone} taken back. ${known} ${known === 1 ? 'candidate' : 'candidates'} said what a fact already said.`,
       noLook: (day: string, why: string): string => `The curator looked at nothing on its last run, ${day}: ${why}`,
+      conversations: {
+        read: 'The curator reads what you type in the sessions rein starts here, each only with its own account.',
+        notTold: 'No conversation is read yet: rein says so first, at a start in a terminal.',
+        without: 'No conversation is read: you chose that in "Project settings".',
+        others: (count: number) => `${count} ${count === 1 ? 'conversation was' : 'conversations were'} had with another account than this terminal's: a run as that account reads ${count === 1 ? 'it' : 'them'}.`,
+        over: (count: number) => `${count} ${count === 1 ? 'message' : 'messages'} did not fit in a run and will not be read.`,
+        unmarked: (count: number) => `rein recognised no message in ${count} ${count === 1 ? 'conversation' : 'conversations'}: Claude Code may write them differently now.`,
+      },
       outside: (count: number, folder: string) => `${count} ${count === 1 ? 'fact is' : 'facts are'} outside the repository, in ${folder}, and no session here loads ${count === 1 ? 'it' : 'them'}.`,
       move: 'To move them into the repository, in a terminal (one with a key never goes):',
       readThere: 'To read them where they are:',
@@ -149,9 +157,13 @@ export const memoryEn = {
         unchecked: (file: string) => `rein could not check ${file}.`,
         program: (program: string) => `The file says a member on another program wrote it (${program}).`,
         unfit: 'What the review proposed did not fit, so this would be a new fact.',
+        heard: 'It comes from what you said in a session: you decide, whatever the code shows.',
         long: (bytes: number, most: number) => `It is too long to be a fact: ${bytes} bytes, and the most is ${most}.`,
         refused: (why: string) => `rein cannot write it as a fact: ${why}.`,
       },
+      youSaid: 'What you said:',
+      wordsGone: 'The words it comes from are no longer kept.',
+      privateToGit: 'Git sees this folder: what you said in private may be in this text and go into your next commit.',
       noModel: 'No model has read this text.',
       unknownModel: 'rein does not know if a model has read it.',
       marked: 'Lines marked >! hold something personal.',
@@ -160,7 +172,7 @@ export const memoryEn = {
       targetChanged: 'The fact it would change is not as the review saw it, so this would be added as a new fact.',
       /** A part printed above the question, because it did not fit. */
       above: (what: string, lines: number) => `${what} above, ${lines} lines. Read it from the start.`,
-      aboveParts: { text: 'The text is', old: 'What it replaces is', change: 'The change is', after: 'The fact after the change is', description: 'The description is', source: 'The source is', paths: 'The list of paths is', check: 'The check is', said: 'What the review wrote is' },
+      aboveParts: { text: 'The text is', old: 'What it replaces is', change: 'The change is', after: 'The fact after the change is', description: 'The description is', source: 'The source is', paths: 'The list of paths is', check: 'The check is', said: 'What the review wrote is', yours: 'What you said is' },
       empties: (count: number) => `(${count} empty lines)`,
       noName: 'a fact',
       holdsKey: (name: string) => `${name} holds what looks like a key, so nothing of it is shown.`,
@@ -225,6 +237,15 @@ export const memoryEn = {
       text: ['Once a day at most, and only on a Claude plan of fixed price.'],
       next: [{ say: 'To turn it off:', commands: [OFF] }],
     }),
+    /** The line before the first reading of a conversation, at a start in a terminal. */
+    readsToo: (): Message => ({
+      title: 'It now also reads what you type in the sessions rein starts here, with the account of each.',
+      text: ['Only a run with that same account reads it. Keys, values of your .env and lines with something personal are taken out first; a name in plain words is not.'],
+      next: [
+        { say: 'To turn it off:', commands: [OFF] },
+        { say: 'To keep it without your conversations, pick "Memory curator" in "Project settings":', commands: ['rein'] },
+      ],
+    }),
     /** In place of a run by itself, where the account may be billed by use. */
     reviewBilled: (count: number): Message => ({
       mark: 'attention',
@@ -255,10 +276,28 @@ export const memoryEn = {
         text: ['On any account, also one billed by use.'],
         next: [{ say: 'To turn it off:', commands: [scoped(OFF, everywhere)] }],
       }),
-      off: (everywhere: boolean): Message => ({
+      /** `--on --all-projects` while a project is off on its own: `here` when it is this one. */
+      onWhereNotOff: (here: boolean): Message => ({
+        mark: 'done',
+        title: 'rein looks after the memory by itself in every project where you did not turn it off.',
+        text: ['On any account, also one billed by use.', here ? 'It stays off in this project.' : ''],
+        next: [...(here ? [{ say: 'To turn it on here:', commands: ['rein memory curate --on'] }] : []), { say: 'To turn it off:', commands: [scoped(OFF, true)] }],
+      }),
+      offEverywhere: (): Message => ({
+        mark: 'attention',
+        title: 'It stays off: it is off in every project.',
+        next: [{ say: 'To turn it on:', commands: [scoped('rein memory curate --on', true)] }],
+      }),
+      reads: 'It also reads what you type in the sessions rein starts here.',
+      forgot: 'What it kept of your conversations is deleted.',
+      off: (everywhere: boolean, both: boolean): Message => ({
         mark: 'done',
         title: `rein does not look after the memory by itself ${everywhere ? 'in any project' : 'in this project'}.`,
-        next: [{ say: 'To turn it on, also on an account billed by use:', commands: [scoped('rein memory curate --on', everywhere)] }],
+        next: [
+          both
+            ? { say: 'It is off in every project too. To turn it on here, run both:', commands: ['rein memory curate --on', scoped('rein memory curate --on', true)] }
+            : { say: 'To turn it on, also on an account billed by use:', commands: [scoped('rein memory curate --on', everywhere)] },
+        ],
       }),
     },
     /** What `rein memory undo` did. */
@@ -359,6 +398,14 @@ export const memoryPt: typeof memoryEn = {
       cost: (months) => `Custo no preço de tabela: ${months.map(([month, usd]) => ['US$', Number(usd).toFixed(2).replace('.', ','), 'em', month].join(' ')).join('; ')}.`,
       reviews: (reviews, known, undone) => `${reviews} ${reviews === 1 ? 'revisão' : 'revisões'} até agora, ${undone} ${undone === 1 ? 'desfeita' : 'desfeitas'}. ${known} ${known === 1 ? 'candidata dizia' : 'candidatas diziam'} o que um fato já dizia.`,
       noLook: (day, why) => `O curador não olhou nada na última vez, em ${day}: ${why}`,
+      conversations: {
+        read: 'O curador lê o que você digita nas sessões que o rein abre aqui, cada uma só com a própria conta.',
+        notTold: 'Nenhuma conversa é lida ainda: o rein avisa antes, ao abrir uma sessão num terminal.',
+        without: 'Nenhuma conversa é lida: você escolheu assim em "Configurações do projeto".',
+        others: (count) => `${count} ${count === 1 ? 'conversa foi feita' : 'conversas foram feitas'} com outra conta que não a deste terminal: uma execução com aquela conta lê.`,
+        over: (count) => `${count} ${count === 1 ? 'mensagem não coube' : 'mensagens não couberam'} numa execução e não ${count === 1 ? 'será lida' : 'serão lidas'}.`,
+        unmarked: (count) => `O rein não reconheceu mensagem em ${count} ${count === 1 ? 'conversa' : 'conversas'}: o Claude Code pode estar gravando de outro jeito.`,
+      },
       outside: (count, folder) => `${count} ${count === 1 ? 'fato está' : 'fatos estão'} fora do repositório, em ${folder}, e nenhuma sessão daqui ${count === 1 ? 'o carrega' : 'os carrega'}.`,
       move: 'Para mover para o repositório, num terminal (um com chave nunca vai):',
       readThere: 'Para ler onde estão:',
@@ -458,9 +505,13 @@ export const memoryPt: typeof memoryEn = {
         unchecked: (file) => `O rein não conseguiu conferir ${file}.`,
         program: (program) => `O arquivo diz que um membro em outro programa o escreveu (${program}).`,
         unfit: 'O que a revisão propôs não serviu, então este seria um fato novo.',
+        heard: 'Vem do que você disse numa sessão: quem decide é você, mesmo que o código confirme.',
         long: (bytes, most) => `É longo demais para ser um fato: ${bytes} bytes, e o máximo é ${most}.`,
         refused: (why) => `O rein não consegue gravá-lo como fato: ${why}.`,
       },
+      youSaid: 'O que você disse:',
+      wordsGone: 'As palavras de onde ele vem não são mais guardadas.',
+      privateToGit: 'O git enxerga esta pasta: o que você disse em particular pode estar neste texto e entrar no próximo commit.',
       noModel: 'Nenhum modelo leu este texto.',
       unknownModel: 'O rein não sabe se um modelo o leu.',
       marked: 'As linhas com >! têm algo pessoal.',
@@ -468,7 +519,7 @@ export const memoryPt: typeof memoryEn = {
       gitSees: 'O git enxerga esta pasta: a linha pessoal que você guardar pode entrar no próximo commit e ser publicada.',
       targetChanged: 'O fato que ele mudaria não está mais como a revisão o viu, então este entraria como um fato novo.',
       above: (what, lines) => `${what} acima, com ${lines} linhas. Leia desde o começo.`,
-      aboveParts: { text: 'O texto está', old: 'O que ele substitui está', change: 'A mudança está', after: 'O fato depois da mudança está', description: 'A descrição está', source: 'A fonte está', paths: 'A lista de caminhos está', check: 'A conferência está', said: 'O que a revisão escreveu está' },
+      aboveParts: { text: 'O texto está', old: 'O que ele substitui está', change: 'A mudança está', after: 'O fato depois da mudança está', description: 'A descrição está', source: 'A fonte está', paths: 'A lista de caminhos está', check: 'A conferência está', said: 'O que a revisão escreveu está', yours: 'O que você disse está' },
       empties: (count) => `(${count} linhas vazias)`,
       noName: 'um fato',
       holdsKey: (name) => `${name} tem algo que parece uma chave, por isso nada dele aparece.`,
@@ -531,6 +582,14 @@ export const memoryPt: typeof memoryEn = {
       text: ['No máximo uma vez por dia, e só num plano do Claude de preço fixo.'],
       next: [{ say: 'Para desligar:', commands: [OFF] }],
     }),
+    readsToo: () => ({
+      title: 'Agora ele também lê o que você digita nas sessões que o rein abre aqui, com a conta de cada uma.',
+      text: ['Só uma execução com essa mesma conta lê. Antes saem as chaves, os valores do seu .env e as linhas com algo pessoal; um nome escrito por extenso não sai.'],
+      next: [
+        { say: 'Para desligar:', commands: [OFF] },
+        { say: 'Para mantê-lo sem as suas conversas, escolha "Curador da memória" em "Configurações do projeto":', commands: ['rein'] },
+      ],
+    }),
     reviewBilled: (count) => ({
       mark: 'attention',
       title: `${count} ${count === 1 ? 'nota da memória espera' : 'notas da memória esperam'} o rein olhar.`,
@@ -559,10 +618,27 @@ export const memoryPt: typeof memoryEn = {
         text: ['Em qualquer conta, também numa cobrada por uso.'],
         next: [{ say: 'Para desligar:', commands: [scoped(OFF, everywhere)] }],
       }),
-      off: (everywhere) => ({
+      onWhereNotOff: (here) => ({
+        mark: 'done',
+        title: 'O rein cuida sozinho da memória em todos os projetos em que você não desligou isso.',
+        text: ['Em qualquer conta, também numa cobrada por uso.', here ? 'Neste projeto continua desligado.' : ''],
+        next: [...(here ? [{ say: 'Para ligar aqui:', commands: ['rein memory curate --on'] }] : []), { say: 'Para desligar:', commands: [scoped(OFF, true)] }],
+      }),
+      offEverywhere: () => ({
+        mark: 'attention',
+        title: 'Continua desligado: está desligado em todos os projetos.',
+        next: [{ say: 'Para ligar:', commands: [scoped('rein memory curate --on', true)] }],
+      }),
+      reads: 'Ele também lê o que você digita nas sessões que o rein abre aqui.',
+      forgot: 'O que ele guardou das suas conversas foi apagado.',
+      off: (everywhere, both) => ({
         mark: 'done',
         title: `O rein não cuida sozinho da memória ${everywhere ? 'em nenhum projeto' : 'neste projeto'}.`,
-        next: [{ say: 'Para ligar, também numa conta cobrada por uso:', commands: [scoped('rein memory curate --on', everywhere)] }],
+        next: [
+          both
+            ? { say: 'Também está desligado em todos os projetos. Para ligar aqui, rode os dois:', commands: ['rein memory curate --on', scoped('rein memory curate --on', true)] }
+            : { say: 'Para ligar, também numa conta cobrada por uso:', commands: [scoped('rein memory curate --on', everywhere)] },
+        ],
       }),
     },
     undo: {

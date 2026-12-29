@@ -72,6 +72,7 @@ function reason(t: Judge, { kind, why, against }: Question, found: readonly stri
     case 'change':
     case 'silent':
     case 'unfit':
+    case 'heard':
       return [t.why[why.code]];
     default:
       // A key has a screen of its own, and `twice` is asked as `unfit`.
@@ -79,9 +80,20 @@ function reason(t: Judge, { kind, why, against }: Question, found: readonly stri
   }
 }
 
+/** The person's own words a candidate was taken from, to read beside it, and what keeping it can publish. */
+function theirWords(t: Judge, { heard }: Question, seen: boolean): Part[] {
+  if (!heard) return [];
+  return [
+    ...(heard.words === undefined ? wrapped(t.wordsGone) : part(t, t.youSaid, heard.words, 'yours')),
+    ...(seen ? wrapped(t.privateToGit) : []),
+  ];
+}
+
 /** That no model read the text, or that rein does not know. */
 function unread(t: Judge, { why, read }: Question): string[] {
   if (why.code === 'old') return [t.unknownModel];
+  // A model wrote it from the person's words, which the reason says: "none read it" would mislead.
+  if (why.code === 'heard') return [];
   return read ? [] : [t.noModel];
 }
 
@@ -107,6 +119,7 @@ function shownParts(t: Judge, { question, who, seen }: JudgeAsked, file: Shown):
     ...field(t.paths, note.paths?.join('\n'), 'paths'),
     ...field(t.check, note.check ? `${note.check.file}: ${note.check.text}` : undefined, 'check'),
     '',
+    ...theirWords(t, question, seen),
     ...changed,
     ...[
       ...reason(t, question, found),

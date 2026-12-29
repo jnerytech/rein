@@ -16,7 +16,7 @@ import { ignoreReinDir, lookupProject, mayHaveNotes, notesFolder } from '../proj
 import { withProjectLock } from '../project-storage.js';
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
 import { factsOf } from './accepted.js';
-import { introduce, judgeNotices, takeMessage, waitingFacts, waitingForPerson, wording } from './auto.js';
+import { consent, introduce, judgeNotices, takeMessage, waitingFacts, waitingForPerson, wording } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
 import { FACTS } from './facts.js';
 import { askFacts, type FactsAnswer, type FactsAsked, offerAsking } from './fact-question.js';
@@ -220,6 +220,8 @@ export async function startMemory(
   if (!insideSession(env)) sayNativeMemory(cwd, env, (count, folder) => say(texts.native(count, folder)));
   if (ask.person) {
     if (introduce(cwd, env)) ask.show(texts.looksAfter());
+    // Its own line, also where the first was shown long ago: until it was, no conversation is read.
+    if (consent(cwd, env, new Date())) ask.show(texts.readsToo());
     sayReviewed(cwd, env, texts, ask.show);
   }
   if ((await askPreferences(cwd, env, ask.preferences)) || (await askFacts(cwd, env, ask.facts))) return true;

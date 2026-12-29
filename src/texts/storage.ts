@@ -31,6 +31,11 @@ export const storageEn = {
     boardState: { run: 'Board: one per team', project: 'Board: one per project' },
     /** Where the worktrees of new teams go (Enter changes this project's choice). */
     worktreesState: (place: string, source: string): string => `Worktrees: ${place} (${source})`,
+    memoryState: (choice: 'on' | 'without' | 'off'): string => `Memory curator: ${{ on: 'on', without: 'on, without your conversations', off: 'off' }[choice]}`,
+    memoryMenu: 'Memory curator',
+    memoryAsk: 'What should the memory curator do in this project?',
+    memoryOptions: { on: 'Look after the memory, and read what you type here', without: 'Look after the memory, without your conversations', off: 'Nothing: it is off' },
+    memoryOffEverywhere: 'It stays off: it is off in every project. To turn it on: rein memory curate --on --all-projects',
     worktreesAsk: 'Where do the worktrees of new teams of this project go?',
     worktreesOptions: {
       default: 'No choice for this project: your choice for all projects, else .rein/worktrees in the project',
@@ -167,6 +172,11 @@ export const storagePt: typeof storageEn = {
     claudeLogState: (on, kilobytes) => `Log de depuração do Claude Code: ${on ? 'ligado' : 'desligado'} em todos os projetos, ${kilobytes} KB neste`,
     boardState: { run: 'Board: um por equipe', project: 'Board: um por projeto' },
     worktreesState: (place, source) => `Pasta das worktrees: ${place} (${source})`,
+    memoryState: (choice) => `Curador da memória: ${{ on: 'ligado', without: 'ligado, sem as suas conversas', off: 'desligado' }[choice]}`,
+    memoryMenu: 'Curador da memória',
+    memoryAsk: 'O que o curador da memória faz neste projeto?',
+    memoryOptions: { on: 'Cuida da memória e lê o que você digita aqui', without: 'Cuida da memória, sem as suas conversas', off: 'Nada: fica desligado' },
+    memoryOffEverywhere: 'Continua desligado: está desligado em todos os projetos. Para ligar: rein memory curate --on --all-projects',
     worktreesAsk: 'Onde ficam as worktrees das equipes novas deste projeto?',
     worktreesOptions: {
       default: 'Sem escolha para este projeto: vale a sua para todos os projetos; senão, .rein/worktrees no projeto',
