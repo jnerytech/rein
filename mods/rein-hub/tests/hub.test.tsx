@@ -110,6 +110,7 @@ type World = {
   /** What tmux answers each call; `undefined` is a failure. Each call is recorded in `ran`. */
   tmux?: (args: readonly string[]) => string | undefined
   ran?: string[][]
+  wrote?: { path: string; data: string }[]
 }
 
 /** The paths the fake disk reports as symbolic links, with the kind of what each leads to. */
@@ -193,6 +194,13 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
     return { value: { isPlaced: true } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  // Only for a test that asks: others answer `fs.write` themselves.
+  const { wrote } = opts
+  if (wrote)
+    on('fs.write', (_, e) => {
+      wrote.push({ path: slashed(e.path), data: e.text })
+      return { value: { isWritten: true, version: 1 } as never }
+    })
   return clock
 }
 
@@ -2449,4 +2457,111 @@ test('a language the hub has no words for shows English, and any Portuguese show
   expect(wordsFor('fr')).toBe(W)
   expect(wordsFor(undefined)).toBe(W)
   expect(wordsFor('pt')).toBe(PT)
+})
+
+// ------------------------------------------------------------------ /restart (ADR 0033, section 5)
+
+const RUN_DIR = `${HOME}/.local/state/rein/teams/rein-forge-01`
+const WAITING = `${RUN_DIR}/waiting/4242`
+
+const restart = ($: Parameters<TestBody>[0], kind: 'composer' | 'bridge' = 'composer') =>
+  $.command.run({ command: 'restart', origin: { kind }, presentation: { isFullscreen: false, columns: 120 }, args: '' })
+
+/** The programs `/restart` runs: the rein 4242 that waits, and the client of pid 500 that it started. */
+const programs =
+  ({ isUp = true, parent = '4242', client = '1 500 /dev/pts/7' } = {}) =>
+  (args: readonly string[]) => {
+    if (args[0] === '-0') return isUp ? '' : undefined
+    if (args[0] === '-o') return args[3] === '500' ? `  ${parent}\n` : '1\n'
+    if (args[0] === '/FI') return isUp ? '"node.exe","4242","Console","1","10 K"\n' : 'INFO: No tasks are running.\n'
+    return args[0] === 'display-message' ? `${client}\n` : ''
+  }
+
+/** A world with a rein waiting for the lead, where `place` says it runs. */
+async function waited($: Parameters<TestBody>[0], on: On, place: 'own' | 'terminal', opts: World & { waits?: boolean; env?: Record<string, string> } = {}) {
+  const got = { ran: [] as string[][], wrote: [] as { path: string; data: string }[], exits: 0 }
+  if (opts.waits !== false) FILES[WAITING] = ''
+  const clock = world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: place, ...opts.env }, { tmux: programs(), ...opts, ran: got.ran, wrote: got.wrote })
+  on('command.run', { command: 'exit' }, () => {
+    got.exits += 1
+    return { text: '' }
+  })
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  return { ...got, got, clock }
+}
+
+const requests = (wrote: { path: string }[]) => wrote.filter(w => w.path.endsWith('/restart-request')).map(w => w.path)
+
+test('/restart is the lead\'s, waits for its turn, and in rein\'s tmux writes the request and detaches the client', async ($, on) => {
+  const registered: { name: string; immediate?: boolean }[] = []
+  try {
+    const w = await waited($, on, 'own', { registered })
+    expect(registered.find(c => c.name === 'restart')).toMatchObject({ isTerminalOnly: true })
+    expect(registered.find(c => c.name === 'restart')?.immediate).not.toBe(true)
+    expect(await restart($)).toEqual({ text: 'rein: answer in your terminal: it asks what waits, then opens the lead again.' })
+    expect(requests(w.wrote)).toEqual([`${RUN_DIR}/restart-request`])
+    expect(w.ran.filter(call => call[1] === 'detach-client')).toEqual([['tmux', 'detach-client', '-t', '/dev/pts/7', 'cwd=/']])
+  } finally {
+    Reflect.deleteProperty(FILES, WAITING)
+  }
+})
+
+for (const [what, opts] of [
+  ['no rein waits', { waits: false }],
+  ['the rein that waited is gone', { tmux: programs({ isUp: false }) }],
+  // A `tmux attach` of the person's own, beside a rein that waits in another terminal.
+  ['this client is none of a waiting rein', { tmux: programs({ parent: '99' }) }],
+  ['nobody is on the lead\'s session', { tmux: programs({ client: '0 500 /dev/pts/9' }) }],
+] as const) {
+  test(`when ${what}, /restart says so and ends nothing`, async ($, on) => {
+    try {
+      const w = await waited($, on, 'own', opts)
+      expect(await restart($)).toEqual({ text: 'rein: no rein waits in this terminal, so nothing ended. Leave with /leave and run rein team attach: it asks there.' })
+      expect(requests(w.wrote)).toEqual([])
+      expect(w.ran.filter(call => call[1] === 'detach-client')).toEqual([])
+    } finally {
+      Reflect.deleteProperty(FILES, WAITING)
+    }
+  })
+}
+
+test('in a plain terminal /restart writes the request and ends the session itself', async ($, on) => {
+  try {
+    const w = await waited($, on, 'terminal')
+    expect(await restart($)).toEqual({ text: 'rein: closing this session to open the lead again with the same conversation.' })
+    expect(requests(w.wrote)).toEqual([`${RUN_DIR}/restart-request`])
+    expect(w.got.exits).toBe(0)
+    await w.clock.advance(100)
+    expect(w.got.exits).toBe(1)
+  } finally {
+    Reflect.deleteProperty(FILES, WAITING)
+  }
+})
+
+test('in a plain terminal with no rein waiting, /restart ends nothing', async ($, on) => {
+  const w = await waited($, on, 'terminal', { waits: false })
+  expect(await restart($)).toEqual({ text: 'rein: no rein waits for this lead, so nothing ended. Type /exit, then: rein team resume rein-forge-01.' })
+  await w.clock.advance(1000)
+  expect([requests(w.wrote), w.got.exits]).toEqual([[], 0])
+})
+
+test('on native Windows the waiting rein is asked for by tasklist, and any that waits serves', async ($, on) => {
+  try {
+    const w = await waited($, on, 'own', { env: { OS: 'Windows_NT' } })
+    expect((await restart($)).text).toMatch(/^rein: answer in your terminal/)
+    expect(w.ran.some(call => call[0] === 'tasklist' && call.includes('PID eq 4242'))).toBe(true)
+    expect(w.ran.some(call => call[0] === 'ps' || call[0] === 'kill')).toBe(false)
+  } finally {
+    Reflect.deleteProperty(FILES, WAITING)
+  }
+})
+
+test('/restart from a phone ends nothing', async ($, on) => {
+  try {
+    const w = await waited($, on, 'terminal')
+    expect(await restart($, 'bridge')).toEqual({ text: 'rein: /restart works only when you type it in the terminal.' })
+    expect(requests(w.wrote)).toEqual([])
+  } finally {
+    Reflect.deleteProperty(FILES, WAITING)
+  }
 })

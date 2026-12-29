@@ -16,6 +16,7 @@ import { writeStatus } from './status'
 import { isReins, nameOf, offerCommand } from './commands'
 import type { Offered } from './commands'
 import { leadPlace, leaveLead, offerLeave } from './leave'
+import { restartLead } from './restart'
 import { registerPause, teamOf } from './pause'
 import { readWaits, tellWaits, waitLines } from './waits'
 import { wordsFor } from './words'
@@ -220,6 +221,8 @@ export const register: Register = on => {
     await offerCommand($, offered, { name: 'pause', argumentHint: '[--share]', description: commands.pause }, w)
     // Only in a team's lead: a session started from it inherits the variable and is no lead.
     ctx.leaveWay = run ? await offerLeave($, offered, commands.leave, w) : undefined
+    // Not at once: it runs when the lead's turn is over.
+    if (run && (await leadPlace($))) await offerCommand($, offered, { name: 'restart', description: commands.restart, isTerminalOnly: true }, w)
     ctx.tick?.cancel()
     ctx.second?.cancel()
     ctx.post?.cancel()
@@ -263,6 +266,15 @@ export const register: Register = on => {
     }
     return result
   })
+
+  for (const name of ['restart', 'rein-restart']) {
+    on('command.run', { command: name }, async ($, e, next) => {
+      const run = await teamRun($)
+      if (!run || offered.get('restart') !== name) return next(e)
+      const w = wordsFor((await teamOf($, run)).lang)
+      return { text: e.origin.kind === 'composer' ? await restartLead($, run, ctx.leaveWay ?? '/leave', w) : w.leave.notTyped(name) }
+    })
+  }
 
   for (const name of ['leave', 'rein-leave']) {
     on('command.run', { command: name }, async ($, e, next) => {
