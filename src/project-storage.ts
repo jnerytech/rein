@@ -137,8 +137,14 @@ function inRein(t: StorageTexts, root: string, ...parts: string[]): void {
 function refuseRunning(root: string, activeRuns: StorageOptions['activeRuns'], env: NodeJS.ProcessEnv, t: StorageTexts): void {
   const running = activeRuns(root).filter((run) => run !== env.REIN_TEAM_RUN);
   if (running.length === 0) return;
-  const stops = running.map((run) => t.stop(run)).join(` ${t.and} `);
-  throw new RefusedError(`${t.running(running.join(', '), running.length, stops)} ${t.nothingChanged}`);
+  const names = running.join(', ');
+  const worded = (x: StorageTexts): string => `${x.running(names, running.length, running.map((run) => x.stop(run)).join(` ${x.and} `))} ${x.nothingChanged}`;
+  throw new RefusedError(worded(t), ({ storage: x }) => worded(x), ({ storage: x }) => ({
+    mark: 'failed',
+    title: x.runningTitle(names, running.length),
+    text: [x.nothingChanged],
+    next: [{ say: x.stopFirst, commands: running.slice(0, 3).map((run) => x.stop(run)) }],
+  }));
 }
 
 /**

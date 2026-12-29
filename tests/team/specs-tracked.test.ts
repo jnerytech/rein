@@ -115,7 +115,7 @@ describe('rein project store --specs (ADR 0011, section 3)', () => {
     clone.write('.rein/config.json', '{"specs":"tracked"}');
     expect(specsTracked(clone.root, clone.env)).toBe(false);
     clone.store();
-    expect(clone.out.join('\n')).toContain('run rein project store --specs tracked');
+    expect(clone.out.join('\n')).toContain('  rein project store --specs tracked');
     expect(clone.out).toContain(`Specs: ignored in git, in ${SPECS}.`);
 
     clone.write('.rein/specs/SP-02-mine.md', 'B.\n');
@@ -131,7 +131,7 @@ describe('rein project store --specs (ADR 0011, section 3)', () => {
     store('external');
     expect(read(spec)).toBeUndefined();
     expect(readFileSync(join(projectPaths(root, env).specs, 'SP-01-a.md'), 'utf8')).toBe('A.\n');
-    expect(out).toContain('Git still tracks the specs already committed: run git rm --cached -r .rein/specs and commit.');
+    expect(out).toContain('Git still tracks the specs already committed. To stop that, run this and commit:\n  git rm --cached -r .rein/specs');
 
     store('repo');
     expect(read(spec)).toBe('A.\n');

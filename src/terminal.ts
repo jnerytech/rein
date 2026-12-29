@@ -33,6 +33,11 @@ export function asRein(line: string, stream: TextStream = process.stderr): strin
   return stream.isTTY ? bare : `rein: ${bare}`;
 }
 
+/** A line that may start with `rein: `, as a terminal shows it: without the name, and starting with a capital (ADR 0032). */
+export function unnamed(line: string, stream: TextStream = process.stdout): string {
+  return stream.isTTY ? line.replace(/^rein: (.)/, (_, first: string) => first.toUpperCase()) : line;
+}
+
 /** The text cut to `width` characters, with `…` where it was cut. */
 export function truncate(text: string, width: number): string {
   const chars = [...text];

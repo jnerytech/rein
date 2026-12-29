@@ -33,15 +33,15 @@ export const profilesEn = {
     unknown: (name: string, known: string[]): string => `No profile named ${name} in the profile files. Profiles: ${known.join(', ') || '(none)'}.`,
     /** The profile of `rein profile use`, which no file has any more. */
     unknownSaved: (name: string, known: string[]): string =>
-      `This project uses profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Choose another with rein profile use <name>, or stop using one here with rein profile use --none, which says the account the sessions go back to.`,
+      `This project uses profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Choose another:\n  rein profile use <name>\nOr stop using one here, which says the account the sessions go back to:\n  rein profile use --none`,
     unknownForTeam: (name: string, known: string[]): string =>
-      `This team was set to use profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Start it with --profile <name>, with --no-env for none, or add the profile again: rein profile add ${name}.`,
+      `This team was set to use profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Start it with --profile <name>, or with --no-env for none. Or add the profile again:\n  rein profile add ${name}`,
     unknownInFile: (name: string, file: string, known: string[]): string =>
       `REIN_PROFILE in ${file} names profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Change that line or take it out.`,
     unknownForMember: (member: string, name: string, known: string[]): string =>
       `Member ${member} is set to use profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Give it another with --profiles ${member}=<name>, or choose again in the menu of rein team.`,
     unknownNamed: (name: string, known: string[]): string =>
-      `No profile named ${name} in the profile files. Profiles: ${known.join(', ') || '(none)'}. A team keeps the profile it started with: to go on with it, add one of the same name and address with rein profile add ${name}.`,
+      `No profile named ${name} in the profile files. Profiles: ${known.join(', ') || '(none)'}. A team keeps the profile it started with: to go on with it, add one of the same name and address:\n  rein profile add ${name}`,
     problems: (name: string, lines: string[]): string => {
       const listed = lines.map((line) => `  ${line}`).join('\n');
       return `Profile ${name} cannot be used:\n${listed}`;
@@ -64,7 +64,7 @@ export const profilesEn = {
         tls: 'the translator did not start: the certificate check is switched off (NODE_TLS_REJECT_UNAUTHORIZED=0). Take that out and start again.',
         start: 'the translator did not start: rein could not open its local port.',
       })[reason] ?? 'the translator did not start.',
-    thinkingRefused: (name: string): string => `The gateway of profile ${name} refused the field that turns reasoning off, so rein sent the requests without it: the model decides by itself whether to reason. rein profile edit ${name} can leave that choice to the server.`,
+    thinkingRefused: (name: string): string => `The gateway of profile ${name} refused the field that turns reasoning off, so rein sent the requests without it: the model decides by itself whether to reason. To leave that choice to the server:\n  rein profile edit ${name}`,
     translatorNoModel: (name: string): string => `Profile ${name} speaks the OpenAI API and names no model, so there is no model to send. Add REIN_MODEL_<FAMILY>=<name> to its file.`,
     question: (name: string, file: string, origin: string, via: 'address' | 'choice', api: 'anthropic' | 'openai'): string => {
       const through = api === 'openai' ? ", through rein's translator" : '';
@@ -88,9 +88,9 @@ export const profilesEn = {
       `Profile ${name} sent this team's sessions to ${was}, and the files now say ${now}: the key would go to ${now}, and rein has to ask first. There is no terminal to ask in, so nothing was started. Run the command in a terminal.`,
     hostChangedDeclined: (name: string, was: string): string => `Stopped, as you answered no: profile ${name} stays with ${was} for this team. Put the old address back in the files, or start a new team.`,
     memberHostChanged: (name: string, was: string, now: string): string =>
-      `Profile ${name} sent this team's sessions to ${was}, and the files now say ${now}, so the member did not start. Run rein team resume in a terminal: it asks before the key goes to ${now}.`,
+      `Profile ${name} sent this team's sessions to ${was}, and the files now say ${now}, so the member did not start. Run this in a terminal, which asks before the key goes to ${now}:\n  rein team resume`,
     contextHostChanged: (name: string, was: string, now: string): string =>
-      `Profile ${name} sent this team's sessions to ${was}, and the files now say ${now}, so the context session did not open. Run rein team resume in a terminal first: it asks before the key goes to ${now}. Then run the command with --context again.`,
+      `Profile ${name} sent this team's sessions to ${was}, and the files now say ${now}, so the context session did not open. First run this in a terminal, which asks before the key goes to ${now}:\n  rein team resume\nThen run the command with --context again.`,
   },
   profileCmd: {
     badName: (name: string): string => `${name} is not a profile name: lowercase letters, digits and hyphens, and not env, default, gateway, model, tool, config or profile.`,
@@ -151,10 +151,10 @@ export const profilesEn = {
     qSave: 'Save?',
     notSaved: 'Nothing was saved.',
     saved: (name: string, file: string): string => `Profile ${name} saved in ${file}.`,
-    equivalent: (command: string): string => `The same without the questions (the key is always asked, in a terminal): ${command}`,
+    equivalent: (command: string): string => `The same without the questions (the key is always asked, in a terminal):\n  ${command}`,
     qTest: 'Test the models now?',
-    exists: (name: string): string => `Profile ${name} already exists: use rein profile edit ${name}.`,
-    noTerminalAdd: 'rein profile add asks its questions in a terminal, and this is not one, so nothing was written. Use rein profile import <file>, or edit the profile file yourself.',
+    exists: (name: string): string => `Profile ${name} already exists. To change it:\n  rein profile edit ${name}`,
+    noTerminalAdd: 'rein profile add asks its questions in a terminal, and this is not one, so nothing was written. Edit the profile file yourself, or copy a profile into it:\n  rein profile import <file>',
     noTerminalKey: 'rein profile key asks for the key in a hidden field, in a terminal, and this is not one. Nothing was written.',
     noTerminalRemove: 'rein profile remove asks before it removes, in a terminal, and this is not one. Nothing was removed.',
     noTerminalImport: 'rein profile import asks before it copies a key to your user file, in a terminal, and this is not one. Nothing was copied.',
@@ -165,12 +165,12 @@ export const profilesEn = {
     noTerminalUrl: 'A new address decides where the key goes, so rein asks before it changes, in a terminal, and this is not one. Nothing was changed.',
     qNewAddress: (name: string, newOrigin: string, oldOrigin: string): string => `The key of ${name} will go to ${newOrigin} (it went to ${oldOrigin || 'no address'}), with the code of every project that uses it. Change the address?`,
     nothingChanged: 'Nothing was changed.',
-    envByHand: 'The unnamed profile (REIN_GATEWAY_URL and the like) is not changed by these commands: edit the file by hand, or copy it with rein profile import <file> --as <name>.',
+    envByHand: 'The unnamed profile (REIN_GATEWAY_URL and the like) is not changed by these commands: edit the file by hand, or copy it:\n  rein profile import <file> --as <name>',
     keySaved: (name: string, file: string): string => `The key of profile ${name} was replaced in ${file}.`,
     qRemove: (name: string, file: string): string => `Remove profile ${name} from ${file}? Only its lines go; the rest of the file stays.`,
     inUseBy: (name: string, projects: string[], teams: string[]): string =>
       [`Profile ${name} is in use. Without it, these do not start until they have another:`, ...projects.map((folder) => `  project ${folder}`), ...teams.map((team) => `  team ${team}`)].join('\n'),
-    afterRemoval: (name: string): string => `In each project that used it: rein profile use <name> for another profile, or rein profile use --none for no profile. A running team goes on with it only if you add it again: rein profile add ${name}. A saved team that used it asks for another when it starts: --profile <name>, or --profiles <member>=<name>.`,
+    afterRemoval: (name: string): string => `In each project that used it, pick another profile, or none:\n  rein profile use <name>\n  rein profile use --none\nA running team goes on with it only if you add it again:\n  rein profile add ${name}\nA saved team that used it asks for another when it starts: --profile <name>, or --profiles <member>=<name>.`,
     notRemoved: 'Nothing was removed.',
     removed: (name: string, file: string): string => `Profile ${name} removed from ${file}.`,
     using: (name: string): string => `This project's sessions use profile ${name}.`,
@@ -178,15 +178,15 @@ export const profilesEn = {
     usingNone: (account: string | undefined): string => 'This project has no profile saved now.' + (account ? ` Its sessions use: ${account}.` : ''),
     account: (label: string): string => `profile ${label}, from the profile files`,
     ownAccount: 'your own Claude Code account',
-    notInSession: (command: string): string => `The account of a project is not changed from inside a session. Run it in your own terminal: ${command}`,
+    notInSession: (command: string): string => `The account of a project is not changed from inside a session. Run this in your own terminal:\n  ${command}`,
     /** Removing the project's own profile when the user's file has one of the same name. */
     sameNameNext: (name: string, origin: string): string => `Your user file has a profile ${name} too. Without this one, the sessions of this project that use ${name} go to that one: ${origin || 'no address'}.`,
-    listNone: 'No profiles. Add one with rein profile add or rein profile import.',
+    listNone: 'No profiles. To add one:\n  rein profile add\n  rein profile import <file>',
     listRow: (name: string, origin: string, where: string, api: string): string => `${name}  ${origin}  [${where}]  ${api}`,
     hasProblem: 'has a problem:',
     writeRefused: (why: string, file: string): string =>
       `rein did not write ${file}: ${({ 'windows-drive': 'it is on a drive of Windows, which keeps no file modes, so the key would be readable by others', 'outside-home': 'it is outside your user folder, where rein cannot tell who can read or change it', 'not-regular': 'it is a link or not a regular file', 'not-owner': 'it belongs to another user', 'others-write': 'other users can write to it', mode: 'its mode is not 600 after the write' } as Record<string, string>)[why] ?? why}.`,
-    notAccepted: (name: string, origin: string): string => `Profile ${name} is in a project file and no one accepted it for ${origin} yet. Start a session with it in a terminal, and answer the question, or save it again with rein profile add.`,
+    notAccepted: (name: string, origin: string): string => `Profile ${name} is in a project file and no one accepted it for ${origin} yet. Start a session with it in a terminal, and answer the question, or save it again:\n  rein profile add`,
     noModels: (name: string): string => `Profile ${name} has no model name to test.`,
     outcome: (name: string, family: string, model: string, result: string, status: number): string =>
       ({
@@ -335,15 +335,15 @@ export const profilesPt: typeof profilesEn = {
     flagsTogether: '--profile e --no-env não podem ser usados juntos.',
     unknown: (name, known) => `Nenhum perfil chamado ${name} nos arquivos de perfil. Perfis: ${known.join(', ') || '(nenhum)'}.`,
     unknownSaved: (name, known) =>
-      `Este projeto usa o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Escolha outro com rein profile use <nome>, ou deixe de usar um aqui com rein profile use --none, que diz para qual conta as sessões voltam.`,
+      `Este projeto usa o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Escolha outro:\n  rein profile use <nome>\nOu deixe de usar um aqui; isto diz para qual conta as sessões voltam:\n  rein profile use --none`,
     unknownForTeam: (name, known) =>
-      `Esta equipe foi configurada para usar o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Comece a equipe com --profile <nome>, com --no-env para nenhum, ou crie o perfil de novo: rein profile add ${name}.`,
+      `Esta equipe foi configurada para usar o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Comece a equipe com --profile <nome>, ou com --no-env para nenhum. Ou crie o perfil de novo:\n  rein profile add ${name}`,
     unknownInFile: (name, file, known) =>
       `O REIN_PROFILE de ${file} nomeia o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Mude essa linha ou tire-a.`,
     unknownForMember: (member, name, known) =>
       `O membro ${member} está configurado para usar o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Dê outro a ele com --profiles ${member}=<nome>, ou escolha de novo no menu do rein team.`,
     unknownNamed: (name, known) =>
-      `Nenhum perfil chamado ${name} nos arquivos de perfil. Perfis: ${known.join(', ') || '(nenhum)'}. Uma equipe fica com o perfil com que começou: para seguir com ele, crie um com o mesmo nome e endereço, com rein profile add ${name}.`,
+      `Nenhum perfil chamado ${name} nos arquivos de perfil. Perfis: ${known.join(', ') || '(nenhum)'}. Uma equipe fica com o perfil com que começou: para seguir com ele, crie um com o mesmo nome e endereço:\n  rein profile add ${name}`,
     problems: (name, lines) => {
       const listed = lines.map((line) => `  ${line}`).join('\n');
       return `O perfil ${name} não pode ser usado:\n${listed}`;
@@ -366,7 +366,7 @@ export const profilesPt: typeof profilesEn = {
         tls: 'o tradutor não iniciou: a verificação de certificados está desligada (NODE_TLS_REJECT_UNAUTHORIZED=0). Tire isso e comece de novo.',
         start: 'o tradutor não iniciou: o rein não conseguiu abrir a porta local dele.',
       })[reason] ?? 'o tradutor não iniciou.',
-    thinkingRefused: (name) => `O gateway do perfil ${name} recusou o campo que desliga o raciocínio, então o rein enviou os pedidos sem ele: o modelo decide sozinho se raciocina. rein profile edit ${name} pode deixar essa escolha com o servidor.`,
+    thinkingRefused: (name) => `O gateway do perfil ${name} recusou o campo que desliga o raciocínio, então o rein enviou os pedidos sem ele: o modelo decide sozinho se raciocina. Para deixar essa escolha com o servidor:\n  rein profile edit ${name}`,
     translatorNoModel: (name) => `O perfil ${name} fala a API da OpenAI e não nomeia nenhum modelo, então não há modelo para enviar. Acrescente REIN_MODEL_<FAMILIA>=<nome> ao arquivo dele.`,
     question: (name, file, origin, via, api) => {
       const through = api === 'openai' ? ', pelo tradutor do rein' : '';
@@ -390,9 +390,9 @@ export const profilesPt: typeof profilesEn = {
       `O perfil ${name} mandava as sessões desta equipe para ${was}, e os arquivos agora dizem ${now}: a chave iria para ${now}, e o rein precisa perguntar antes. Não há terminal para perguntar, então nada foi iniciado. Rode o comando num terminal.`,
     hostChangedDeclined: (name, was) => `Parei, como você respondeu não: o perfil ${name} fica em ${was} para esta equipe. Ponha o endereço antigo de volta nos arquivos, ou comece uma equipe nova.`,
     memberHostChanged: (name, was, now) =>
-      `O perfil ${name} mandava as sessões desta equipe para ${was}, e os arquivos agora dizem ${now}, então o membro não começou. Rode rein team resume num terminal: ele pergunta antes de a chave ir para ${now}.`,
+      `O perfil ${name} mandava as sessões desta equipe para ${was}, e os arquivos agora dizem ${now}, então o membro não começou. Rode isto num terminal, que pergunta antes de a chave ir para ${now}:\n  rein team resume`,
     contextHostChanged: (name, was, now) =>
-      `O perfil ${name} mandava as sessões desta equipe para ${was}, e os arquivos agora dizem ${now}, então a sessão de contexto não abriu. Rode antes rein team resume num terminal: ele pergunta antes de a chave ir para ${now}. Depois rode o comando de novo com --context.`,
+      `O perfil ${name} mandava as sessões desta equipe para ${was}, e os arquivos agora dizem ${now}, então a sessão de contexto não abriu. Rode antes isto num terminal, que pergunta antes de a chave ir para ${now}:\n  rein team resume\nDepois rode o comando de novo com --context.`,
   },
   profileCmd: {
     badName: (name) => `${name} não é um nome de perfil: letras minúsculas, dígitos e hífens, e não env, default, gateway, model, tool, config nem profile.`,
@@ -453,10 +453,10 @@ export const profilesPt: typeof profilesEn = {
     qSave: 'Salvar?',
     notSaved: 'Nada foi salvo.',
     saved: (name, file) => `Perfil ${name} salvo em ${file}.`,
-    equivalent: (command) => `O mesmo sem as perguntas (a chave é sempre perguntada, num terminal): ${command}`,
+    equivalent: (command) => `O mesmo sem as perguntas (a chave é sempre perguntada, num terminal):\n  ${command}`,
     qTest: 'Testar os modelos agora?',
-    exists: (name) => `O perfil ${name} já existe: use rein profile edit ${name}.`,
-    noTerminalAdd: 'rein profile add faz perguntas e só funciona num terminal. Nada foi escrito. Use rein profile import <arquivo>, ou edite você mesmo o arquivo de perfis.',
+    exists: (name) => `O perfil ${name} já existe. Para mudá-lo:\n  rein profile edit ${name}`,
+    noTerminalAdd: 'rein profile add faz perguntas e só funciona num terminal. Nada foi escrito. Edite você mesmo o arquivo de perfis, ou copie um perfil para ele:\n  rein profile import <arquivo>',
     noTerminalKey: 'rein profile key pede a chave num campo oculto e só funciona num terminal. Nada foi escrito.',
     noTerminalRemove: 'rein profile remove pergunta antes de remover e só funciona num terminal. Nada foi removido.',
     noTerminalImport: 'rein profile import pergunta antes de copiar uma chave para o seu arquivo de usuário e só funciona num terminal. Nada foi copiado.',
@@ -467,26 +467,26 @@ export const profilesPt: typeof profilesEn = {
     noTerminalUrl: 'Um endereço novo decide para onde a chave vai, então o rein pergunta antes de mudar, e isso só funciona num terminal. Nada foi alterado.',
     qNewAddress: (name, newOrigin, oldOrigin) => `A chave de ${name} vai para ${newOrigin} (ia para ${oldOrigin || 'nenhum endereço'}), com o código de todo projeto que a usa. Mudar o endereço?`,
     nothingChanged: 'Nada foi alterado.',
-    envByHand: 'O perfil sem nome (REIN_GATEWAY_URL e afins) não é mudado por estes comandos: edite o arquivo à mão, ou copie-o com rein profile import <arquivo> --as <nome>.',
+    envByHand: 'O perfil sem nome (REIN_GATEWAY_URL e afins) não é mudado por estes comandos: edite o arquivo à mão, ou copie-o:\n  rein profile import <arquivo> --as <nome>',
     keySaved: (name, file) => `A chave do perfil ${name} foi trocada em ${file}.`,
     qRemove: (name, file) => `Remover o perfil ${name} de ${file}? Só as linhas dele saem; o resto do arquivo fica.`,
     inUseBy: (name, projects, teams) =>
       [`O perfil ${name} está em uso. Sem ele, estes não começam até terem outro:`, ...projects.map((folder) => `  projeto ${folder}`), ...teams.map((team) => `  equipe ${team}`)].join('\n'),
-    afterRemoval: (name) => `Em cada projeto que o usava: rein profile use <nome> para outro perfil, ou rein profile use --none para nenhum. Uma equipe em andamento só segue com ele se você o criar de novo: rein profile add ${name}. Uma equipe salva que o usava pede outro ao começar: --profile <nome>, ou --profiles <membro>=<nome>.`,
+    afterRemoval: (name) => `Em cada projeto que o usava, escolha outro perfil, ou nenhum:\n  rein profile use <nome>\n  rein profile use --none\nUma equipe em andamento só segue com ele se você o criar de novo:\n  rein profile add ${name}\nUma equipe salva que o usava pede outro ao começar: --profile <nome>, ou --profiles <membro>=<nome>.`,
     notRemoved: 'Nada foi removido.',
     removed: (name, file) => `Perfil ${name} removido de ${file}.`,
     using: (name) => `As sessões deste projeto usam o perfil ${name}.`,
     usingNone: (account) => 'Este projeto não tem mais perfil salvo.' + (account ? ` As sessões dele usam: ${account}.` : ''),
     account: (label) => `perfil ${label}, dos arquivos de perfil`,
     ownAccount: 'a sua própria conta do Claude Code',
-    notInSession: (command) => `A conta de um projeto não muda de dentro de uma sessão. Rode no seu terminal: ${command}`,
+    notInSession: (command) => `A conta de um projeto não muda de dentro de uma sessão. Rode isto no seu terminal:\n  ${command}`,
     sameNameNext: (name, origin) => `O seu arquivo de usuário também tem um perfil ${name}. Sem este, as sessões deste projeto que usam ${name} vão para aquele: ${origin || 'sem endereço'}.`,
-    listNone: 'Nenhum perfil. Crie um com rein profile add ou rein profile import.',
+    listNone: 'Nenhum perfil. Para criar um:\n  rein profile add\n  rein profile import <arquivo>',
     listRow: (name, origin, where, api) => `${name}  ${origin}  — ${where}  ${api}`,
     hasProblem: 'tem um problema:',
     writeRefused: (why, file) =>
       `O rein não escreveu ${file}: ${({ 'windows-drive': 'ele está num disco do Windows, que não guarda modos de arquivo, então a chave ficaria legível por outros', 'outside-home': 'ele fica fora da sua pasta de usuário, onde o rein não tem como saber quem pode lê-lo ou alterá-lo', 'not-regular': 'é um link ou não é um arquivo comum', 'not-owner': 'pertence a outro usuário', 'others-write': 'outros usuários podem escrever nele', mode: 'o modo dele não é 600 depois da escrita' } as Record<string, string>)[why] ?? why}.`,
-    notAccepted: (name, origin) => `O perfil ${name} está num arquivo do projeto e ninguém o aceitou para ${origin} ainda. Comece uma sessão com ele num terminal e responda a pergunta, ou salve de novo com rein profile add.`,
+    notAccepted: (name, origin) => `O perfil ${name} está num arquivo do projeto e ninguém o aceitou para ${origin} ainda. Comece uma sessão com ele num terminal e responda a pergunta, ou salve de novo:\n  rein profile add`,
     noModels: (name) => `O perfil ${name} não tem nome de modelo para testar.`,
     outcome: (name, family, model, result, status) =>
       ({

@@ -66,7 +66,7 @@ function git(cwd: string, ...args: string[]): void {
 }
 
 /** What follows a file rein puts in a `.rein/` that git ignores. */
-const ONLY_HERE = 'rein: git ignores .rein/, so only this machine has the file: rein project store --no-gitignore tracks .rein/.';
+const ONLY_HERE = 'rein: git ignores .rein/, so only this machine has the file. To track .rein/:\n  rein project store --no-gitignore';
 
 /** A temporary folder with its own config home, and an `openProject` that records what it said and asked. */
 function sandbox() {
@@ -1450,7 +1450,7 @@ describe('rein project store: specs, board archives and the project board', () =
     const lines = setStorage(root, 'repo', { activeRuns: () => ['shop-team-02'], env: { ...env, REIN_TEAM_RUN: 'shop-team-02' } });
     expect(there(repoDir)).toEqual(['boards/shop-team-01.md']);
     expect(there(keyDir)).toEqual(['specs/SP-01-a.md', 'board/board.md']);
-    expect(lines).toContain('rein: left in place while this team runs: specs, board. Run rein project store repo again after it stops.');
+    expect(lines).toContain('rein: left in place while this team runs: specs, board. After it stops, run again:\n  rein project store repo');
   });
 
   it('refuses a spec that is in both places, and a linked folder, changing nothing', () => {
@@ -1614,7 +1614,7 @@ describe('setStorage', () => {
     // A tracked clone this machine chose nothing for: the switch out moves nothing of the repository's.
     expect(set('external')).toEqual(["rein: this project's files are kept outside the repository now; there was nothing to move."]);
     expect(readFileSync(join(repoDir, 'personas', 'en', 'team.md'), 'utf8')).toBe('Shared.\n');
-    expect(set('repo')).toContain('rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it. To work in its .rein/, run rein project store --no-gitignore; your private context stays outside until you say yes to moving it (rein project store repo).');
+    expect(set('repo')).toContain('rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it. To work in its .rein/:\n  rein project store --no-gitignore\nYour private context stays outside until you say yes to moving it:\n  rein project store repo');
     expect(existsSync(join(repoDir, 'personas', 'en', 'all.md'))).toBe(false);
     set('repo', { gitignore: false });
     // git sees .rein/ now: the ADRs move, the context that may be private waits for a yes.
@@ -1726,7 +1726,7 @@ describe('setStorage', () => {
       const env = { ...box.env, REIN_TEAM_RUN: 'shop-team-01' };
       return setStorage(box.root, mode, { activeRuns: () => ['shop-team-01'], activeMembers: () => members, env });
     };
-    const line = 'rein: the members of shop-team-01 still read the files in the old place: run rein team refresh --all.';
+    const line = 'rein: the members of shop-team-01 still read the files in the old place. To update them:\n  rein team refresh --all';
     expect(asked(2, 'repo')).toContain(line);
     expect(asked(0, 'repo')).not.toContain(line);
     expect(asked(2, 'repo', false)).not.toContain(line);
@@ -1801,7 +1801,7 @@ describe('setStorage', () => {
     expect(readFileSync(file, 'utf8')).toBe('# Written by rein\n# git ignores .rein/ on this machine. To track it: rein project store --no-gitignore\n*\n');
     expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('node_modules\n');
     expect(lines).toContain('  .rein/teams/a.json');
-    expect(lines).toContain('rein: run `git rm -r --cached .rein` and commit, to stop tracking them. rein does not run it for you.');
+    expect(lines).toContain('rein: to stop tracking them, run this and commit (rein does not run it for you):\n  git rm -r --cached .rein');
     expect(lines.filter((l) => l.includes('leave git too'))).toHaveLength(1);
     expect(storageState(root, process.env).ignoreFile).toBe('rein');
 
@@ -2098,8 +2098,8 @@ describe('setGitignore', () => {
     seed();
     expect(setGitignore(root, false, { env })).toEqual([
       'rein: git tracks .rein/ on this machine now.',
-      'rein: some ADRs are still outside the repository: rein project store repo moves them into .rein/.',
-      'rein: these private files stay outside the repository, since git would see them in .rein/ (to share a context file on purpose: rein context promote <all|persona>):',
+      'rein: some ADRs are still outside the repository. To move them into .rein/:\n  rein project store repo',
+      'rein: these private files stay outside the repository, since git would see them in .rein/. To share a context file on purpose:\n  rein context promote <all|persona>\nThe files:',
       `  ${join(keyDir, 'personas', 'en', 'all.md')}`,
       `  ${join(keyDir, 'personas', 'en', 'developer.md')}`,
     ]);
