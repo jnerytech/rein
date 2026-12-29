@@ -112,21 +112,37 @@ start names them.
 
 ## Use one of your own things in a project
 
-rein has no list yet of what comes in from your own setup. Until then, put what the project needs in the project:
+`rein bring` lists what you have outside the project, and what its isolated sessions get:
+
+```sh
+rein bring                           # the list: what comes in and what stays out
+rein bring add server postgres       # one in, by name
+rein bring remove server postgres    # out again
+```
+
+The menu has the same list in **Project settings**, under **What comes in from outside**.
+
+- **By name:** a hook, a plugin, an MCP server of yours, and a file of your instructions to rein for every project. rein
+  reads yours at each start, so an update is not missed.
+- **The connectors of your claude.ai account** are named in the list and stay out. A session started without
+  `--repo-only` has them; or add the same service as an MCP server, where it has one.
+- **A change is for the sessions that start after it.** A guard you have not decided about is in already.
+- **With a hook or a plugin** the variables in the `env` of your settings pass too, as with a guard. The list names them.
+- **A member on [opencode](opencode.md)** gets your instructions too, and so does its provider. Where the project has one,
+  the list says so.
+- **Only you change it,** at your own terminal. A session can read the list.
+
+A text is not brought by name yet. Put it in the project:
 
 | What you need | What to do |
 |---|---|
 | A skill, an agent or a command | Copy it into `.claude/skills/`, `.claude/agents/` or `.claude/commands/` of the repository |
-| An MCP server | Add its definition to the `.mcp.json` at the repository's root, with each secret as `${NAME}`, and set that variable in your terminal. rein [asks you once](#approve-the-repositorys-mcp-servers) |
-| Your own instructions, from your `CLAUDE.md` or from rein's files for every project | Copy the part you need into the project's [context files](project-context.md), which can stay on your machine only |
-| A plugin | For a single session, type `--plugin-dir <folder>`. For a team there is no way yet |
+| Instructions from your `CLAUDE.md` | Copy the part you need into the project's [context files](project-context.md), which can stay on your machine only |
 
 - **Commit what you put in the repository** when a team works there: members in their own [worktrees](worktrees.md) get
   only what is committed. Everyone who uses the repository then has it, so look for keys and personal data first.
-- **A connector of your claude.ai account** cannot be copied. Add the same service as an MCP server of the project, where
-  it has one.
-
-If the project needs much of your own setup, start without `--repo-only`.
+- **An MCP server for everyone** goes in the `.mcp.json` at the repository's root, with each secret as `${NAME}`. rein
+  [asks each person once](#approve-the-repositorys-mcp-servers).
 
 ## What still gets in
 

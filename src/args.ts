@@ -27,6 +27,7 @@ export type ParsedArgs =
   | { action: 'read'; lang?: string; translate?: boolean }
   /** `rein secret` and its words (ADR 0037). `lang` is taken out of `argv`, up to any `--`. */
   | { action: 'secret'; argv: string[]; lang?: string }
+  | { action: 'bring'; argv: string[]; lang?: string }
   /** `rein report` and `rein log` (ADR 0035). */
   | { action: 'report'; days?: number; claude?: boolean; lang?: string }
   | { action: 'log'; word: 'on' | 'off' | 'status'; which?: 'rein' | 'claude'; lang?: string }
@@ -171,8 +172,8 @@ export function parseMcpArgs(argv: readonly string[]): { help: true } | { help?:
  */
 export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env, builtins: ReadonlySet<string> = new Set()): ParsedArgs {
   const command = leadingLanguage(argv).rest[0];
-  // `rein team` reads `--profile`, `--no-env` and `--profiles` itself; `note`, `project`, `opencode` and `secret` have no use for them.
-  if (command === 'team' || command === 'note' || command === 'memory' || command === 'project' || command === 'profile' || command === 'opencode' || command === 'secret') return parseCommand(argv, personaNames, env, builtins);
+  // `rein team` reads `--profile`, `--no-env` and `--profiles` itself; `note`, `project`, `opencode`, `secret` and `bring` have no use for them.
+  if (command === 'bring' || command === 'team' || command === 'note' || command === 'memory' || command === 'project' || command === 'profile' || command === 'opencode' || command === 'secret') return parseCommand(argv, personaNames, env, builtins);
   const { argv: rest, flags } = takeProfileFlags(argv);
   const parsed = parseCommand(rest, personaNames, env, builtins, flags);
   const asked = flags.name !== undefined || flags.noEnv === true;
@@ -300,7 +301,7 @@ function parseSecret(after: string[], lang: string | undefined): ParsedArgs {
 }
 
 /** A command that takes the language flags after its words too, so they are taken out of what it reads. */
-function parseWords(action: 'memory' | 'context' | 'persona' | 'profile' | 'project' | 'opencode', after: string[], lang: string | undefined): ParsedArgs {
+function parseWords(action: 'bring' | 'memory' | 'context' | 'persona' | 'profile' | 'project' | 'opencode', after: string[], lang: string | undefined): ParsedArgs {
   return { action, ...takeLanguage(after, lang) };
 }
 
@@ -333,6 +334,7 @@ function parseSubcommand(argv: string[], profile: ProfileFlags, personaNames: Re
     case 'profile':
       // `-h` is the command's own: it prints the usage of `rein profile`.
       return parseWords(command, after, lang);
+    case 'bring':
     case 'memory':
     case 'persona':
     case 'context':
@@ -507,6 +509,7 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
   report: [],
   log: ['on', 'off', 'status'],
   secret: ['list', 'add', 'run', 'on', 'off'],
+  bring: ['add', 'remove'],
   memory: ['status', 'curate', 'undo', 'install', 'uninstall'],
   note: [],
   opencode: ['login', 'logout', 'allow'],

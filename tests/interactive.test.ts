@@ -596,6 +596,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Specs in git: no',
       'Board: one per team',
       ...(WINDOWS ? [] : [`Worktrees: ${defaultWorktrees()} (the default)`]),
+      'What comes in from outside',
       'Profiles',
     ]);
     expect(hasEscHint(screen)).toBe(true);
@@ -917,6 +918,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Specs no git: não',
       'Board: um por equipe',
       ...(WINDOWS ? [] : [`Pasta das worktrees: ${defaultWorktrees()} (o padrão)`]),
+      'O que entra de fora',
       'Documentos traduzidos para você ler: sim',
       'Perfis',
     ]);

@@ -1,0 +1,162 @@
+/** `rein bring` (ADR 0036, section 3): what it lists, what `add` and `remove` change, and who may change it. */
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readBringList } from '../src/bring.js';
+import { listMessages, runBring } from '../src/bring-command.js';
+import { foundFor } from '../src/bring-found.js';
+import { contextFolder } from '../src/context.js';
+import { reinConfigDir } from '../src/locations.js';
+import { MENU_TEXTS } from '../src/menu-texts.js';
+import { hasOpencodeMember } from '../src/team/opencode-here.js';
+import { messageLines } from '../src/message.js';
+import { stubHome } from './fakes/machine.js';
+import { sh, write } from './fakes/repo.js';
+import { tmpDir } from './fakes/tmp.js';
+
+const KEY = 'sk-fake-user-key-1234';
+const HOOK = 'PreToolUse (Bash): ~/bin/no-force-push.sh';
+
+/** A repository, and a person with a guard, two servers, a skill and instructions to rein. */
+function world() {
+  const above = tmpDir('rein-bring-command-');
+  const home = join(above, 'home');
+  const repo = join(above, 'repo');
+  mkdirSync(repo);
+  sh(repo, 'init', '-q');
+  sh(repo, 'commit', '-q', '--allow-empty', '-m', 'one');
+  const put = (path: string, value: string | object) => write(join(home, path), typeof value === 'string' ? value : JSON.stringify(value));
+  put('.claude/settings.json', { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `~/bin/no-force-push.sh --token=${KEY}` }] }] } });
+  put('.claude.json', { mcpServers: { postgres: { command: 'node', args: [`--password=${KEY}`] }, 'my server': { url: `https://x.example/?key=${KEY}` } } });
+  put('.claude/skills/notes/SKILL.md', '---\nname: notes\ndescription: Writes the notes of a release\n---\nDo it.\n');
+  stubHome(home);
+  vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'));
+  vi.stubEnv('CLAUDECODE', undefined);
+  const env = process.env;
+  write(join(contextFolder(reinConfigDir(env)), 'all.md'), 'Be brief.\nSay what you did.\n');
+  const said: string[] = [];
+  const keep = (line: unknown) => void said.push(String(line));
+  vi.spyOn(console, 'log').mockImplementation(keep);
+  vi.spyOn(console, 'error').mockImplementation(keep);
+  const run = (...argv: string[]) => {
+    said.length = 0;
+    runBring(argv, { cwd: repo, env, texts: MENU_TEXTS.en, terminal: true, opencode: hasOpencodeMember(repo) });
+    return said.join('\n');
+  };
+  return { repo, env, run, said, names: () => readBringList(repo, env).items.map((item) => `${item.kind} ${item.name}`) };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe('rein bring', () => {
+  it('lists what comes in and what stays out, with no definition and no key', () => {
+    const { run } = world();
+    const list = run();
+    const [within, without] = list.split(MENU_TEXTS.en.bring.out);
+    expect(within).toContain(HOOK.slice(0, 18));
+    expect(within).toContain('a guard, on until you decide');
+    for (const part of ['postgres', 'a program with your access', 'my server', 'an address the session talks to', 'notes', '"Writes the notes of a release"', 'all.md', '2 lines']) expect(without, part).toContain(part);
+    expect(list).toContain('rein bring add <kind> <name>');
+    expect(list).not.toContain(KEY);
+  });
+
+  it('brings one in by name, and takes it out', () => {
+    const { run, names } = world();
+    expect(run('add', 'server', 'postgres')).toContain('The server postgres is in. Isolated sessions that start from now on have it.');
+    expect(names()).toEqual(['server postgres']);
+    expect(run('add', 'server', 'postgres')).toContain('is in already');
+    // A name with blanks, given without quotes.
+    run('add', 'server', 'my', 'server');
+    expect(names()).toEqual(['server postgres', 'server my server']);
+    expect(run('remove', 'server', 'postgres')).toContain('is out. Isolated sessions that start from now on do not have it.');
+    expect(names()).toEqual(['server my server']);
+    expect(run('remove', 'server', 'postgres')).toContain('is not in');
+  });
+
+  it('leaves a guard out and says that it protects no more, and brings it back', () => {
+    const { repo, env, run, names } = world();
+    const [guard] = foundFor(repo, env).things.filter((thing) => thing.isGuard);
+    expect(run('remove', 'hook', guard!.name)).toContain('it no longer protects them');
+    expect(foundFor(repo, env).things.find((thing) => thing.isGuard)!.decision).toBe('out');
+    run('add', 'hook', guard!.name);
+    expect(names()).toEqual([`hook ${guard!.name}`]);
+  });
+
+  it('names the variables of the person that pass with a hook', () => {
+    const { repo, env, run } = world();
+    write(join(env.HOME!, '.claude', 'settings.json'), JSON.stringify({ env: { SHOP_REGION: 'north-made-up' }, hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'true' }] }] } }));
+    const hook = foundFor(repo, env).things.find((thing) => thing.kind === 'hook')!;
+    for (const shown of [run(), run('add', 'hook', hook.name)]) {
+      expect(shown).toContain('these variables of yours pass too: SHOP_REGION.');
+      expect(shown).not.toContain('north-made-up');
+    }
+    expect(run('add', 'server', 'postgres')).not.toContain('SHOP_REGION');
+  });
+
+  it('says that instructions reach a member on opencode, only where the project has one', () => {
+    const { repo, run } = world();
+    const line = MENU_TEXTS.en.bring.state.opencode;
+    expect(run()).not.toContain(line);
+    const team = (member: object) => write(join(repo, '.rein', 'teams', 'shop.json'), JSON.stringify({ members: [{ name: 'dev', persona: 'developer', ...member }] }));
+    team({});
+    expect(run()).not.toContain(line);
+    team({ program: 'opencode', model: 'x/y' });
+    const list = run();
+    expect(list).toContain(line);
+    expect(list.split('\n').filter((one) => one.includes('postgres'))[0]).not.toContain('opencode');
+  });
+
+  it("names the account's connectors as what stays out, and brings none", () => {
+    const { repo, env, run, names } = world();
+    write(join(env.HOME!, '.claude.json'), JSON.stringify({ claudeAiMcpEverConnected: ['claude.ai One', 'claude.ai Two'] }));
+    const list = run();
+    expect(list).toContain('2 connectors; stays out; a session started with --with-my-setup has it');
+    expect(list.split(MENU_TEXTS.en.bring.out)[0]).not.toContain('connectors');
+    expect(foundFor(repo, env).things.some((thing) => thing.kind === 'connectors')).toBe(true);
+    expect(() => run('add', 'connectors', 'claude.ai')).toThrow('The connectors claude.ai cannot come into an isolated session.');
+    expect(names()).toEqual([]);
+  });
+
+  it('copies no text yet', () => {
+    const { run, names } = world();
+    for (const word of ['add', 'remove']) expect(() => run(word, 'skill', 'notes'), word).toThrow('cannot copy a skill');
+    expect(names()).toEqual([]);
+  });
+
+  it('refuses a kind or a name there is none of, and a line it cannot read', () => {
+    const { run } = world();
+    expect(() => run('add', 'servers', 'postgres')).toThrow('The kinds: hook, plugin, server');
+    expect(() => run('add', 'server', 'mysql')).toThrow('You have no server called mysql.');
+    for (const argv of [['add'], ['add', 'server'], ['drop', 'server', 'postgres']]) expect(() => run(...argv), argv.join(' ')).toThrow(MENU_TEXTS.en.bring.usage);
+  });
+
+  it('shows the list to a session and changes nothing for it, nor with no terminal', () => {
+    const { repo, env, run, names } = world();
+    expect(() => runBring(['add', 'server', 'postgres'], { cwd: repo, env, texts: MENU_TEXTS.en, terminal: false })).toThrow('terminal');
+    vi.stubEnv('CLAUDECODE', '1');
+    expect(run()).toContain('postgres');
+    for (const word of ['add', 'remove']) expect(() => run(word, 'server', 'postgres'), word).toThrow('Claude Code session');
+    expect(names()).toEqual([]);
+  });
+
+  it('says so when there is nothing of the person to bring', () => {
+    const t = MENU_TEXTS.en;
+    const [message] = listMessages({ things: [], variables: [], answered: false, asked: 0 } as never, '~/shop', t);
+    expect(message!.title).toBe(t.bring.nothing('~/shop'));
+  });
+
+  it.each([
+    [80, 'en'],
+    [50, 'en'],
+    [80, 'pt-BR'],
+    [50, 'pt-BR'],
+  ] as const)('keeps within %i columns in %s, but for a name and a command', (width, lang) => {
+    const { repo, env } = world();
+    const lines = listMessages(foundFor(repo, env), '~/shop', MENU_TEXTS[lang]).flatMap((message) => messageLines(message, { width, colour: false, unicode: true }));
+    const long = lines.filter((line) => line.length > width && !line.includes('no-force-push') && !line.includes('rein bring'));
+    expect(long).toEqual([]);
+  });
+});

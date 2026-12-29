@@ -115,6 +115,11 @@ Usage:
                               Run the command with those values in its environment and hide them in
                               what it prints; --all instead of names gives it every one, and hides
                               those of 8 characters or more. It runs with pipes, not a terminal
+  rein bring                  What of your own setup this project's isolated sessions get, and what
+                              stays out
+  rein bring add|remove <kind> <name>
+                              Bring a hook, a plugin, a server or a file of your instructions to
+                              rein in by name, or take it out
 ${context}
 
 Options:
@@ -299,6 +304,11 @@ Uso:
                               Executa o comando com esses valores no ambiente e os esconde no que ele
                               imprime; --all no lugar dos nomes entrega todos, e esconde os de 8
                               caracteres ou mais. Ele roda com pipes, não num terminal
+  rein bring                  O que da sua própria configuração as sessões isoladas deste projeto
+                              recebem, e o que fica de fora
+  rein bring add|remove <kind> <name>
+                              Traz um hook, um plugin, um servidor ou um arquivo das suas
+                              instruções ao rein pelo nome, ou tira
 ${context}
 
 Opções:

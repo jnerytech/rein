@@ -114,22 +114,39 @@ ligadas, e o início diz quais são.
 
 ## Usar uma coisa sua num projeto
 
-O rein ainda não tem uma lista do que entra da sua configuração pessoal. Até lá, ponha no projeto o que ele precisa:
+O `rein bring` lista o que você tem fora do projeto, e o que as sessões isoladas dele recebem:
+
+```sh
+rein bring                           # a lista: o que entra e o que fica de fora
+rein bring add server postgres       # traz um, pelo nome
+rein bring remove server postgres    # tira de novo
+```
+
+O menu tem a mesma lista em **Configurações do projeto**, em **O que entra de fora**.
+
+- **Pelo nome:** um hook, um plugin, um servidor MCP seu e um arquivo das suas instruções ao rein para todos os
+  projetos. O rein lê o seu a cada início, então uma atualização não se perde.
+- **Os conectores da sua conta do claude.ai** aparecem na lista e ficam de fora. Uma sessão aberta sem o `--repo-only`
+  os tem; ou acrescente o mesmo serviço como servidor MCP, quando ele tiver um.
+- **Uma mudança vale para as sessões que abrirem depois dela.** Uma proteção sobre a qual você não decidiu já está dentro.
+- **Com um hook ou um plugin** passam junto as variáveis do `env` das suas configurações, como com uma proteção. A lista
+  diz os nomes.
+- **Um membro no [opencode](opencode.md)** recebe as suas instruções também, e o provedor dele junto. Quando o projeto tem
+  um, a lista avisa.
+- **Só você muda a lista,** no seu próprio terminal. Uma sessão pode lê-la.
+
+Um texto ainda não entra pelo nome. Ponha-o no projeto:
 
 | Do que você precisa | O que fazer |
 |---|---|
 | Uma skill, um agente ou um comando | Copie para `.claude/skills/`, `.claude/agents/` ou `.claude/commands/` do repositório |
-| Um servidor MCP | Ponha a definição no `.mcp.json` da raiz do repositório, com cada segredo como `${NAME}`, e defina essa variável no seu terminal. O rein [pergunta uma vez](#aprovar-os-servidores-mcp-do-repositório) |
-| As suas instruções, do seu `CLAUDE.md` ou dos arquivos do rein para todos os projetos | Copie a parte necessária para os [arquivos de contexto](project-context.md) do projeto, que podem ficar só na sua máquina |
-| Um plugin | Numa sessão avulsa, digite `--plugin-dir <pasta>`. Para uma equipe ainda não há jeito |
+| Instruções do seu `CLAUDE.md` | Copie a parte necessária para os [arquivos de contexto](project-context.md) do projeto, que podem ficar só na sua máquina |
 
 - **Faça commit do que você pôs no repositório** quando uma equipe trabalha nele: membros nas próprias
   [worktrees](worktrees.md) recebem só o que está em commit. Todos que usam o repositório passam a ter aquilo, então
   procure antes chaves e dados pessoais.
-- **Um conector da sua conta do claude.ai** não dá para copiar. Acrescente o mesmo serviço como servidor MCP do projeto,
-  quando ele tiver um.
-
-Se o projeto precisa de muito da sua configuração pessoal, inicie sem o `--repo-only`.
+- **Um servidor MCP para todos** vai no `.mcp.json` da raiz do repositório, com cada segredo como `${NAME}`. O rein
+  [pergunta uma vez a cada pessoa](#aprovar-os-servidores-mcp-do-repositório).
 
 ## O que ainda entra
 
