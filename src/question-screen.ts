@@ -25,7 +25,7 @@ export interface Question<T> {
   initialValue: T;
   keys: MenuTexts['keys'];
   /** Which question this is, for the log (ADR 0035). */
-  about: 'preference' | 'fact' | 'judge' | 'review' | 'setup';
+  about: 'preference' | 'fact' | 'judge' | 'review' | 'setup' | 'restart';
 }
 
 const columns = (): number => process.stderr.columns || 80;

@@ -91,6 +91,7 @@ async function askContext(asking: Asking): Promise<Answer> {
     options: [{ value: 'load', label: t.load }, { value: 'not', label: t.notNow }],
     initialValue: 'not',
     keys: t.keys,
+    about: 'restart',
   });
   if (answer === 'cancel') return 'cancel';
   if (answer !== 'load') return 'held';
@@ -115,6 +116,7 @@ async function askOpenAgain({ texts }: Asking, isClosed: boolean, question: stri
     options: [{ value: 'open', label: t.open, hint: t.openHint }, { value: 'stay', label: isClosed ? t.leaveClosed : t.goOn }],
     initialValue: 'stay',
     keys: t.keys,
+    about: 'restart',
   });
   if (answer === 'cancel') return 'cancel';
   return answer === 'open' ? 'restart' : 'stay';
