@@ -100,9 +100,7 @@ export function isolatedDef(def: TeamDef, withMySetup: boolean | undefined, cwd:
   if (why === 'own-folder') ports.out.show(attention(textsFor(def.lang ?? DEFAULT_LANG).isolation.ownFolder));
   // `true` is what it gets anyway. A file cannot bring the person's setup in, whoever wrote it.
   if (why === undefined && def.repoOnly === false) ports.out.show(attention(textsFor(def.lang ?? DEFAULT_LANG).isolation.fileSaysNo));
-  const started = { ...def, repoOnly: true };
-  if (why !== undefined) delete (started as TeamDef).repoOnly;
-  return started;
+  return { ...def, repoOnly: why === undefined };
 }
 
 /**

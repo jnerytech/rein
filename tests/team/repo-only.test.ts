@@ -123,7 +123,7 @@ const marks = (text: string) => [...new Set(text.match(/MARK-[A-Z-]+/g))].sort()
 describe('an isolated team', () => {
   it('keeps the option in its record', () => {
     expect(team().run.options.repoOnly).toBe(true);
-    expect(team({ repoOnly: false }).run.options).not.toHaveProperty('repoOnly');
+    expect(team({ repoOnly: false }).run.options.repoOnly).toBe(false);
   });
 
   it('gives the lead and each member the repository\'s settings and the context of this project, and says nothing of it', () => {
@@ -334,17 +334,17 @@ describe('what a team starts with', () => {
   it('is isolated, unless the person said otherwise for the start or for the project', () => {
     const t = place();
     const isolated = (withMySetup?: boolean) => isolatedDef(def, withMySetup, t.cwd, t.ports).repoOnly;
-    expect([isolated(), isolated(true)]).toEqual([true, undefined]);
+    expect([isolated(), isolated(true)]).toEqual([true, false]);
     // No definition decides it, whatever wrote the field.
-    expect(isolatedDef({ ...def, repoOnly: true }, true, t.cwd, t.ports)).not.toHaveProperty('repoOnly');
+    expect(isolatedDef({ ...def, repoOnly: true }, true, t.cwd, t.ports).repoOnly).toBe(false);
     expect(setProjectIsolated(t.cwd, t.env, false)).toBe(true);
-    expect(isolated()).toBeUndefined();
+    expect(isolated()).toBe(false);
     expect(t.warnings).toEqual([]);
   });
 
   it('has the person\'s setup where the folder\'s `.claude` is their own, and says why', () => {
     const t = place();
-    expect(isolatedDef(def, undefined, t.base, t.ports).repoOnly).toBeUndefined();
+    expect(isolatedDef(def, undefined, t.base, t.ports).repoOnly).toBe(false);
     expect(t.warnings.join('\n')).toContain('so the session starts with your own setup');
   });
 
@@ -365,7 +365,7 @@ describe('what a team starts with', () => {
       t.warnings.length = 0;
       expect(isolatedDef(read.def, undefined, t.cwd, t.ports).repoOnly).toBe(true);
       expect(t.warnings.filter((line) => line.includes('no longer brings your own setup in'))).toHaveLength(said);
-      expect(isolatedDef(read.def, true, t.cwd, t.ports).repoOnly).toBeUndefined();
+      expect(isolatedDef(read.def, true, t.cwd, t.ports).repoOnly).toBe(false);
     }
     saveTeam('web', { ...def, repoOnly: true }, 'project', t.cwd, '/nonexistent', t.env);
     expect(readFileSync(file, 'utf8')).not.toContain('repoOnly');

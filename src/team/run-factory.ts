@@ -235,7 +235,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
 /** What the team's sessions may do without asking, and whether they read the repository alone (ADR 0028). */
 const accessOf = ({ permission, repoOnly }: TeamDef, ownPersonas: string[] | undefined): Pick<TeamRun['options'], 'permission' | 'repoOnly' | 'ownPersonas'> => ({
   permission: permission ?? 'yolo',
-  ...(repoOnly ? { repoOnly: true, ...(ownPersonas ? { ownPersonas } : {}) } : {}),
+  ...(repoOnly ? { repoOnly: true, ...(ownPersonas ? { ownPersonas } : {}) } : { repoOnly: false }),
 });
 
 /** The record's field for a session's profile; nothing for a session with none. */
