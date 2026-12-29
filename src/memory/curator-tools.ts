@@ -112,8 +112,11 @@ const refuse = (why: string): never => {
 };
 
 /** One line of a file as the curator sees it: the key and .env checks are on the whole line, before it is cut. */
-const seen = (line: string, values: readonly string[]): string =>
-  looksLikeKey(line) ? '[a line that looks like a key was left out]' : holdsEnvValue(line, values) ? '[a line that holds a project secret was left out]' : clean(line).slice(0, MAX_LINE);
+function seen(line: string, values: readonly string[]): string {
+  if (looksLikeKey(line)) return '[a line that looks like a key was left out]';
+  if (holdsEnvValue(line, values)) return '[a line that holds a project secret was left out]';
+  return clean(line).slice(0, MAX_LINE);
+}
 
 type Args = Record<string, unknown>;
 const textOf = (args: Args, name: string): string => (typeof args[name] === 'string' ? args[name] : '');

@@ -190,17 +190,22 @@ function tokens(command: string, escape: string, run: string[], live: Set<string
   };
   // A line that goes on is one line.
   const line = command.replaceAll(`${escape}\n`, '');
-  for (let i = 0; i < line.length; i++) {
+  let next: number;
+  for (let i = 0; i < line.length; i = next) {
+    next = i + 1;
     const c = line[i]!;
     if (c === '"' || c === "'") {
       const inside = quoted(line, i, escape);
       add(inside.text);
       pattern ||= escape !== BACKSLASH && /[*?[]/.test(inside.text);
       run.push(...inside.run);
-      i = inside.closed;
-    } else if (c === escape) add(line[++i] ?? '');
+      next = inside.closed + 1;
+    } else if (c === escape) {
+      add(line[i + 1] ?? '');
+      next = i + 2;
+    }
     // To the end of the line: an apostrophe in a comment opens no quote.
-    else if (c === '#' && word === undefined) i = lastOfLine(line, i);
+    else if (c === '#' && word === undefined) next = lastOfLine(line, i) + 1;
     else if (c === '\n' || '|;&()<>`'.includes(c)) {
       end(partOfMark(c, word));
       found.push({ operator: c.replace('\n', ';') });
@@ -233,13 +238,15 @@ function redirect(list: readonly Token[], from: number, into: Segment): number {
 function segments(list: readonly Token[]): Segment[] {
   const found: Segment[] = [];
   let now: Segment = { words: [], over: [], from: [], otherwise: false };
-  for (let i = 0; i < list.length; i++) {
+  let next: number;
+  for (let i = 0; i < list.length; i = next) {
+    next = i + 1;
     const { text, operator } = list[i]!;
     if (text !== undefined) now.words.push(text);
-    else if (operator === '<' || operator === '>') i = redirect(list, i, now);
+    else if (operator === '<' || operator === '>') next = redirect(list, i, now) + 1;
     else {
       const otherwise = operator === '|' && list[i + 1]?.operator === '|';
-      if (otherwise) i++;
+      if (otherwise) next = i + 2;
       found.push(now);
       now = { words: [], over: [], from: [], otherwise };
     }

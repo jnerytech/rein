@@ -62,7 +62,9 @@ function pairFlag(pair: string, inside: string): Found | undefined {
 function inPairs(line: string, previous: string, lines: ReadonlySet<string>): Found[] {
   const runs = [...line.matchAll(/`+/gu)];
   const found: Found[] = [];
-  for (let i = 0; i < runs.length; i++) {
+  let next: number;
+  for (let i = 0; i < runs.length; i = next) {
+    next = i + 1;
     const open = runs[i]!;
     const close = runs.findIndex((run, k) => k > i && run[0].length === open[0].length);
     if (close < 0) {
@@ -75,7 +77,7 @@ function inPairs(line: string, previous: string, lines: ReadonlySet<string>): Fo
     const pair = `${bang}${line.slice(open.index, end.index + end[0].length)}`;
     let inside = line.slice(open.index + open[0].length, end.index);
     if (inside.startsWith(' ') && inside.endsWith(' ') && inside.trim()) inside = inside.slice(1, -1);
-    i = close;
+    next = close + 1;
     const flag = previous.includes(pair) ? undefined : pairFlag(pair, inside);
     if (flag) found.push(flag);
   }
