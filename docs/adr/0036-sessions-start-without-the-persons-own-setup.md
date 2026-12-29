@@ -61,7 +61,7 @@ On 2026-12-28 the user decided, through the lead: "it should always be repo only
 | Settings that change only what the person sees (below) | The claude.ai account's skills, plugins and connectors |
 
 - The second row changes ADR 0028, section 5. rein keeps a project's files outside the repository by default (ADR 0007), so leaving them out would take away the instructions the person wrote for this very project.
-- A persona by its name is a choice already made. A persona of the person's that only a repository's team names is still refused: a repository does not choose what of the person's comes in.
+- A persona by its name is a choice already made. A persona of the person's that only a repository's team names is still refused: a repository does not choose what of the person's comes in. The run's record keeps the names that came in (`options.ownPersonas`). Once a team runs, only the person's own terminal brings another: a session that asks for one is refused, with the line to give them.
 - **Only what the person sees:** `theme`, `statusLine`, `editorMode`, `viewMode`, `verbose`, `prefersReducedMotion`, `spinnerTipsEnabled`, `spinnerVerbs`, `preferredNotifChannel`, `inputNeededNotifEnabled`, `agentPushNotifEnabled`, `awaySummaryEnabled`, from the person's `settings.json` alone, never over a value of the repository's. rein's own status line in a team with a limit stays first. `attribution` passes too: it says what the person signs. `keybindings.json` is not a setting, and Claude Code loads it by itself. `statusLine` runs a command, but it is the person's, from their own file, as today. `language` and `outputStyle` stay out, since a model reads them; rein gives the language.
 - A setting that is not on a list stays out, as in ADR 0028.
 

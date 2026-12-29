@@ -34,7 +34,7 @@ import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { catalogWorkspace, missingWorktrees, worktreeBase } from './workspace.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, takesNewPrompt } from './session-args.js';
 import { hubPluginArgs } from './hub.js';
-import { sayRepoOnlyTeam, teamCatalog } from './repo-only.js';
+import { ownPersonasOf, sayRepoOnlyTeam, teamCatalog } from './repo-only.js';
 
 export interface StartOptions {
   printCmd?: boolean;
@@ -209,8 +209,7 @@ function startRun(make: (taken: string[]) => TeamRun, def: TeamDef, catalog: Per
 export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, opts: StartOptions = {}, ports: TeamPorts = realPorts()): void {
   const { out } = ports;
   const cwd = opts.cwd ?? process.cwd();
-  // With `--repo-only` a team has rein's and the repository's personas (ADR 0028, section 5).
-  catalog = teamCatalog(def, catalog);
+  catalog = teamCatalog(def, catalog, opts.projectFile);
   warnDefinition(def, catalog, opts.projectFile, ports);
   if (opts.printCmd) {
     printStart(def, team, catalog, cwd, opts, ports);
@@ -231,7 +230,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
 
   const tuningOf = catalogTuning(catalog, ports);
   const workspaceOf = catalogWorkspace(catalog);
-  const make = (taken: string[]): TeamRun => createRun(def, team, cwd, { programs: opts.programs, tuningOf, workspaceOf, taken, profiles, account: accountLabel(account), mark: account.mark }, ports);
+  const make = (taken: string[]): TeamRun => createRun(def, team, cwd, { programs: opts.programs, ownPersonas: ownPersonasOf(def, catalog), tuningOf, workspaceOf, taken, profiles, account: accountLabel(account), mark: account.mark }, ports);
   startRun(make, def, catalog, { inTmux, programs: opts.programs }, ports);
 }
 

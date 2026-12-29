@@ -316,17 +316,14 @@ function checkFiles({ storage, gitTracked }: Fields, world: PlanWorld, say: Say)
   else if (!inRepository(world)) say('git', 'This is not a git repository.');
 }
 
-/** An isolated team has nothing of what the person keeps outside the repository: neither instructions nor personas (ADR 0028, section 5). */
+/** A team saved in the repository does not bring in a persona of the person's own (ADR 0036, section 1): its start would be refused. */
 function checkIsolated(team: unknown, layer: PlannedContext['layer'], world: PlanWorld, say: Say): void {
   const def = isObject(team) && isObject(team.def) ? team.def : {};
-  if (def.repoOnly !== true) return;
-  if (layer === 'project') {
-    say('isolated', "This project's instructions are kept only on this machine, and an isolated team would not read them: files: repo, or isolated: no.");
-  }
+  if (def.repoOnly !== true || layer !== 'repo') return;
   const kept = withoutUserPersonas(world.catalog);
   const members = Array.isArray(def.members) ? (def.members as unknown[]) : [];
   const names = new Set(members.flatMap((member) => (isObject(member) && typeof member.persona === 'string' ? [member.persona] : [])));
-  for (const name of names) if (world.catalog.has(name) && !kept.has(name)) say('isolated', `${quoted(name)} is a persona of the person's own, which an isolated team does not have.`);
+  for (const name of names) if (world.catalog.has(name) && !kept.has(name)) say('isolated', `${quoted(name)} is a persona of the person's own, which an isolated team of the repository's does not have.`);
 }
 
 const isLanguage = (lang: unknown): boolean => typeof lang === 'string' && normalizeLang(lang) === lang && languageName(lang) !== undefined;

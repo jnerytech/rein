@@ -405,13 +405,13 @@ export function pendingSetup(cwd: string, personas: ReadonlySet<string>, env: No
 /**
  * The folder of the user's context for this project, when sessions here already take some context
  * (from any layer); undefined while they take none, or while the project looks moved (a file written
- * under the new key would be left behind). With `repoOnly`, only the repository's files count (ADR 0028).
+ * under the new key would be left behind). With `repoOnly`, the user's for every project do not count (ADR 0036).
  */
 export function contextInUse(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env, repoOnly = false): string | undefined {
   const { key, moved } = lookupProject(cwd, env);
   if (moved) return undefined;
   const dirs = contextDirs(checkoutRoot(cwd), key, env);
-  if (!dirs.some(([layer, dir]) => (!repoOnly || layer === 'repo') && isUsed(dir, personas))) return undefined;
+  if (!dirs.some(([layer, dir]) => (!repoOnly || layer !== 'global') && isUsed(dir, personas))) return undefined;
   return `${dirs.find(([layer]) => layer === 'project')![1]}${sep}`;
 }
 
@@ -566,9 +566,10 @@ export function markContextSeen(cwd: string, files: readonly { layer: ContextLay
 }
 
 /** The hash of each context file of every layer that can be used, by `<layer>/<name>.md`. */
-function contextHashes(cwd: string, personas: ReadonlySet<string>, key: string, env: NodeJS.ProcessEnv): Record<string, string> {
+function contextHashes(cwd: string, personas: ReadonlySet<string>, key: string, env: NodeJS.ProcessEnv, repoOnly = false): Record<string, string> {
   const hashes: Record<string, string> = {};
   for (const [layer, dir] of contextDirs(checkoutRoot(cwd), key, env)) {
+    if (repoOnly && layer === 'global') continue;
     for (const name of contextNames(dir, (n) => personas.has(n))) {
       try {
         const text = readContextFile(join(dir, `${name}.md`));
@@ -586,11 +587,12 @@ function contextHashes(cwd: string, personas: ReadonlySet<string>, key: string, 
  * time there is nothing recorded: the files are taken as they are, in one line, so a user with hand-written context hears of
  * it once. After that a file that differs is "changed outside rein", one never seen is "not reviewed", each said once.
  * `told` holds the files the notice of new repository context has just announced: they are recorded and not said twice.
+ * With `repoOnly`, the user's for every project are neither said nor recorded: the next session that reads them tells.
  */
-export function announceContextChanges(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv, texts: MenuTexts['contextReview']['announce'], warn: (line: string) => void, told: ReadonlySet<string> = new Set()): void {
+export function announceContextChanges(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv, texts: MenuTexts['contextReview']['announce'], warn: (line: string) => void, told: ReadonlySet<string> = new Set(), repoOnly = false): void {
   const project = lookupProject(cwd, env);
   if (project.moved) return;
-  const now = contextHashes(cwd, personas, project.key, env);
+  const now = contextHashes(cwd, personas, project.key, env, repoOnly);
   const keys = Object.keys(now);
   if (!keys.length) return;
   const record = readRecord(recordFile(env, project.key));
@@ -680,11 +682,9 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
     const seen = record === undefined ? undefined : readRecord(recordFile(env, record))?.seenRepo;
     const news = announceRepoContext(checkoutRoot(cwd), personas, seen, warn);
     if (record && Object.keys(news).length) trySave(() => writeRecord(env, record, { seenRepo: { ...seen, ...news } }), warn);
-    // After the notice of new repository files: a file of any layer that changed outside rein. A session of `--repo-only`
-    // takes none of the user's, so none is named; nothing is recorded either, and the next session that reads them tells.
-    if (repoOnly) return;
+    // After the notice of new repository files: a file of any layer that changed outside rein.
     try {
-      announceContextChanges(cwd, personas, env, texts.contextReview.announce, warn, new Set(Object.keys(news).map((file) => `repo/${basename(file)}`)));
+      announceContextChanges(cwd, personas, env, texts.contextReview.announce, warn, new Set(Object.keys(news).map((file) => `repo/${basename(file)}`)), repoOnly);
     } catch (err) {
       warn(`rein: ${saidIn(err, texts)}`);
     }

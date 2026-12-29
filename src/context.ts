@@ -132,12 +132,12 @@ export function linesLabel(lines: number): string {
 
 /**
  * Where a session of `persona` can take context from, in reading order, whether the files are there or not. Only a built-in
- * persona has a complement: the file of a persona of the user's own is the persona (ADR 0017). With `repoOnly`, the
- * repository's alone (ADR 0028, section 5).
+ * persona has a complement: the file of a persona of the user's own is the persona (ADR 0017). With `repoOnly`, none of
+ * the user's for every project (ADR 0036, section 1).
  */
 export function contextPaths(checkout: string, key: string, persona: string, env: NodeJS.ProcessEnv = process.env, repoOnly = false): [ContextLayer, string][] {
   const names = complementNames().has(persona) ? ['all', persona] : ['all'];
-  const dirs = contextDirs(checkout, key, env).filter(([layer]) => !repoOnly || layer === 'repo');
+  const dirs = contextDirs(checkout, key, env).filter(([layer]) => !repoOnly || layer !== 'global');
   return dirs.flatMap(([layer, dir]) => names.map((name): [ContextLayer, string] => [layer, join(dir, `${name}.md`)]));
 }
 

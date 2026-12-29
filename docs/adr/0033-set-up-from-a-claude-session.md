@@ -122,7 +122,7 @@ What Claude asks:
 | 1 | One session or a team; the language; where files live (in the repository, or only on this machine); may sessions act without asking, with what a mode that asks means for a team | what the project suggests; permission is always asked |
 | 2, for a team | which roles start; cost level; where members work; a limit on the plan's use | from what the project is; `medium`; own folders in a git repository; 80% of the five hours |
 
-Just before the draft, one more question for a team: whether it is isolated, with what only this repository gives (`--repo-only`, ADR 0036). It says that only what can stop an action stays on of the person's own, and suggests yes. With the files only on this machine it is not asked, and `save` refuses it, because such a team would not read the instructions just written (until ADR 0036, step 2).
+Just before the draft, one more question for a team: whether it is isolated, with what only this repository gives (`--repo-only`, ADR 0036). It says that only what can stop an action stays on of the person's own, and suggests yes. A team saved in the repository does not bring in a persona of the person's own (ADR 0036, section 1), so `save` refuses the two together.
 
 After that, the draft of the project's instructions (`all`, and one per persona only where there is something to say) and, as today, the offer of a maintainer. The reading of the history follows `setup-history`; this ADR does not define it.
 

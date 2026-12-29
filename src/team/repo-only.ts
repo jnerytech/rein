@@ -1,16 +1,13 @@
-/** What a team that takes its context from its repository alone reads differently (ADR 0028). */
+/** What a team that takes its context from its repository alone reads differently (ADR 0028, ADR 0036). */
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import { bypassWarning, type BypassWarning } from '../claude-settings.js';
 import { claudeConfigDir } from '../claude-store.js';
-import { contextFolder } from '../context.js';
-import { projectPaths } from '../project.js';
-import { REIN_DIR } from '../storage.js';
 import { repoOnlyTeamMessage } from '../launch.js';
+import { insideSession } from '../connection.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { attention } from '../message.js';
 import { projectFiles } from '../project-connection.js';
-import { recordRepoOnly, repoOnlySession, repositoryPersonas, type RepoOnlySession } from '../repo-only.js';
+import { recordRepoOnly, repoOnlySession, type RepoOnlySession } from '../repo-only.js';
 import type { RunMember, RunProfile } from '../shared/run-record.js';
 import { plain } from '../fs-util.js';
 import { refused } from '../say.js';
@@ -18,26 +15,62 @@ import { DEFAULT_LANG } from '../options.js';
 import { teamFolder, folderEnv } from './account.js';
 import type { TeamDef } from './definition.js';
 import type { TeamPorts } from './ports.js';
-import { withoutUserPersonas, type PersonaCatalog } from '../personas.js';
+import { resolveVariant, withoutUserPersonas, type PersonaCatalog } from '../personas.js';
 import { memberCwd, type TeamRun } from './registry.js';
 
-/** rein's and the repository's personas; stops on one of `chosen` that is only the user's. */
-function ofRepository(catalog: PersonaCatalog, chosen: readonly string[], lang: string): PersonaCatalog {
-  for (const name of chosen) repositoryPersonas(catalog, name, lang);
-  return withoutUserPersonas(catalog);
+/** The personas of `names` that are only the user's: those a session of `--repo-only` has when they chose them. */
+const onlyTheUsers = (names: readonly string[], catalog: PersonaCatalog): string[] => {
+  const kept = withoutUserPersonas(catalog);
+  return [...new Set(names)].filter((name) => catalog.has(name) && !kept.has(name));
+};
+
+/** Every persona a team's definition names, those it may recruit included. */
+const namedIn = (def: TeamDef): string[] => [...def.members.map((m) => m.persona), ...(def.dynamic?.allow ?? [])];
+
+/** The personas a run has: with `--repo-only`, rein's, this project's, and those of the user's that they chose (ADR 0036, section 1). */
+export const catalogFor = (run: Pick<TeamRun, 'options'>, catalog: PersonaCatalog): PersonaCatalog =>
+  run.options.repoOnly ? withoutUserPersonas(catalog, new Set(run.options.ownPersonas)) : catalog;
+
+/**
+ * The same for `rein team add <target>`: a persona of the user's that they name in their terminal comes in, and one that a
+ * session names is refused.
+ */
+export function catalogForAdd(run: Pick<TeamRun, 'run' | 'options'>, target: string, catalog: PersonaCatalog, env: NodeJS.ProcessEnv): PersonaCatalog {
+  const kept = catalogFor(run, catalog);
+  const persona = kept.has(target) ? undefined : catalog.get(target);
+  if (!persona) return kept;
+  if (!insideSession(env)) return withoutUserPersonas(catalog, new Set([...(run.options.ownPersonas ?? []), target]));
+  const { path } = resolveVariant(persona, run.options.lang).variant;
+  throw refused((t) => t.repoOnly.askedPersona(target, plain(path), `rein team add ${target} --run ${run.run}`));
 }
 
-/** The personas a run has: with `--repo-only`, rein's and the repository's. Stops on one of `chosen` that is only the user's. */
-export const catalogFor = (run: Pick<TeamRun, 'options'>, catalog: PersonaCatalog, chosen: readonly string[] = []): PersonaCatalog =>
-  run.options.repoOnly ? ofRepository(catalog, chosen, run.options.lang) : catalog;
+/** Records that the user brought `persona` into the team, when it is only theirs. Changes `run`. */
+export function noteOwnPersona(run: Pick<TeamRun, 'options'>, persona: string, catalog: PersonaCatalog): void {
+  if (!run.options.repoOnly || onlyTheUsers([persona], catalog).length === 0) return;
+  run.options.ownPersonas = [...new Set([...(run.options.ownPersonas ?? []), persona])];
+}
 
 /** The personas of the lead and of the active members of a run. */
 export const personasOf = (run: Pick<TeamRun, 'lead' | 'members'>): string[] => [run.lead.persona, ...run.members.filter((m) => !m.removedAt).map((m) => m.persona)];
 
-/** The same for a team about to start, with the personas it names, those it may recruit included. */
-export function teamCatalog(def: TeamDef, catalog: PersonaCatalog): PersonaCatalog {
+/**
+ * The same for a team about to start. One that comes from the repository (`projectFile`) is refused when it names a persona
+ * that is only the user's: a repository does not choose what of theirs comes in.
+ */
+export function teamCatalog(def: TeamDef, catalog: PersonaCatalog, projectFile: string | undefined): PersonaCatalog {
   if (!def.repoOnly) return catalog;
-  return ofRepository(catalog, [...def.members.map((m) => m.persona), ...(def.dynamic?.allow ?? [])], def.lang ?? DEFAULT_LANG);
+  const theirs = onlyTheUsers(namedIn(def), catalog);
+  if (projectFile !== undefined && theirs.length > 0) {
+    const { path, lang } = resolveVariant(catalog.get(theirs[0]!)!, def.lang ?? DEFAULT_LANG).variant;
+    throw refused((t) => t.repoOnly.userPersona(theirs[0]!, plain(path), plain(lang)));
+  }
+  return withoutUserPersonas(catalog, new Set(theirs));
+}
+
+/** What the record of a new run keeps of it: a later resume or restart has the same ones. */
+export function ownPersonasOf(def: TeamDef, catalog: PersonaCatalog): string[] | undefined {
+  const theirs = def.repoOnly ? onlyTheUsers(namedIn(def), catalog) : [];
+  return theirs.length > 0 ? theirs : undefined;
 }
 
 /**
@@ -113,14 +146,4 @@ export function sayLeftOutServers(run: TeamRun, member: RunMember, ports: TeamPo
   const t = textsFor(run.options.lang);
   const servers = session!.leftOutServers(t);
   if (servers.length) ports.out.show(attention(t.repoOnly.serversOut(member.name), ...servers));
-}
-
-/**
- * Whether the project of a run keeps its context where a session of `--repo-only` reads none of it: outside the repository.
- * rein then offers to write no context for the team, which could not read it.
- */
-export function contextOutOfReach(repoOnly: boolean | undefined, cwd: string, env: NodeJS.ProcessEnv): boolean {
-  if (!repoOnly) return false;
-  const paths = projectPaths(cwd, env, () => {});
-  return paths.context !== contextFolder(join(paths.root, REIN_DIR));
 }

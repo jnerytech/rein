@@ -6,6 +6,9 @@
 plugins and MCP servers stay out. Use it when sessions have to behave the same for everyone who works on the repository,
 or when your own setup gets in the way of the project.
 
+What you keep in rein for this project comes in, also when it is only on your machine: its context files, its accepted
+preferences and its personas. So does a persona of yours that you name.
+
 **It is not a security sandbox.** It does not protect against malicious code: it does not limit what a session can do. Read
 [what it does not protect](#what-it-does-not-protect) before you rely on it.
 
@@ -84,7 +87,7 @@ At the start, and when you resume a team, rein says what stays out:
 | The local files of the repository folder | `CLAUDE.local.md`, and `.claude/settings.local.json` except as below |
 | Files outside the repository that its `CLAUDE.md` imports | The imported text, also when you approved the import before |
 | Your claude.ai account | Skills, plugins and connectors, and Claude in Chrome |
-| What you keep in rein | Your [context files](project-context.md), those for this project included, accepted preferences and personas |
+| What you keep in rein for every project | Your [context files](project-context.md) for all projects, and the personas of yours that you did not name |
 
 ## Your guards
 
@@ -137,7 +140,7 @@ rein takes a `settings.local.json` as yours when the folder is in a git reposito
 link leads to it. Otherwise it takes only what restricts from it: no `allow` rule and no answer to the warning. An account
 or a key in that file is never used: the session uses your own account, and the start says so.
 
-A member on [opencode](opencode.md) gets the repository's context files, none of your preferences and none of the
+A member on [opencode](opencode.md) gets the context files of this project, none of your preferences and none of the
 repository's MCP servers.
 
 **What you type** for the session passes, and the start of a single session lists it: `--mcp-config`, `--plugin-dir`,
@@ -218,7 +221,7 @@ not tried.
 |---|---|
 | Your own Claude Code folder (you are in your home folder) | Start in a repository |
 | A rule or a path of your settings that rein cannot tell the meaning of | Correct it in the file that rein names |
-| A persona that is only yours, one that a team may recruit included | Copy its file to `.rein/personas/<lang>/` |
+| A persona of yours that the repository's team names, or that a session asks for | Start a team of your own with it, or run the `rein team add` line that rein shows. Or copy its file to `.rein/personas/<lang>/` |
 | `--interactive` or `--setting-sources` | Leave that flag out |
 | `--bg`, `--background` or `--tmux` | Leave the flag out. It happens when rein passes a server, or any text of your settings, in a temporary file that it deletes when the session ends |
 

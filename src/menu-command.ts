@@ -20,7 +20,7 @@ import { preparePersonaDir } from './persona-new.js';
 import { complementNames, type PersonaCatalog } from './personas.js';
 import { runRead } from './read/command.js';
 import { openSessionProject } from './session-project.js';
-import { askRepositoryServers, repositoryPersonas } from './repo-only.js';
+import { askRepositoryServers, isolatedPersonas } from './repo-only.js';
 import { checkSoloProject, keepRepoOnly, noteRepoOnly, resumeById, sayNewer, soloProfile } from './solo-command.js';
 import { openSetupSession, openWaitingSetup } from './setup-command.js';
 import { soloSession } from './solo-notes.js';
@@ -42,7 +42,7 @@ function keptRepoOnly(options: LaunchOptions, catalog: PersonaCatalog, listed: s
     listed = claudeConfigDir();
   }
   const resumed = { id: options.resumeId, dir: listed };
-  return { resumed, personas: keepRepoOnly(options, resumed, texts) ? repositoryPersonas(catalog, options.persona, options.lang) : catalog };
+  return { resumed, personas: keepRepoOnly(options, resumed, texts) ? isolatedPersonas(catalog, options.persona) : catalog };
 }
 
 /** Opens the session the menu of `rein` chose. */

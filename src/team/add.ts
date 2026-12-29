@@ -25,7 +25,7 @@ import { saidIn, usage } from '../say.js';
 import { textsFor as rosterTexts } from '../menu-texts.js';
 import { attention } from '../message.js';
 import { comment } from '../terminal.js';
-import { catalogFor } from './repo-only.js';
+import { catalogForAdd, noteOwnPersona } from './repo-only.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
 export type AddTarget = { kind: 'new'; persona: string } | { kind: 'revive'; member: RunMember };
@@ -92,8 +92,8 @@ export function resolveAddTarget(
 
 /** Whether `rein team add <target>` makes a new member (it is asked for a profile), and not one brought back, which keeps its own. A target that cannot be resolved is left to `addMember` to refuse. */
 export function addsNewMember(run: TeamRun, target: string, opts: AddOptions, catalog: PersonaCatalog, ports: TeamPorts): boolean {
-  catalog = catalogFor(run, catalog);
   try {
+    catalog = catalogForAdd(run, target, catalog, ports.env);
     return resolveAddTarget(run, target, opts, new Set(catalog.keys()), (m) => memberState(m, ports), ports.now()).kind === 'new';
   } catch {
     return false;
@@ -288,7 +288,7 @@ export function describeAdd(
   ports: TeamPorts = realPorts(),
   reasons: () => Reason[] = isolationReasons,
 ): string[] {
-  catalog = catalogFor(run, catalog, [target]);
+  catalog = catalogForAdd(run, target, catalog, ports.env);
   const latest = structuredClone(ports.runs.read(run.run));
   // What the add refuses or settles without asking anything: the plan shown is the one it would follow.
   if (opts.program) {
@@ -361,7 +361,7 @@ export function addMember(
   ports: TeamPorts = realPorts(),
 ): AddResult {
   refuseOlder(run);
-  catalog = catalogFor(run, catalog, [target]);
+  catalog = catalogForAdd(run, target, catalog, ports.env);
   const at = now ?? ports.now();
   // Before the record changes or a session starts (ADR 0012, section 10).
   checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
@@ -375,6 +375,7 @@ export function addMember(
     // Again, under the lock: a session may have opened or closed since.
     if (opts.program) requireSessionsForOtherPrograms(latest, ports);
     const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, { tuningOf, ports, workspaceOf: catalogWorkspace(catalog), profile });
+    noteOwnPersona(latest, added.member.persona, catalog);
     // Before the record is written: a member that could not start is not recorded.
     // The host was asked before the lock: nothing slow runs while it is held. One on another program is new, as
     // `--program` asks, or was checked before it came back (`requireChecked`).

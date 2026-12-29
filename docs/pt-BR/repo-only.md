@@ -6,6 +6,9 @@
 plugins e servidores MCP ficam de fora. Use quando as sessões precisam agir igual para todos que trabalham no
 repositório, ou quando a sua própria configuração atrapalha o projeto.
 
+O que você guarda no rein para este projeto entra, mesmo quando está só na sua máquina: os arquivos de contexto, as
+preferências aceitas e as personas dele. Uma persona sua que você nomeia também entra.
+
 **Isto não é uma caixa de segurança (sandbox).** A opção não protege contra código malicioso: não limita o que uma sessão pode fazer.
 Leia [o que ela não protege](#o-que-ela-não-protege) antes de confiar nela.
 
@@ -85,7 +88,7 @@ No início, e quando você retoma uma equipe, o rein diz o que fica de fora:
 | Os arquivos locais da pasta do repositório | `CLAUDE.local.md`, e `.claude/settings.local.json` menos o que está abaixo |
 | Arquivos fora do repositório que o `CLAUDE.md` dele importa | O texto importado, mesmo que você já tenha aprovado a importação |
 | A sua conta do claude.ai | Skills, plugins e conectores, e o Claude no Chrome |
-| O que você guarda no rein | Os seus [arquivos de contexto](project-context.md), inclusive os deste projeto, as preferências aceitas e as personas |
+| O que você guarda no rein para todos os projetos | Os seus [arquivos de contexto](project-context.md) para todos os projetos, e as personas suas que você não nomeou |
 
 ## As suas proteções
 
@@ -139,7 +142,7 @@ O rein trata um `settings.local.json` como seu quando a pasta está num reposit�
 nenhum link leva a ele. Senão, aproveita só o que restringe: nenhuma regra `allow` e nenhuma resposta ao aviso. Uma conta
 ou uma chave nesse arquivo nunca é usada: a sessão usa a sua própria conta, e o início avisa.
 
-Um membro no [opencode](opencode.md) recebe os arquivos de contexto do repositório, nenhuma preferência sua e nenhum
+Um membro no [opencode](opencode.md) recebe os arquivos de contexto deste projeto, nenhuma preferência sua e nenhum
 servidor MCP do repositório.
 
 **O que você digita** para a sessão passa, e o início de uma sessão sozinha lista: `--mcp-config`, `--plugin-dir`,
@@ -223,7 +226,7 @@ nuvem não foram testados.
 |---|---|
 | A sua própria pasta do Claude Code (você está na sua pasta pessoal) | Inicie num repositório |
 | Uma regra ou um caminho das suas configurações que o rein não sabe o que quer dizer | Corrija no arquivo que o rein nomeia |
-| Uma persona que é só sua, inclusive uma que a equipe pode recrutar | Copie o arquivo para `.rein/personas/<lang>/` |
+| Uma persona sua que a equipe do repositório nomeia, ou que uma sessão pede | Inicie uma equipe sua com ela, ou rode a linha de `rein team add` que o rein mostra. Ou copie o arquivo para `.rein/personas/<lang>/` |
 | `--interactive` ou `--setting-sources` | Tire essa opção |
 | `--bg`, `--background` ou `--tmux` | Tire a opção. Isso acontece quando o rein passa um servidor, ou um texto das suas configurações, num arquivo temporário que ele apaga quando a sessão termina |
 

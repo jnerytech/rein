@@ -403,14 +403,15 @@ export function loadPersonas(
 }
 
 /**
- * The catalog without what the user keeps outside the repository (ADR 0028, section 5): the files of the user's and of the
- * private layer. A persona with no file left goes; a built-in's or the project's file of another language is what is left.
+ * The catalog without what the user keeps for every project (ADR 0036, section 1). A persona with no file left goes, but for
+ * those in `keep`, which the user chose by name; a built-in's or the project's file of another language is what is left of one.
  */
-export function withoutUserPersonas(catalog: PersonaCatalog): PersonaCatalog {
+export function withoutUserPersonas(catalog: PersonaCatalog, keep: ReadonlySet<string> = new Set()): PersonaCatalog {
   const kept: PersonaCatalog = new Map();
   let userLeftOut = 0;
   for (const [name, persona] of catalog) {
-    const variants = new Map([...persona.variants].filter(([, variant]) => variant.source !== 'user' && variant.source !== 'private'));
+    const others = [...persona.variants].filter(([, variant]) => variant.source !== 'user');
+    const variants = others.length === 0 && keep.has(name) ? persona.variants : new Map(others);
     if (variants.size < persona.variants.size) userLeftOut++;
     if (variants.size > 0) kept.set(name, { name, variants });
   }
