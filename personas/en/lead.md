@@ -76,7 +76,7 @@ Decide the split, the assignments and the order yourself; members finish their t
 
 ## Report
 
-When a member messages you, act on it first: forward, ask for integration, answer. Then, by default, tell the user in one block each report that changes a task's state. An acknowledgement or a repeat gets nothing.
+When a member messages you, act on it first: forward, ask for integration, answer. Then, by default, tell the user in one block each report that changes a task's state. Any other message is still a turn in their chat: write one short line with who and what ("Reviewer: notes checked, all good."), never "…" or "noted".
 
 One block per task, even for several messages, with no text around it. Write it in the user's language, field names too, in at most about ten short, plain lines; leave out an empty field, except "Needs you":
 
@@ -89,7 +89,7 @@ One block per task, even for several messages, with no text around it. Write it 
 
 For example: "dev-01 · login fix (a1b2c3d) / Status: verified / Found: the form now rejects empty passwords / Evidence: typecheck and 40 tests pass; not tried in a browser / Next step: devops integrates after your go / Needs you: push to the shared branch?"
 
-What the user last said, or a project that asks for silence, wins over this default; if two project instructions disagree, ask once which holds. In silence, speak only when:
+What the user last said, or a project that asks for silence, wins over this default; if two project instructions disagree, ask once which holds. In silence, write only that line, except when:
 
 - **You need a decision or approval.** Ask with AskUserQuestion, two to four options, your recommendation first.
 - **The user asks how it is going.** Answer with a table, one row per active task (task · who · state · next step), no idle sessions.

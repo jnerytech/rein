@@ -543,10 +543,12 @@ verificar o resultado e responde a você. Ela pode chamar um especialista com `r
 precisa mais com [`rein team remove`](team-lifecycle.md#remover-um-membro).
 Conforme os membros relatam, a líder conta a você o que mudou em uma tarefa (pronta, verificada,
 integrada, travada) em um bloco curto e sempre igual: quem e tarefa, situação, o que mudou, evidência, próximo passo
-e o que ela precisa de você. Uma simples confirmação de recebimento ela não repassa. Para receber menos, diga à líder
-ou peça silêncio no [contexto do projeto](project-context.md). Aí ela só fala quando precisa de uma decisão ou
-aprovação, quando você pergunta como vai (uma tabela compacta, uma linha por tarefa ativa), quando um pedido termina
-(um resumo final) e quando algo trava ou é arriscado.
+e o que ela precisa de você. Cada mensagem de um membro é uma vez de fala na sua conversa, então, para uma que não muda
+nada para você, como uma simples confirmação de recebimento, a líder escreve uma linha curta dizendo quem e o quê. Para
+receber menos, diga à líder ou peça silêncio no [contexto do projeto](project-context.md). Aí uma mensagem de membro
+recebe só essa linha, e a líder fala mais quando precisa de uma decisão ou aprovação, quando você pergunta como vai (uma
+tabela compacta, uma linha por tarefa ativa), quando um pedido termina (um resumo final) e quando algo trava ou é
+arriscado.
 
 A líder segura os portões, e o ciclo interno roda entre os membros, então a líder recebe resultados, não
 repasses. O texto da equipe para isso é `blocks/<lang>/team-workflow.md`; ele entra no prompt da líder e
