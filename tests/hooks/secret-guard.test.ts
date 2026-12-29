@@ -119,7 +119,7 @@ describe('a pattern that reaches .env', () => {
   it.each([
     'cat *.md', 'cat *', 'cat src/*', 'cp -r src/* dist/', 'grep "a.*b" src/x.ts', 'grep -e ".*" src/x.ts', 'grep -rn -e ".*" src', "tr '.*' x", 'cat ".e?v"', "cat '.env*.example'", 'cat .e\\?v', 'ls .e*', 'git add .*',
     'cat .env.ex*', 'cat .esl*', 'cat .e?w', 'cat [.]env', 'cat .E?V', 'cat src/[id]/page.tsx', 'sed "s/.*//" src/x.ts', 'grep .* src/x.ts', 'find . -name .e* -print', 'cat apps/*/package.json', 'cat src/*/.e*', 'cat .{eslintrc,editorconfig}',
-    'cp src/*.{ts,js} out/', 'cp README.md{,.bak}', 'echo ${PATH,,} .e', 'find . -exec ls {} +', 'tar czf a.tgz --exclude=.e* .', 'cd src && cat .*', 'cat nowhere/.e?v', 'echo .e*',
+    'cp src/*.{ts,js} out/', 'cp README.md{,.bak}', 'echo ${PATH,,} .e', 'find . -exec ls {} +', 'tar czf a.tgz --exclude=.e* .', 'cat nowhere/.e?v', 'echo .e*',
   ])('lets through %s', async (command) => {
     expect(await bash(filled(), command), command).toBeUndefined();
   });
@@ -152,8 +152,24 @@ describe('a pattern that reaches .env', () => {
 
   it('counts after a `*` only the files that are there', () => {
     const root = filled();
-    expect(matched('*/.env', false, (folder, name) => resolve(folder, name), root)).toEqual([]);
-    expect(matched('apps/*/.env.local', false, (folder, name) => resolve(folder, name), root)).toEqual([join(root, 'apps', 'web', '.env.local')]);
+    const search = { join: (folder: string, name: string) => resolve(folder, name), wanted: isEnvFile };
+    expect(matched('*/.env', false, root, search)).toBeUndefined();
+    expect(matched('.esl*', false, root, search)).toEqual([]);
+    expect(matched('apps/*/.env.local', false, root, search)).toEqual([join(root, 'apps', 'web', '.env.local')]);
+  });
+
+  it.each([
+    '(cd web && ls); cat .env*', 'cd web; cd -; cat .env*', 'pushd web; popd; cat .env*', 'cd web & cat .env*', 'echo $(cd web && ls); cat .e?v', 'cd web || cat .e?v', 'cd web | cat .e?v', 'cd web && cat .e?v', 'cd web && cat .*',
+  ])('takes no cd for one that lasts: %s', async (command) => {
+    const root = filled();
+    write(join(root, 'web', '.env.example'), 'A=\n');
+    expect(await bash(root, command), command).toBeDefined();
+  });
+
+  it('is not misled by a folder of very many names', async () => {
+    const root = filled();
+    for (let i = 0; i < 300; i++) write(join(root, `.f${i}`), 'x');
+    expect(await bash(root, 'cat .*')).toBeDefined();
   });
 
   it('follows the rules of PowerShell there', async () => {
@@ -214,6 +230,69 @@ describe('the other tools', () => {
     const plain = tmpDir('rein-guard-');
     write(join(plain, '.env'), 'A=1\n');
     expect(await bash(plain, 'cat .env')).toBeDefined();
+  });
+});
+
+describe('the Grep tool with a glob', () => {
+  function filled(): string {
+    const root = project();
+    for (const name of ['.env.example', 'a.ts', 'web/b.ts']) write(join(root, name), 'x\n');
+    write(join(root, 'web', '.env'), `A=${PASSWORD}\n`);
+    return root;
+  }
+  const grep = (cwd: string, tool_input: Record<string, string>) => toolRefusal({ tool_name: 'Grep', tool_input: { pattern: 'KEY', ...tool_input } as never, cwd });
+
+  it.each(['.e?v', '.e*', '.[e]nv', '.{env,x}', '*.ts,.e?v', '*.ts .env', '**/.e?v', 'web/.e*', '{.e?v,a.ts}'])('refuses %s in every way of searching', async (glob) => {
+    const root = filled();
+    for (const output_mode of ['content', 'files_with_matches']) expect(await grep(root, { glob, output_mode }), glob).toBeDefined();
+    expect(await grep(root, { glob })).toBeDefined();
+  });
+
+  it.each(['*', '**/*', '*.env', '*.{ts,env}', 'web/*', 'web/**', '**'])('refuses %s only where lines are shown, and says why', async (glob) => {
+    const root = filled();
+    const why = await grep(root, { glob, output_mode: 'content' });
+    expect(why, glob).toContain('That glob searches .env too');
+    expect(why).not.toContain(PASSWORD);
+    for (const output_mode of ['files_with_matches', 'count']) expect(await grep(root, { glob, output_mode }), glob).toBeUndefined();
+  });
+
+  it.each(['*.ts', '**/*.ts', 'src/*', '*.{ts,tsx}', '.env.example', '.env.ex*', '.eslint*', '!.env', '!*.ts', 'a*', '.e?w'])('lets through %s', async (glob) => {
+    expect(await grep(filled(), { glob, output_mode: 'content' }), glob).toBeUndefined();
+  });
+
+  it('looks where it searches, and leaves alone what git tracks', async () => {
+    const root = filled();
+    write(join(root, 'docs', 'c.md'), 'x\n');
+    expect(await grep(root, { glob: '*', path: join(root, 'docs'), output_mode: 'content' })).toBeUndefined();
+    expect(await grep(root, { glob: '.e?v', path: 'docs' })).toBeUndefined();
+    expect(await grep(root, { glob: '.e?v', path: 'web' })).toBeDefined();
+    sh(root, 'add', '-f', '.env', 'web/.env');
+    expect(await grep(root, { glob: '*', output_mode: 'content' })).toBeUndefined();
+  });
+});
+
+describe('what names a file to leave out, and what Select-String is told', () => {
+  it.each(['grep --exclude=.env -r KEY .', 'grep -r --exclude .env KEY .', 'grep -r KEY . --exclude=.env*', "rg -g '!.env' KEY", "rg --glob '!.env' KEY", 'diff -r --exclude=.env a b'])('lets through %s', async (command) => {
+    expect(await bash(project(), command), command).toBeUndefined();
+  });
+
+  it('still refuses the file read beside one left out', async () => {
+    expect(await bash(project(), 'grep --exclude=.env.local KEY .env')).toBeDefined();
+  });
+
+  const powershell = (command: string) => toolRefusal({ tool_name: 'PowerShell', tool_input: { command }, cwd: project() });
+
+  it.each([
+    'Select-String -Path .env -Pattern KEY', 'Select-String -Pattern KEY -Path .env', 'Select-String KEY .env', 'sls -LiteralPath .env KEY', 'sls -Lit .env -Patt KEY', 'sls -Path:.env -Pattern:KEY', 'sls -PSPath .env KEY',
+    'Select-String -Pattern KEY .env', 'Select-String -Path .env KEY', 'sls -SimpleMatch -Context 2,3 KEY .env', 'sls KEY x.txt, .env', 'sls -Pattern a, b -Path x.txt,.env', 'Get-Content x.txt, .env', 'gc .env,y', 'Copy-Item .env, a.txt backup', 'sls -Path .e?v -Pattern KEY', "pwsh -c 'sls -Path .env KEY'",
+  ])('refuses %s', async (command) => {
+    expect(await powershell(command), command).toBeDefined();
+  });
+
+  it.each([
+    "Select-String -Path x.txt -Pattern '.env'", "Select-String -Pattern '.*' -Path x.txt", "sls '.env' x.txt", "sls -Path x.txt '.env'", 'sls -Pattern .env -Path src\\*', 'gc x.txt | sls .env', 'sls -Encoding utf8 -Pattern KEY x.txt',
+  ])('lets through %s', async (command) => {
+    expect(await powershell(command), command).toBeUndefined();
   });
 });
 

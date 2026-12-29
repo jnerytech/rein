@@ -10,8 +10,8 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Message } from '../message.js';
 import { parseEnv, soughtIn } from '../secret-env.js';
-import { matched } from '../secret-glob.js';
-import { commandHits, isEnvFile, type Hit } from '../secret-reads.js';
+import { matched, nameMatches, searchedByGlob } from '../secret-glob.js';
+import { commandHits, couldName, globParts, isEnvFile, type Hit } from '../secret-reads.js';
 
 /** What a file of a command, an address or a key holds, when asked: a bigger one is not looked into. */
 const MAX_BYTES = 64 * 1024;
@@ -21,7 +21,7 @@ const COMMAND_TOOLS = new Set(['Bash', 'PowerShell', 'Monitor']);
 export interface HookInput {
   hook_event_name?: string;
   tool_name?: string;
-  tool_input?: { command?: unknown; file_path?: unknown; notebook_path?: unknown; path?: unknown; glob?: unknown };
+  tool_input?: { command?: unknown; file_path?: unknown; notebook_path?: unknown; path?: unknown; glob?: unknown; output_mode?: unknown };
   prompt?: unknown;
   cwd?: string;
 }
@@ -32,8 +32,27 @@ function toolHits({ tool_name: tool = '', tool_input: input = {} }: HookInput): 
     const shell = tool === 'PowerShell' ? 'powershell' : 'bash';
     return typeof input.command === 'string' ? commandHits(input.command, shell) : [];
   }
-  const named = [input.file_path, input.notebook_path, input.path, input.glob].filter((word): word is string => typeof word === 'string' && isEnvFile(word));
-  return named.map((word) => (tool === 'Write' ? { word, onto: true } : { word }));
+  const named = [input.file_path, input.notebook_path, input.path].filter((word): word is string => typeof word === 'string' && isEnvFile(word));
+  const hits: Hit[] = named.map((word) => (tool === 'Write' ? { word, onto: true } : { word }));
+  if (typeof input.glob !== 'string') return hits;
+  const from = typeof input.path === 'string' ? { from: input.path } : {};
+  return [...hits, ...globHits(input.glob, input.output_mode === 'content').map((hit) => ({ ...hit, ...from }))];
+}
+
+/** Names a `.env` may have: a glob that matches one of them may reach such a file. */
+const ENV_NAMES = ['.env', '.env.local', '.env.development', '.env.production', '.env.test', '.env.staging'];
+
+/**
+ * The parts of the Grep tool's `glob` to look up. A broad one such as `*` counts only where the search shows lines:
+ * it is no way of asking for `.env`, and its list of names says no value.
+ */
+function globHits(glob: string, content: boolean): Hit[] {
+  return globParts(glob).flatMap((part): Hit[] => {
+    const hit: Hit = { word: part, pattern: true, glob: true };
+    const last = part.split('/').at(-1)!;
+    if (isEnvFile(part) || (last.startsWith('.') && couldName(part, false))) return [hit];
+    return content && !last.startsWith('.') && ENV_NAMES.some((name) => nameMatches(last, name)) ? [{ ...hit, broad: true }] : [];
+  });
 }
 
 const at = (cwd: string, word: string): string => resolve(cwd, word.replace(/^~(?=$|[/\\])/, homedir()));
@@ -58,11 +77,16 @@ async function guarded(file: string, onto: boolean): Promise<boolean> {
   return /[*?[]/.test(basename(file)) || !(await tracked(file));
 }
 
-/** What the files a pattern matches say of it, or undefined when it matches none. */
-async function patternRefused({ word, onto, from }: Hit, cwd: string, powershell: boolean): Promise<boolean | undefined> {
-  const files = matched(word, powershell, at, from === undefined ? cwd : at(cwd, from));
-  if (files.length === 0) return undefined;
-  for (const file of files) if (isEnvFile(basename(file)) && (await guarded(file, onto === true))) return true;
+/**
+ * What the files a pattern matches say of it, or undefined when it matches none. After a `cd` it is compared in that
+ * folder and in the session's: a subshell, `cd -` or `popd` may have left it, and rein does not follow the shell.
+ */
+async function patternRefused({ word, onto, from, glob }: Hit, cwd: string, powershell: boolean): Promise<boolean | undefined> {
+  const folder = from === undefined ? cwd : at(cwd, from);
+  const search = { join: at, wanted: isEnvFile };
+  const found = glob ? [searchedByGlob(word, folder, search)] : [...new Set([folder, cwd])].map((one) => matched(word, powershell, one, search));
+  if (found.every((files) => files === undefined)) return undefined;
+  for (const file of found.flatMap((files) => files ?? [])) if (await guarded(file, onto === true)) return true;
   return false;
 }
 
@@ -81,11 +105,17 @@ async function refusedHit(hits: readonly Hit[], cwd: string, powershell: boolean
   return undefined;
 }
 
+/** Why it was refused, where the call does not say so itself. */
+function because({ onto, broad }: Hit): string[] {
+  if (broad) return ['That glob searches .env too: narrow it, as with *.ts, or leave it out.'];
+  return onto ? ['Writing over that file would lose them. To add a line, use >>.'] : [];
+}
+
 /** What a session reads when a tool call is refused: English, as every text of a session. */
-const refusal = (onto: boolean): Message => ({
+const refusal = (hit: Hit): Message => ({
   mark: 'failed',
   title: 'The values of .env stay with the person.',
-  text: onto ? ['Writing over that file would lose them. To add a line, use >>.'] : [],
+  text: because(hit),
   next: [
     { say: 'See the names:', commands: ['rein secret list'] },
     { say: 'Ask for one, which the person fills in:', commands: ['rein secret add <NAME> --for "<why>"'] },
@@ -101,7 +131,7 @@ async function written(message: Message): Promise<string> {
 /** Why the tool call is refused, or undefined when it may run. */
 export async function toolRefusal(input: HookInput): Promise<string | undefined> {
   const hit = await refusedHit(toolHits(input), input.cwd ?? process.cwd(), input.tool_name === 'PowerShell');
-  return hit ? written(refusal(hit.onto === true)) : undefined;
+  return hit ? written(refusal(hit)) : undefined;
 }
 
 /**

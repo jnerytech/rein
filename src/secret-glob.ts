@@ -1,9 +1,10 @@
 /**
  * The files of a folder that a pattern names, by the rules of bash or PowerShell (ADR 0037), so that `.e?v` is refused
  * where it reads `.env`. It reads one level for each part with a `*`, `?` or `[`, up to a ceiling, and matches with no
- * regular expression, which a long pattern could stall.
+ * regular expression, which a long pattern could stall. It also says which files a glob of the Grep tool reaches, by
+ * ripgrep's rules: at any depth, with `*` taking a leading dot.
  */
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, type Dirent } from 'node:fs';
 
 /** Past these a pattern is not followed: folders read, names kept, and the length of one part. */
 const MOST_FOLDERS = 64;
@@ -85,23 +86,98 @@ function namesIn(folder: string, part: string, powershell: boolean): string[] {
   return names.filter((name) => (powershell || part.startsWith('.') || !name.startsWith('.')) && matches(list, powershell ? name.toLowerCase() : name));
 }
 
+/** How a name is taken from a folder, and which names are looked for. */
+export interface Search {
+  join: (folder: string, name: string) => string;
+  wanted: (name: string) => boolean;
+}
+
 /**
- * The files `pattern` names from `folder`, which `join` takes a name from. None when nothing matches, and none past a
- * ceiling.
+ * The files of a `wanted` name that `pattern` names from `folder`: none where it matches others only, and undefined where
+ * it matches nothing or is past a ceiling.
  */
-export function matched(pattern: string, powershell: boolean, join: (folder: string, name: string) => string, folder: string): string[] {
+export function matched(pattern: string, powershell: boolean, folder: string, { join, wanted }: Search): string[] | undefined {
   const parts = pattern.split(powershell ? /[/\\]/ : '/');
   const first = parts.findIndex((part) => /[*?[]/.test(part));
-  if (first < 0 || parts.some((part) => part.length > LONGEST_PART)) return [];
+  if (first < 0 || parts.some((part) => part.length > LONGEST_PART)) return undefined;
   const head = parts.slice(0, first).join('/');
   let found = [join(folder, first === 0 ? '.' : `${head}/`)];
   let read = 0;
-  for (const part of parts.slice(first)) {
+  let others = false;
+  for (let i = first; i < parts.length; i++) {
+    const part = parts[i]!;
     if (!/[*?[]/.test(part)) found = found.map((one) => join(one, part));
-    else if ((read += found.length) > MOST_FOLDERS) return [];
-    else found = found.flatMap((one) => namesIn(one, part, powershell).map((name) => join(one, name)));
-    if (found.length > MOST_NAMES) return [];
+    else if ((read += found.length) > MOST_FOLDERS) return undefined;
+    else {
+      found = found.flatMap((one) => {
+        const names = namesIn(one, part, powershell);
+        // Of the last part only the names looked for are kept, so a folder of very many hides none of them.
+        if (i < parts.length - 1) return names.map((name) => join(one, name));
+        others ||= names.length > 0;
+        return names.filter(wanted).map((name) => join(one, name));
+      });
+    }
+    if (found.length > MOST_NAMES) return undefined;
   }
   // As the shell does: a name written after a `*` is there only where the file is.
-  return found.filter((one) => existsSync(one));
+  const there = found.filter((one) => existsSync(one));
+  if (there.length === 0) return others ? [] : undefined;
+  return there.filter((one) => wanted(one.split(/[/\\]/).at(-1)!));
+}
+
+/** Whether `name` alone is one `pattern` matches, its `*` taking a leading dot. */
+export const nameMatches = (pattern: string, name: string): boolean => matches(compiled(pattern), name);
+
+/** Whether a glob of ripgrep matches `path`, a file's parts: the positions reached so far, one glob part at a time. */
+function reaches(glob: readonly string[], path: readonly string[]): boolean {
+  let at = [0];
+  for (const part of glob) {
+    // `**` is any number of folders: every position from the first one reached.
+    at = part === '**' ? Array.from({ length: path.length - at[0]! + 1 }, (_, i) => at[0]! + i) : at.filter((i) => i < path.length && nameMatches(part, path[i]!)).map((i) => i + 1);
+    if (at.length === 0) return false;
+  }
+  return at.includes(path.length);
+}
+
+/** Folders no search of a `.env` needs to enter, and how many it enters before it stops. */
+const SKIPPED = new Set(['.git', 'node_modules']);
+const MOST_SEARCHED = 500;
+
+/** The files under `folder`, each as its parts from there, as far as the ceiling of folders lets it go. */
+function* filesUnder(folder: string, join: Search['join']): Generator<string[]> {
+  const waiting: string[][] = [[]];
+  for (let at = 0; at < waiting.length && at < MOST_SEARCHED; at++) {
+    const inside = waiting[at]!;
+    for (const entry of entriesOf(inside.reduce(join, folder))) {
+      const path = [...inside, entry.name];
+      if (entry.isFile()) yield path;
+      else if (entry.isDirectory() && !SKIPPED.has(entry.name)) waiting.push(path);
+    }
+  }
+}
+
+/**
+ * The files under `folder`, of a `wanted` name, that a glob of the Grep tool makes ripgrep search: a glob wins over what
+ * git ignores. As `matched`, with what is found before the ceiling.
+ */
+export function searchedByGlob(glob: string, folder: string, { join, wanted }: Search): string[] | undefined {
+  if (glob.length > LONGEST_PART) return undefined;
+  const list = glob.split('/').filter((part) => part !== '');
+  const found: string[] = [];
+  let others = false;
+  for (const path of filesUnder(folder, join)) {
+    const name = path.at(-1)!;
+    if (!reaches(list, glob.includes('/') ? path : [name])) continue;
+    if (wanted(name)) found.push(path.reduce(join, folder));
+    else others = true;
+  }
+  return found.length > 0 || others ? found : undefined;
+}
+
+function entriesOf(folder: string): Dirent[] {
+  try {
+    return readdirSync(folder, { withFileTypes: true });
+  } catch {
+    return [];
+  }
 }

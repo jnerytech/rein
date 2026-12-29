@@ -24,6 +24,10 @@ export interface Hit {
   pattern?: true;
   /** Where a `cd` before it went, for a pattern. */
   from?: string;
+  /** The pattern is a glob of the Grep tool, which ripgrep looks for at any depth. */
+  glob?: true;
+  /** One that matches any name, `.env` among others: `*`, `*.env`. */
+  broad?: true;
 }
 
 /** Whether the last part of `pattern` could match a `.env`. Bash's `*` and `?` match no leading dot, PowerShell's do. */
@@ -71,6 +75,16 @@ function braced(word: string): string[] {
   return [...done, ...open.reverse()];
 }
 
+/** The names the Grep tool's `glob` searches: each of its parts, braces opened, but those it leaves out (`!`). */
+export function globParts(glob: string): string[] {
+  // Claude Code takes the parts at blanks, and at the commas that stand in no braces.
+  return glob
+    .split(/\s+/)
+    .flatMap((word) => (word.includes('{') ? [word] : word.split(',')))
+    .flatMap((word) => braced(word))
+    .filter((word) => word !== '' && !word.startsWith('!'));
+}
+
 /** How the words of one command are read. */
 interface Reading {
   /** The words with a `*`, `?` or `[` that the shell acts on. */
@@ -98,6 +112,10 @@ const TAKES_ONE = words('-A -B -C -m -g -t -T --context --max-count');
 const TAKES_TWO = words('--arg --argjson --slurpfile --rawfile --argfile');
 const GIT_SHOWS = words('show diff grep cat-file hash-object blame log');
 const SHELLS = /^(?:sh|bash|zsh|dash|pwsh|powershell)$/;
+/** The parameters of `Select-String`: an ambiguous start is taken for the first, so `path` stands before `pattern`. */
+const SELECT_STRING = 'path pattern literalpath lp pspath exclude include context encoding inputobject culture allmatches casesensitive list noemphasis notmatch quiet raw simplematch'.split(' ');
+const SWITCHES = words('allmatches casesensitive list noemphasis notmatch quiet raw simplematch');
+const PATH_OF = words('path literalpath lp pspath');
 const CHANGES_FOLDER = words('cd pushd chdir sl set-location push-location');
 const RUNS_CODE = /^(?:node|bun|deno|python[\d.]*|ruby|perl|php|sh|bash|zsh|dash|pwsh|powershell)$/;
 const CODE_FLAG = /^(?:-[a-z]*c|-e|-p|-pe|-ne|--eval|--print|-r|-command)$/i;
@@ -258,7 +276,13 @@ function programOf(list: readonly string[]): { program: string; args: string[] }
 }
 
 /** What one word names: itself, or for a pattern what may match in a folder. */
-function named(word: string, { live, powershell }: Reading): Hit[] {
+function named(word: string, how: Reading): Hit[] {
+  const { live, powershell } = how;
+  // PowerShell's comma makes a list: each name of it is read.
+  if (powershell && word.includes(',')) {
+    const parts = word.split(',');
+    return parts.flatMap((part) => named(part, live.has(word) ? { live: new Set(parts), powershell } : how));
+  }
   if (live.has(word) && (isEnvFile(word) || couldName(word, powershell))) return [{ word, pattern: true }];
   return isEnvFile(word) ? [{ word }] : [];
 }
@@ -322,14 +346,53 @@ function gitHits(args: readonly string[], how: Reading): Hit[] {
   return hits(files, how);
 }
 
-/** The arguments a search or a filter reads: not the text it looks for, however PowerShell is told of it. */
+/** `args` with a list PowerShell has written with blanks, `a, b`, as one word. */
+function lists(args: readonly string[]): string[] {
+  const found: string[] = [];
+  for (const arg of args) {
+    if (found.length > 0 && (found.at(-1)!.endsWith(',') || arg.startsWith(','))) found[found.length - 1] += arg;
+    else found.push(arg);
+  }
+  return found;
+}
+
+/**
+ * The files `Select-String` reads: what `-Path` or `-LiteralPath` names, and what stands by itself but the text it looks
+ * for. A parameter may be written as short as its start, in any order, or as `-Name:value`.
+ */
+function selected(args: readonly string[]): string[] {
+  const files: string[] = [];
+  const loose: string[] = [];
+  let told = false;
+  for (let i = 0; i < args.length; i++) {
+    const written = /^-([a-z]+)(?::(.*))?$/i.exec(args[i]!);
+    const name = written ? SELECT_STRING.find((one) => one.startsWith(written[1]!.toLowerCase())) : undefined;
+    if (!written) loose.push(args[i]!);
+    else if (name !== undefined && !SWITCHES.has(name)) {
+      // `-Name:value`, else the word that follows.
+      const inline = written[2] ?? '';
+      const value = inline === '' ? (args[++i] ?? '') : inline;
+      if (name === 'pattern') told = true;
+      else if (PATH_OF.has(name)) files.push(value);
+    }
+  }
+  return [...files, ...(told ? loose : loose.slice(1))];
+}
+
+/** `args` without what a long option leaves out of a search, such as `--exclude=.env`. */
+const searched = (args: readonly string[]): string[] => args.filter((arg, i) => !arg.startsWith('--exclude') && !/^--exclude(?:-dir)?$/.test(args[i - 1] ?? ''));
+
+/** The arguments a search or a filter reads: not the text it looks for, and not what it leaves out. */
 function read(program: string, args: readonly string[], { powershell }: Reading): readonly string[] {
-  const files = PATTERN_FIRST.test(program) ? withoutPattern(program, args) : args;
-  return powershell ? files.filter((arg) => !/^-(?:pattern|exclude)$/i.test(args[args.indexOf(arg) - 1] ?? '')) : files;
+  if (program === 'select-string' || program === 'sls') return selected(args);
+  const list = searched(args);
+  const files = PATTERN_FIRST.test(program) ? withoutPattern(program, list) : list;
+  return powershell ? files.filter((arg) => !/^-exclude$/i.test(list[list.indexOf(arg) - 1] ?? '')) : files;
 }
 
 function segmentHits({ words: list, over, from }: Segment, how: Reading): Hit[] {
-  const { program, args } = programOf(list);
+  const { program, args: given } = programOf(list);
+  const args = how.powershell ? lists(given) : given;
   const found = [...hits(from, how), ...written(over, how)];
   if (program === 'eval') return [...found, ...commandHits(args.join(' '))];
   if (program === 'git') return [...found, ...gitHits(args, how)];

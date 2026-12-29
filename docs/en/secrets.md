@@ -57,7 +57,8 @@ script of your project, Node's `--env-file-if-exists=.env` does not fail when th
 Its file tools and commands are refused when they would read `.env` or `.env.<anything>`, or write over its values:
 
 - `cat .env`, `grep KEY .env`, `source .env`, `cp .env /tmp/x`, `git show HEAD:.env`, `node -e` or `python -c` naming it;
-- a pattern that reaches a `.env` of the folder, such as `cat .e?v`, `cat .[e]nv` or `cat .*`;
+- a pattern that reaches a `.env` of the folder, such as `cat .e?v`, `cat .[e]nv` or `cat .*`, in a command or in the
+  `glob` of a search. A broad glob such as `*` is refused only where the search would show the lines it finds;
 - `cp .env.example .env` or `> .env` when `.env` already has values, which would lose them.
 
 The refusal tells the session to use `rein secret`. Ordinary work goes on: `npm run dev`,

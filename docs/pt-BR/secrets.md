@@ -59,7 +59,8 @@ por cima dos valores:
 
 - `cat .env`, `grep KEY .env`, `source .env`, `cp .env /tmp/x`, `git show HEAD:.env`, `node -e` ou `python -c` que o
   citam;
-- um padrão que alcança um `.env` da pasta, como `cat .e?v`, `cat .[e]nv` ou `cat .*`;
+- um padrão que alcança um `.env` da pasta, como `cat .e?v`, `cat .[e]nv` ou `cat .*`, num comando ou no `glob` de uma
+  busca. Um glob amplo como `*` só é recusado quando a busca mostraria as linhas que acha;
 - `cp .env.example .env` ou `> .env` quando o `.env` já tem valores, que seriam perdidos.
 
 A recusa manda a sessão usar o `rein secret`. O trabalho comum segue: `npm run dev`,
