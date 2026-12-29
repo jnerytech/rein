@@ -11,8 +11,7 @@ import { byCode } from './by-code.js';
 import { configPathProblem } from './rein-path.js';
 import { checkoutRoot, git, projectReinDir } from './locations.js';
 import { copyNewFile, plain, safeRead, shellQuote, writeFileAtomic, writeNewFile } from './fs-util.js';
-import { MENU_TEXTS, type MenuTexts, textsFor } from './menu-texts.js';
-import { DEFAULT_LANG } from './options.js';
+import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { contextCopyMarks, markLabel } from './prompt-copy.js';
 import { badLine, refused, saidIn, drawnRefused } from './say.js';
 import { asRein, printErr, printOut, shownPath } from './terminal.js';
@@ -145,7 +144,7 @@ function keepEdited(cwd: string, layer: ContextLayer, path: string, env: NodeJS.
   // So the file is still found if the folder moves. A project that seems to have moved is left
   // unrecorded, or no session would ask about it again.
   const project = lookupProject(cwd, env);
-  if (!project.moved) recordProject(project, env, textsFor(env.REIN_LANG ?? DEFAULT_LANG), out);
+  if (!project.moved) recordProject(project, env, texts, out);
 }
 
 function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void, texts: MenuTexts, done?: EditorDone): void {

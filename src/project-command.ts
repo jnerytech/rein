@@ -6,7 +6,7 @@ import { insideSession } from './connection.js';
 import { LocalizedError, RefusedError } from './errors.js';
 import type { MenuTexts } from './menu-texts.js';
 import { reinConfigDir } from './locations.js';
-import { printOut, terminalWidth } from './terminal.js';
+import { printOut, terminalWidth, unnamed } from './terminal.js';
 import { inWorkTree, ignoreState, isStorageMode, isBoardMode, isSpecsMode, readBoardMode, readSpecsMode, REIN_DIR, type StorageMode, type BoardMode, type SpecsMode } from './storage.js';
 import { installedHere } from './memory/install.js';
 import { worktreesLine, type WorktreesOptions, setWorktrees } from './project-worktrees.js';
@@ -148,7 +148,7 @@ export function runProject(
   opts: ProjectOptions,
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
-  out: (line: string) => void = (line) => printOut(line),
+  out: (line: string) => void = (line) => printOut(unnamed(line)),
 ): void {
   const t = opts.texts ?? EN_STORAGE_TEXTS;
   const usage = new LocalizedError(t.usage, (texts) => texts.storage.usage);
