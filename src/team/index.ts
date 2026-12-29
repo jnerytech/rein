@@ -309,7 +309,7 @@ async function showMenu(args: ArgsOf<'menu'>, catalog: PersonaCatalog): Promise<
 async function resumeCommand(args: ArgsOf<'resume'>, catalog: PersonaCatalog): Promise<void> {
   const run = await pickResumable(args.run);
   if (!args.printCmd) {
-    const waiting = await offerPlan({ cwd: run.cwd, catalog, texts: textsFor(run.options.lang), starts: false });
+    const waiting = await offerPlan({ cwd: run.cwd, catalog, texts: textsFor(run.options.lang), keepTexts: run.options.lang !== DEFAULT_LANG, starts: false });
     if (waiting.kind === 'cancel') throw new MenuCancelled();
     if (waiting.kind === 'stopped') return endLike({ code: 1 });
     if (waiting.kind === 'applied') catalog = projectCatalog(run.cwd);

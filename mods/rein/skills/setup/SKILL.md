@@ -91,6 +91,7 @@ Save as soon as the draft is written, with no question before: saving changes no
 ```sh
 rein setup save <<'PLAN_0000'
 plan: 1
+conversation: en
 kind: team
 name: app-build
 files: repo
@@ -114,6 +115,7 @@ PLAN_0000
 In place of `PLAN_0000` use the `planTag` that `rein setup facts` gave, new each time, at both ends. No line of the plan may be the tag: a file of the project that held it would end the text there, and the shell would run the rest. Keep it quoted, and put nothing else in that command: no redirect, nothing after the last tag. Anything else makes Claude Code ask. Instructions do not start with `---`; only the maintainer does.
 
 - `permission` is always in a team or single plan.
+- `conversation` is always there: the language this conversation is in, as `en` or `pt-BR`. rein's screens show the plan in it.
 - `language` only when the person named one, as `en` or `pt-BR`. Without it the sessions answer in the language the person writes in.
 - One session: `kind: single`, with `persona`, `language`, `permission`, `model` and `effort`; no `name`, `members`, `recruit`, `worktrees`, `isolated` or `limit`.
 - `isolated` only for a team, when the facts have `choices.isolated`: `yes` or `no`, as the person answered. With `files: repo`, `yes` goes with no persona of the person's own.

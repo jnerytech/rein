@@ -67,6 +67,18 @@ const review = async (at: PlanWorld, answers: (string | (() => string))[], more:
 };
 const read = (path: string): string => readFileSync(path, 'utf8');
 
+describe('the language rein shows the draft in', () => {
+  it('is the one of the conversation that wrote it, unless rein was told one', async () => {
+    const at = world();
+    expect(savePlan({ schemaVersion: 1, conversation: 'pt-BR', storage: 'external' }, at)).toBe(true);
+    const shownIn = async (keepTexts: boolean): Promise<string> => (await review(at, ['later'], { keepTexts })).screens[0]!.lines.join('\n');
+    const spoken = await shownIn(false);
+    const told = await shownIn(true);
+    expect(spoken).not.toBe(told);
+    expect((await review(at, ['later'], { texts: MENU_TEXTS['pt-BR'], keepTexts: true })).screens[0]!.lines.join('\n')).toBe(spoken);
+  });
+});
+
 describe('the review of a setup', () => {
   it('shows every part, says last what gives power or reach, and starts on "later"', async () => {
     const at = world();

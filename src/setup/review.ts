@@ -9,7 +9,7 @@ import { checkText, fieldsOf } from '../context-review.js';
 import { shownOps } from '../context-view.js';
 import { UsageError } from '../errors.js';
 import type { Message } from '../message.js';
-import type { MenuTexts } from '../menu-texts.js';
+import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG, DEFAULT_TIER } from '../options.js';
 import { resolveVariant } from '../personas.js';
 import { quoted, wrapped, type Part, type Question } from '../question-screen.js';
@@ -27,6 +27,8 @@ type Texts = MenuTexts['setup'];
 export interface ReviewPorts extends ApplyPorts {
   ask: <T extends string>(question: Question<T>) => Promise<T | 'leave' | 'cancel'>;
   show: (message: Message) => void;
+  /** rein was told the language of `texts`: the draft's `conversation` does not change it. */
+  keepTexts?: boolean;
   /** Whether what the plan starts is started after a yes: not where a team is coming back already. */
   starts: boolean;
   /** Whether "Change it with Claude" is offered: where rein opened the conversation that made the plan, and can go back to it. */
@@ -307,11 +309,14 @@ async function askPlan(preview: Preview, raw: string, isAgain: boolean, world: P
 }
 
 /** Shows the draft of this project, takes the person's answer and carries it out. */
-export async function reviewPlan(world: PlanWorld, ports: ReviewPorts): Promise<Reviewed> {
-  const t = ports.texts.setup;
-  const project = basename(checkoutRoot(world.cwd));
+export async function reviewPlan(world: PlanWorld, given: ReviewPorts): Promise<Reviewed> {
   const draft = readPlan(world);
   if (!draft) return { kind: 'none' };
+  // Whoever spoke another language to the session that wrote the draft reads it in that one, unless rein was told a language.
+  const spoken = 'plan' in draft ? draft.plan.conversation : undefined;
+  const ports = spoken === undefined || given.keepTexts ? given : { ...given, texts: textsFor(spoken) };
+  const t = ports.texts.setup;
+  const project = basename(checkoutRoot(world.cwd));
   if ('problems' in draft) return askUnusable(wrapped(t.invalid(project)), draft.raw, world, ports);
   let preview = previewPlan(draft.plan, world, ports);
   for (let round = 0; round < ROUNDS; round++) {

@@ -18,13 +18,13 @@ export const projectCatalog = (cwd: string, env: NodeJS.ProcessEnv = process.env
 /** Whether a person can answer here: never in a session, whatever it says of its terminal. */
 export const canAnswer = (env: NodeJS.ProcessEnv = process.env): boolean => Boolean(process.stdin.isTTY && process.stdout.isTTY) && !insideSession(env) && !env[RUN_ENV];
 
-/** Shows the draft of the project of `cwd` when a person can answer; `none` with none. */
-export async function offerPlan({ cwd, catalog, texts, starts, changes }: { cwd: string; catalog: PersonaCatalog; texts: MenuTexts; starts: boolean; changes?: boolean }): Promise<Reviewed> {
+/** Shows the draft of the project of `cwd` when a person can answer; `none` with none. `keepTexts`: rein was told the language of `texts`. */
+export async function offerPlan({ cwd, catalog, texts, starts, changes, keepTexts }: { cwd: string; catalog: PersonaCatalog; texts: MenuTexts; starts: boolean; changes?: boolean; keepTexts?: boolean }): Promise<Reviewed> {
   const { env } = process;
   if (!canAnswer(env)) return { kind: 'none' };
   try {
     if (!hasPlan({ cwd, env })) return { kind: 'none' };
-    return await reviewPlan({ cwd, env, catalog }, { texts, starts, changes, activeRuns, ask: askOnScreen, show: showMessage });
+    return await reviewPlan({ cwd, env, catalog }, { texts, keepTexts, starts, changes, activeRuns, ask: askOnScreen, show: showMessage });
   } catch (err) {
     // A link in the place of the draft, say: it is told, and stops no command.
     if (!(err instanceof RefusedError)) throw err;
