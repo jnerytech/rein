@@ -30,6 +30,8 @@ export interface Found extends Thing {
   isGuard: boolean;
   /** Why it would not work in an isolated session. */
   why?: BrokenWhy;
+  /** A plugin with MCP servers of its own, which do not start in an isolated session. */
+  hasServers?: boolean;
   /** What a server is: a program with the person's access, or an address the session talks to. */
   runs?: 'program' | 'address';
   /** The lines of a text. */
@@ -64,7 +66,7 @@ export interface ToBring {
   leave: () => boolean;
 }
 
-interface Original extends Pick<Found, 'kind' | 'name' | 'from' | 'about' | 'isGuard' | 'why' | 'runs' | 'count'> {
+interface Original extends Pick<Found, 'kind' | 'name' | 'from' | 'about' | 'isGuard' | 'why' | 'hasServers' | 'runs' | 'count'> {
   hash: () => string;
 }
 

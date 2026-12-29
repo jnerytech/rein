@@ -47,7 +47,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
   entry: ['cli', 'cli-commands', 'creator-command', 'help', 'interactive', 'manual', 'menu-command', 'read-command', 'setup-command', 'solo-command'],
   single: ['context-new', 'context-session', 'persona-copy', 'persona-new', 'profile-command', 'profile-menu', 'profile-prompts', 'profile-test', 'solo-hub', 'update-notice'],
   project: [
-    'bring', 'bring-found', 'own-file', 'own-servers',
+    'bring', 'bring-copy', 'bring-found', 'own-file', 'own-servers', 'server-values',
     'ask-sync', 'auto-check', 'background-files', 'blocks', 'claude-bin', 'claude-call', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'compaction', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'egress-secrets', 'env-profile', 'file-lock', 'hooks-off',
     'gateway-call', 'guards', 'launch', 'log-place', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-users', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
     'project-storage',

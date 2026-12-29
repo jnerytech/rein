@@ -483,12 +483,13 @@ function leftOutLines({ leftOut, unsureLeftOut, otherHooks }: Passed, guards: Gu
 }
 
 /** What the start says of the person's guards: those that are on, those that do not work and why, and what the repository changes for them. */
-function guardLines({ on, broken, quiet, unsure, repositorySets, newVariables }: Guards, t: MenuTexts): string[] {
+function guardLines({ on, broken, quiet, withoutServers, unsure, repositorySets, newVariables }: Guards, t: MenuTexts): string[] {
   const names = namedSome(t, on);
   return [
     ...(names === undefined ? [] : [t.repoOnly.guardsOn(names)]),
     ...[...Map.groupBy(broken, ({ why }) => why)].map(([why, some]) => t.repoOnly.guardBroken(namedSome(t, some.map(({ name }) => name))!, t.repoOnly.guardWhy[why])),
     ...(quiet.length > 0 ? [t.repoOnly.quietPlugins(namedSome(t, quiet)!)] : []),
+    ...(withoutServers.length > 0 ? [t.repoOnly.pluginServersOut(namedSome(t, withoutServers)!)] : []),
     ...(unsure > 0 ? [t.repoOnly.guardsUnsure(unsure)] : []),
     ...(repositorySets.length > 0 ? [t.repoOnly.repositorySets(namedSome(t, repositorySets)!)] : []),
     ...(newVariables.length > 0 ? [t.repoOnly.newVariables(namedSome(t, newVariables)!)] : []),

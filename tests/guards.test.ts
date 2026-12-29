@@ -133,6 +133,15 @@ describe('the plugins', () => {
     expect(installed(hooks, manifest, entry).of([file(settings)]).on).toEqual(['grd@mk']);
   });
 
+  it.each<[string, object, object]>([
+    ['its manifest', { mcpServers: { a: { command: 'a' } } }, {}],
+    ['the entry of the marketplace', {}, { mcpServers: './servers.json' }],
+  ])('that have servers are named as coming in without them: by %s', (_name, manifest, entry) => {
+    const { withoutServers, on, things } = installed(GUARD, manifest, entry).of([file(settings)]);
+    expect([withoutServers, on, things.map(({ hasServers }) => hasServers)]).toEqual([['grd@mk'], ['grd@mk'], [true]]);
+    expect(installed(GUARD).of([file(settings)]).withoutServers).toEqual([]);
+  });
+
   it('whose guard calls a server are named as not working, since the servers of a plugin stay out', () => {
     const { on, broken } = installed({ hooks: { PreToolUse: [{ hooks: [{ type: 'mcp_tool', server: 'x' }] }] } }).of([file(settings)]);
     expect({ on, broken }).toEqual({ on: [], broken: [{ name: 'grd@mk', why: 'server' }] });

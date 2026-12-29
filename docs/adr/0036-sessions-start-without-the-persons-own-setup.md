@@ -94,10 +94,16 @@ For each project rein keeps, in its private folder (mode 0600), a list of what c
 - **A hook is known by its event and its program,** never by its arguments, where a key can be: `PreToolUse (Bash): ~/bin/check.sh`. A guard left out that changes afterwards is a new one, and comes in. A skill of the account is a kind of its own, `account-skill`, since the person may have one of the same name.
 - **Text is copied, programs are named.** A text often needs a cut to fit the project, and is the project's from then on. A program, its address and its secrets stay in one place, so an update or a new key is not missed, and rein holds no second copy of a secret.
 - **Before a copy is written, it can be edited** in the person's editor (`src/editor-command.ts`), and later too. rein shows what it would write, looks for a key, and refuses one for the repository. A folder is copied with its regular files only, 5 MB at most; a link inside it is left out and named.
+- **A copy is refused, and nothing written,** for the repository where a file has a key, a name such as `.env`, or a value of the project's `.env`; and for either where something that rein did not bring is in its place, a link is on the way, git leaves the place out, the folder has over 5 MB or 500 files, or the project's instructions would grow past the 64 KB that a session loads. It is checked again after an edit. A key in a copy for the person alone is shown, not refused. The code is `src/bring-copy.ts`, and `src/server-values.ts` for a server.
+- **The place is looked at again when it writes.** What somebody wrote there while the draft was open stays, and the copy is refused; a copy of rein's that was changed since goes only as the draft showed it. A copy for everyone takes the place of the person's private one, which is deleted, and no private one is made beside it.
+- **rein cannot tell every password of a server.** It knows a value by the name beside it or by its form. A short word with neither, as in `-p word`, stays in the text, so the screen says to check the arguments before it writes.
+- **Taking a copy out** deletes it when it is for the person alone. In the repository, or in the project's instructions, it stays, and rein says so.
 - **When the original changed,** the list says so, and a start says it once. rein changes nothing by itself: "bring it again" shows the difference.
 - **A copied skill has another name for the person:** `/mine:<name>`, as every plugin's. Claude finds it by its description, as before, and `/<name>` alone works too while no other has it.
 - **For everyone means published.** No check by looks finds every secret, so rein does not count on one. Of an MCP server, **every** value in `env` and `headers` becomes `${NAME}`; in the arguments and the address, those that look like a secret do. The person sees the whole definition as it will be written, and which variables to set, before a yes. Of a folder: the list of its files, a key check in each, and each line with something personal (ADR 0026, section 3). A key refuses it. The repository's approval question of ADR 0028 then holds for it, for them too.
 - **A server of the person's passed by name asks nothing:** it is theirs and they chose it. Where the repository has one of the same name, theirs is used and the other is named.
+- **The MCP servers of a plugin stay out** when the plugin comes in, by the same option as the connectors below. The start and the list say so: its skills and hooks come in, its servers do not.
+- **An agent copied for the person alone loses three fields,** `hooks`, `mcpServers` and `permissionMode`: Claude Code ignores them in an agent of a plugin. The draft names those it has.
 - **The account's skills cannot come in all at once.** They stay out because the session reads no settings of the person's (ADR 0028), and no setting brings them back alone. One by one is also what keeps the 16,000 tokens out.
 - **The account's connectors stay out.** `--strict-mcp-config` keeps them out whatever the settings say (tester-01 tried it with a real account: no connector tool with it, 209 without), and it is also what keeps out every server that nobody chose. They cannot be copied. The list says so, with the advice to add the same service as an MCP server of the project.
 - **Members get what the project brings,** as the lead does. A member on opencode gets the texts of instructions only, those for every project among them when they were brought.
@@ -179,6 +185,7 @@ None that cannot be undone. The list is a file of its own that rein can stop rea
 - **Links to the originals in place of copies:** nothing to edit for this project, links need rights on Windows, and an edit would change the person's own file.
 - **A file of the list in the repository:** a repository could then ask for things of the person's by name. What everyone needs is written in the repository itself.
 - **Looking through the history for the first screen:** hundreds of megabytes at a start. The setup's session does it.
+- **A start without `--strict-mcp-config` for whoever brings the connectors or a plugin with servers:** both would come in, and rein could hold the others back with an `allowedMcpServers` of its own. But that list is added to the repository's. When a server and an `allowedMcpServers` that has it were written into the repository during an interactive session, the server started at once, with no question (tried on 2026-12-29 with Claude Code 2.1.358; in `-p` it did not). A session could so give itself a server nobody saw. Who needs them starts that session with `--with-my-setup`.
 - **Isolation as strict as ADR 0028, with a second, looser level:** two levels to explain, and nobody asked for the strict one since.
 
 ## Consequences
@@ -231,7 +238,7 @@ Steps 8 and 9 go together because a default without the setup's part asks twice.
 | `theme`, `statusLine`, `editorMode` in `--settings` | Applied |
 | `keybindings.json` of the person's | Loads with nothing passed |
 
-Not tried: a copied skill of the account's, which step 4 tries; macOS, Windows, a real account; `viewMode`, `verbose` and the other settings of section 1 one by one; a guard in a plugin of the skills folder.
+Not tried: macOS, Windows, a real account; `viewMode`, `verbose` and the other settings of section 1 one by one; a guard in a plugin of the skills folder.
 
 ### Trials of step 3
 
@@ -248,6 +255,18 @@ Not tried: a copied skill of the account's, which step 4 tries; macOS, Windows, 
 The server's guard again, with the server turned off in Claude Code, denied by the repository's `deniedMcpServers`, or left out of its `allowedMcpServers`; and a guard at an address that the repository's `allowedHttpHookUrls` does not have: each time the command ran, so rein names those guards as not working.
 
 Not tried: an installed plugin by the list; a team.
+
+### Trials of step 4
+
+2026-12-29, as for step 3. The person had a skill, a skill of the account in `skills/synced`, an agent and a command. One run each.
+
+| Copied | What the model was given |
+|---|---|
+| Nothing | None of the four |
+| For the person alone | All four, as `mine:<name>` |
+| For everyone | All four, under their own names |
+
+Not tried: an account skill from a real account, a copied server, macOS, Windows.
 
 ### Trials of step 7
 
