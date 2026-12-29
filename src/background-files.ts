@@ -71,11 +71,21 @@ function leftIn(folder: string): string[] {
   }
 }
 
-/** Deletes the files that no job of claude's folder names any more. Where the jobs cannot be read, every file stays. */
+const parses = (state: string): boolean => {
+  try {
+    JSON.parse(state);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Deletes the files that no job of claude's folder names any more. Where the jobs cannot all be read, every file stays. */
 export function removeGoneBackgroundFiles(claudeDir: string, env: NodeJS.ProcessEnv = process.env): void {
   const left = KINDS.flatMap((kind) => leftIn(backgroundFilesDir(claudeDir, kind, env)));
   const states = left.length > 0 ? jobs(claudeDir) : undefined;
-  if (!states) return;
+  // A state caught half written may be the one that names a file.
+  if (!states?.every(parses)) return;
   for (const file of left) {
     if (states.some((state) => names(state, file))) continue;
     try {

@@ -1,5 +1,5 @@
 /** The private files of a background session: kept while a job of Claude Code names them (ADR 0036, section 2). */
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { backgroundFilesDir, backgroundSessions, removeGoneBackgroundFiles } from '../src/background-files.js';
@@ -59,10 +59,14 @@ describe('the files of a background session', () => {
     mkdirSync(join(claudeDir, 'jobs', 'aaaa1111', 'state.json'), { recursive: true }); // A state that cannot be read.
     removeGoneBackgroundFiles(claudeDir);
     expect(existsSync(left)).toBe(true);
+    rmSync(join(claudeDir, 'jobs', 'aaaa1111'), { recursive: true });
+    write(join(claudeDir, 'jobs', 'aaaa1111', 'state.json'), '{"sessionId":'); // Half written.
+    removeGoneBackgroundFiles(claudeDir);
+    expect(existsSync(left)).toBe(true);
     // A job with no state yet names nothing.
-    mkdirSync(join(claudeDir, 'jobs', 'bbbb2222'));
-    write(join(claudeDir, 'jobs', 'aaaa1111', 'state.json', 'x'), '');
-    expect(existsSync(own)).toBe(true);
+    rmSync(join(claudeDir, 'jobs', 'aaaa1111', 'state.json'));
+    removeGoneBackgroundFiles(claudeDir);
+    expect([existsSync(own), existsSync(left)]).toEqual([true, false]);
   });
 
   it('name the conversations of the jobs that have them', () => {
