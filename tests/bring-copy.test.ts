@@ -130,6 +130,11 @@ describe('a copy for everyone', () => {
     const { draft, mine, repo, env, list } = world({ 'home/.claude/skills/kiwi/SKILL.md': 'Kiwi' });
     draft(SKILL, 'me').write();
     draft({ kind: 'skill', name: 'kiwi' }, 'me').write();
+    expect(draft(SKILL).dropped).toEqual([]);
+    // What the person changed in it goes with it, so the draft says so.
+    write(join(mine, 'skills/mango/SKILL.md'), 'Mine');
+    write(join(mine, 'skills/mango/deep/my-notes.md'), 'Added');
+    expect(draft(SKILL).dropped).toEqual(['SKILL.md', 'deep/my-notes.md']);
     expect(draft(SKILL).write()).toBeUndefined();
     expect(readdirSync(join(mine, 'skills'))).toEqual(['kiwi']);
     expect(list()).toEqual([['skill', 'kiwi', 'me'], ['skill', 'mango', 'everyone']]);
