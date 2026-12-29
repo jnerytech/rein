@@ -11,7 +11,7 @@ import { type FactsPorts, setupFacts } from './facts.js';
 import { heldKey, instructionNames, layerOf, MAINTAINER, maintainerPath, MAX_PLAN_BYTES, type PlanWorld, presentText, savePlan } from './plan.js';
 import { readPlanText } from './plan-text.js';
 
-const USAGE = 'Usage: rein setup facts | rein setup save, with the plan on standard input | rein setup show <all|persona> | rein setup show persona maintainer';
+const USAGE = 'Usage: rein setup facts | rein setup save, with the plan on standard input | rein setup show <all|persona> | rein setup show persona maintainer. Alone, rein setup is for the person, in a terminal of theirs';
 /** Set by rein in the session it opens for the setup: that rein waits for the session to end, and shows the plan by itself. */
 export const SETUP_SESSION_ENV = 'REIN_SETUP_SESSION';
 

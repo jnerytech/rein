@@ -1,0 +1,271 @@
+/**
+ * The person's yes to a setup that a session drafted (ADR 0033, section 4), in their terminal and never in a session. Any
+ * session with a shell can write the draft, so it is read once, checked whole again, and quoted: no line of it can pass for
+ * one of rein's. What gives power or reach is said right above the answers, in rein's own words.
+ */
+import { basename } from 'node:path';
+import { checkText, fieldsOf } from '../context-review.js';
+import { shownOps } from '../context-view.js';
+import type { Message } from '../message.js';
+import type { MenuTexts } from '../menu-texts.js';
+import { LANG_LABELS } from '../menu-language.js';
+import { quoted, wrapped, type Part, type Question } from '../question-screen.js';
+import { DEFAULT_TIER } from '../options.js';
+import { shown } from '../project.js';
+import { checkoutRoot } from '../locations.js';
+import { QUOTA_WINDOWS } from '../shared/quota.js';
+import { DEFAULT_DYNAMIC_MAX } from '../team/definition.js';
+import { escaped, hardChars, type Op, splitLines } from '../text-lines.js';
+import { type Applied, type ApplyPorts, applyPlan, changedSince, type PlannedFile, type Preview, previewPlan } from './apply.js';
+import { deletePlan, type PlannedSession, type PlannedTeam, type PlanWorld, readPlan, type SetupPlan } from './plan.js';
+
+type Texts = MenuTexts['setup'];
+
+export interface ReviewPorts extends ApplyPorts {
+  ask: <T extends string>(question: Question<T>) => Promise<T | 'leave' | 'cancel'>;
+  show: (message: Message) => void;
+  /** Whether what the plan starts is started after a yes: not where a team is coming back already. */
+  starts: boolean;
+}
+
+/** What came of the draft. `applied` has what the plan starts; after `stopped`, nothing is to be started. */
+export type Reviewed = { kind: 'none' | 'later' | 'deleted' | 'stopped' | 'cancel' } | { kind: 'applied'; plan: SetupPlan };
+
+const ROUNDS = 3;
+
+// ---- What the plan says, in rein's words ----
+
+type Lines<T> = { [K in keyof Required<T>]: (value: T[K]) => string };
+
+/** One line for each field of a team; a field with none does not compile. */
+const teamLines = (t: Texts, texts: MenuTexts): Lines<Omit<PlannedTeam, 'members'>> => ({
+  dynamic: (dynamic) => (dynamic ? t.recruits(dynamic.max ?? DEFAULT_DYNAMIC_MAX) : t.noRecruits),
+  lang: languageLine,
+  tier: (tier) => tier ?? t.byDefault(DEFAULT_TIER),
+  permission: (mode) => permissionLine(mode!, texts),
+  worktrees: (own = true) => (own ? t.ownFolders : t.sameFolder),
+  quota: (quota) => QUOTA_WINDOWS.flatMap((window) => (quota?.limits?.[window] === undefined ? [] : [t.limit(window, quota.limits[window])])).join(` ${t.and} `) || t.noLimit,
+});
+
+const sessionLines = (t: Texts, texts: MenuTexts): Lines<PlannedSession> => ({
+  persona: (persona) => persona ?? t.noPersona,
+  permission: (mode) => permissionLine(mode, texts),
+  model: (model) => model ?? t.unset,
+  effort: (effort) => effort ?? t.unset,
+});
+
+const languageLine = (lang: string | undefined): string => (lang === undefined ? 'English' : (LANG_LABELS[lang] ?? lang));
+const permissionLine = (mode: PlannedSession['permission'], texts: MenuTexts): string => `${mode}: ${texts.session.permissionHints[mode]}`;
+
+/** The lines of the plan, name and value. */
+function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts): string[] {
+  const rows: [string, string][] = [];
+  const { fields } = t;
+  if (plan.team) {
+    const { name, def } = plan.team;
+    const line = teamLines(t, texts);
+    rows.push(
+      [fields.team, `${name}: ${def.members.map((member) => member.persona).join(', ') || '-'}`],
+      [fields.recruit, line.dynamic(def.dynamic)],
+      [fields.lang, line.lang(def.lang)],
+      [fields.tier, line.tier(def.tier)],
+      [fields.permission, line.permission(def.permission)],
+      [fields.worktrees, line.worktrees(def.worktrees)],
+      [fields.limit, line.quota(def.quota)],
+    );
+  }
+  if (plan.single) {
+    const line = sessionLines(t, texts);
+    const { persona, permission, model, effort } = plan.single;
+    rows.push(
+      [fields.session, line.persona(persona)],
+      [fields.lang, languageLine(plan.lang)],
+      [fields.permission, line.permission(permission)],
+      [fields.model, line.model(model)],
+      [fields.effort, line.effort(effort)],
+    );
+  }
+  if (plan.storage) {
+    const git = { true: t.tracked, false: t.ignored }[String(plan.gitTracked)] ?? '';
+    rows.push([fields.files, `${t.filesIn[plan.storage]}${git}`]);
+  }
+  const wide = Math.max(0, ...rows.map(([name]) => name.length)) + 3;
+  return rows.flatMap(([name, value]) => wrapped(`${name.padEnd(wide)}${value}`));
+}
+
+/** What raises power or reach, whatever the model told the person before. */
+function powerLines({ plan, files, team, storage }: Preview, t: Texts, cwd: string): string[] {
+  const lines: string[] = [];
+  const mode = plan.team?.def.permission ?? plan.single?.permission;
+  const acts = mode && t.power[mode]?.(plan.team !== undefined);
+  if (acts) lines.push(acts);
+  if (plan.team && !plan.team.def.quota) lines.push(t.unlimited);
+  if (plan.team?.def.dynamic) lines.push(t.addsMembers(plan.team.def.dynamic.max ?? DEFAULT_DYNAMIC_MAX));
+  if (team?.replaces) lines.push(t.replacesTeam(pathOf(team.path, cwd)));
+  if (storage?.moves.length) lines.push(t.moves(storage.moves.length));
+  const seen = [...(storage ? [storage] : []), ...files, ...(team ? [team] : [])].filter((file) => file.isSeen).map((file) => pathOf(file.path, cwd));
+  if (seen.length) lines.push(t.gitSees(seen.length, seen.join(', ')));
+  return lines.flatMap((line) => wrapped(`! ${line}`));
+}
+
+const pathOf = (path: string, cwd: string): string => shown(checkoutRoot(cwd), path);
+
+// ---- The texts of the plan ----
+
+/** A line as the screen quotes it; one with a character that does not show has it written out. */
+const readable = (line: string): string => (hardChars(line).length ? escaped(line) : line);
+
+/** A line of a change, with its number in the new text when it comes in. */
+function changeRow(op: Op | undefined): { line: string; at?: number } {
+  if (!op) return { line: '…' };
+  const line = `${op.t} ${readable(op.line)}`;
+  return op.t === '+' ? { line, at: op.at } : { line };
+}
+
+/** The text of a file, quoted: whole when it is new, else what changes, the lines that need a second look marked. */
+function fileLines(file: PlannedFile, t: Texts, texts: MenuTexts, cwd: string): { lines: string[]; isFlagged: boolean } {
+  const path = pathOf(file.path, cwd);
+  const { ops, findings } = checkText(file.before, file.text);
+  const flags = new Set(findings.flags.map((flag) => flag.n));
+  const title = wrapped(file.isPersona ? t.maintainer : t.context(file.name));
+  if (file.before !== undefined && ops.every((op) => op.t === ' ')) return { lines: ['', ...title, ...wrapped(t.sameText(path))], isFlagged: false };
+  const isNew = file.before === undefined;
+  const rows = isNew ? splitLines(file.text).map((line, i) => ({ line: readable(line), at: i + 1 })) : shownOps(ops).map((op) => changeRow(op));
+  const marked = new Set(rows.flatMap(({ at }, i) => (at !== undefined && flags.has(at) ? [i + 1] : [])));
+  return {
+    lines: [
+      '',
+      ...title,
+      ...wrapped(isNew ? t.newFile(path) : t.changedFile(path)),
+      ...quoted(rows.map(({ line }) => line).join('\n'), t.empties, marked),
+      ...(file.isStale ? wrapped(t.stale) : []),
+      ...(file.isPersona ? wrapped(texts.contextReview.personaFields(fieldsOf(file.text).values.map(([name, value]) => `${name} ${escaped(value)}`).join(', '))) : []),
+    ],
+    isFlagged: marked.size > 0,
+  };
+}
+
+/** The whole plan, printed above the question when it does not fit, and what gives power or reach, which is always in it. */
+function screenOf(preview: Preview, t: Texts, texts: MenuTexts, cwd: string, isAgain: boolean): Part[] {
+  const files = preview.files.map((file) => fileLines(file, t, texts, cwd));
+  const project = basename(checkoutRoot(cwd));
+  const lines = [
+    ...wrapped(t.title(project)),
+    '',
+    ...fieldLines(preview, t, texts),
+    ...files.flatMap((file) => file.lines),
+    ...(files.some((file) => file.isFlagged) ? ['', ...wrapped(t.flagged)] : []),
+  ];
+  const power = powerLines(preview, t, cwd);
+  return [
+    ...(isAgain ? [...wrapped(`! ${t.changed}`), ''] : []),
+    { lines, above: wrapped(t.above(project, lines.length)).join('\n') },
+    ...(power.length ? ['', ...power] : []),
+    '',
+    t.question,
+  ];
+}
+
+// ---- The questions ----
+
+function applyLabel({ team, single }: SetupPlan, t: Texts, starts: boolean): string {
+  if (starts && team) return t.applyTeam;
+  return starts && single ? t.applySession : t.apply;
+}
+
+/** Private files that git would see from now on: a yes of its own, for each project. */
+async function askShare({ storage }: Preview, t: Texts, cwd: string, ports: ReviewPorts): Promise<string[] | 'cancel'> {
+  const exposed = storage?.exposed ?? [];
+  if (!exposed.length) return [];
+  const names = quoted(exposed.map(({ from, to }) => `${pathOf(from, cwd)} -> ${pathOf(to, cwd)}`).join('\n'), t.empties);
+  const answer = await ports.ask<'yes' | 'no'>({
+    parts: [...wrapped(t.share), '', { lines: names, above: t.share }],
+    options: [{ value: 'yes', label: t.shareYes }, { value: 'no', label: t.shareNo }],
+    initialValue: 'no',
+    keys: t.keys,
+  });
+  if (answer === 'cancel') return 'cancel';
+  return answer === 'yes' ? exposed.map(({ from }) => from) : [];
+}
+
+/** The draft rein cannot show, or cannot apply now: it can only go, or stay. */
+async function askUnusable(parts: readonly string[], raw: string | undefined, world: PlanWorld, ports: ReviewPorts): Promise<Reviewed> {
+  const t = ports.texts.setup;
+  const answer = await ports.ask<'delete' | 'later'>({
+    parts,
+    options: [{ value: 'delete', label: t.delete }, { value: 'later', label: t.later, hint: t.laterHint }],
+    initialValue: 'later',
+    keys: t.keys,
+  });
+  return answer === 'delete' ? deleted(world, raw, ports) : { kind: answer === 'cancel' ? 'cancel' : 'later' };
+}
+
+function deleted(world: PlanWorld, raw: string | undefined, { show, texts }: ReviewPorts): Reviewed {
+  const isGone = deletePlan(world, raw);
+  show(isGone ? { mark: 'done', title: texts.setup.deleted } : { mark: 'attention', title: texts.setup.newer });
+  return { kind: isGone ? 'deleted' : 'later' };
+}
+
+/** What was written, and what stopped it. */
+function sayApplied({ written, storageLines, stopped }: Applied, world: PlanWorld, { show, texts }: ReviewPorts): void {
+  const t = texts.setup;
+  // The words of `rein project store`, which start as a line of a command does.
+  const moved = storageLines.map((line) => line.replace(/^rein: /, ''));
+  const rows = written.map((path) => ({ cells: [pathOf(path, world.cwd)] }));
+  if (!stopped) return show({ mark: 'done', title: t.done(basename(checkoutRoot(world.cwd))), rows, text: moved });
+  show({
+    mark: 'failed',
+    title: t.stopped(pathOf(stopped.at, world.cwd)),
+    rows,
+    text: [stopped.why ?? t.changedNow, ...moved, written.length || storageLines.length ? t.written : t.nothingWritten, stopped.isKept ? t.rest : t.whole],
+    next: [{ say: t.again, commands: ['rein setup'] }],
+  });
+}
+
+/** Writes what was on the screen, and says what came of it. */
+function carryOut(preview: Preview, share: readonly string[], raw: string, world: PlanWorld, ports: ReviewPorts): Reviewed {
+  const applied = applyPlan(preview, world, ports, share);
+  // Before it is said, so that a stop in between does not offer again what is done.
+  if (!applied.stopped) deletePlan(world, raw);
+  sayApplied(applied, world, ports);
+  return applied.stopped ? { kind: 'stopped' } : { kind: 'applied', plan: preview.plan };
+}
+
+/** Asks about a plan that can be applied. `changed`: what is there is no longer what the person saw. */
+async function askPlan(preview: Preview, raw: string, isAgain: boolean, world: PlanWorld, ports: ReviewPorts): Promise<Reviewed | { changed: ReturnType<typeof previewPlan> }> {
+  const { texts, starts } = ports;
+  const t = texts.setup;
+  const { plan } = preview;
+  const answer = await ports.ask<'apply' | 'delete' | 'later'>({
+    parts: screenOf(preview, t, texts, world.cwd, isAgain),
+    options: [{ value: 'apply', label: applyLabel(plan, t, starts) }, { value: 'delete', label: t.delete }, { value: 'later', label: t.later, hint: t.laterHint }],
+    initialValue: 'later',
+    keys: t.keys,
+  });
+  if (answer === 'delete') return deleted(world, raw, ports);
+  if (answer !== 'apply') return { kind: answer === 'cancel' ? 'cancel' : 'later' };
+  const share = await askShare(preview, t, world.cwd, ports);
+  if (share === 'cancel') return { kind: 'cancel' };
+  // The yes was to what was on the screen.
+  const now = previewPlan(plan, world, ports);
+  if ('reason' in now || changedSince(preview, now)) return { changed: now };
+  return carryOut(preview, share, raw, world, ports);
+}
+
+/** Shows the draft of this project, takes the person's answer and carries it out. */
+export async function reviewPlan(world: PlanWorld, ports: ReviewPorts): Promise<Reviewed> {
+  const t = ports.texts.setup;
+  const project = basename(checkoutRoot(world.cwd));
+  const draft = readPlan(world);
+  if (!draft) return { kind: 'none' };
+  if ('problems' in draft) return askUnusable(wrapped(t.invalid(project)), draft.raw, world, ports);
+  let preview = previewPlan(draft.plan, world, ports);
+  for (let round = 0; round < ROUNDS; round++) {
+    if ('reason' in preview) return askUnusable([...wrapped(t.blocked(project)), ...wrapped(preview.reason)], draft.raw, world, ports);
+    const answered = await askPlan(preview, draft.raw, round > 0, world, ports);
+    if (!('changed' in answered)) return answered;
+    preview = answered.changed;
+  }
+  ports.show({ mark: 'attention', title: t.changedAgain });
+  return { kind: 'later' };
+}

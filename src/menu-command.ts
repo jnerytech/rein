@@ -21,6 +21,7 @@ import { runRead } from './read/command.js';
 import { openSessionProject } from './session-project.js';
 import { askRepositoryServers, repositoryPersonas } from './repo-only.js';
 import { checkSoloProject, keepRepoOnly, noteRepoOnly, resumeById, sayNewer, soloProfile } from './solo-command.js';
+import { openWaitingSetup } from './setup-command.js';
 import { soloSession } from './solo-notes.js';
 import { carryOutChoice } from './team/index.js';
 import { projectRuns } from './team/active-runs.js';
@@ -79,6 +80,8 @@ export async function interactiveCommand(parsed: ActionOf<'interactive'>, catalo
   const language = menuLanguage(parsed.lang);
   if (language.notice) printErr(`rein: ${language.notice}`);
   sayNewer(language.texts);
+  const waiting = await openWaitingSetup(language, catalog, bin, parsed.profile);
+  if (waiting !== 'go on') return;
   let result = await runInteractive(catalog, bin, process.cwd(), { language, profile: parsed.profile });
   while (result.startTeam) {
     const team = await runTeamMenu(catalog, process.cwd(), { back: true, language });

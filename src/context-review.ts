@@ -373,12 +373,12 @@ export function askBeforeSection(text: string): string[] | undefined {
 }
 
 /** The fields of a persona as rein reads them: what the model, effort, workspace and tier lines come to. */
-interface Fields {
+export interface Fields {
   values: [name: string, value: string][];
   invalid: string[];
 }
 
-function fieldsOf(text: string): Fields {
+export function fieldsOf(text: string): Fields {
   const parsed = parsePersonaFile(text);
   const tuning = (model: string | undefined, effort: string | undefined): string => `${model ?? 'default'} ${effort ?? 'default'}`;
   const values: Fields['values'] = [

@@ -17,7 +17,7 @@ import { nearCommand } from '../near-command.js';
 import { keyLine } from '../notes.js';
 import { DEFAULT_LANG, EFFORT_LEVELS, isEffort, isPermissionMode, isTier, PERMISSION_MODES, type PermissionMode, TIERS } from '../options.js';
 import { ALL_COMPLEMENT, complementNames, CREATOR, hasHeader, LEAD_PERSONA, parsePersonaFile, type PersonaCatalog, privatePersonaDir, projectPersonaDir } from '../personas.js';
-import { contextFiles, lookupProject, projectKeyDir } from '../project.js';
+import { contextFiles, isProject, lookupProject, projectKeyDir } from '../project.js';
 import { configPathProblem, reinPathProblem } from '../rein-path.js';
 import { refused } from '../say.js';
 import { clean } from '../shared/clean-text.js';
@@ -308,6 +308,7 @@ function checkTeam(value: unknown, lang: unknown, world: PlanWorld, personas: Re
 /** Where the files of the project go, and whether git sees them. */
 function checkFiles({ storage, gitTracked }: Fields, world: PlanWorld, say: Say): void {
   if (storage !== undefined && !isStorageMode(storage)) say('files', oneOf(['repo', 'private']));
+  if (storage === 'repo' && !isProject(world.cwd)) say('files', 'This folder has no git repository, so there is nowhere to keep them in one: files: private, or git init first.');
   if (gitTracked === undefined) return;
   if (typeof gitTracked !== 'boolean') say('git', YES_NO);
   else if (storage !== 'repo') say('git', 'It goes only with files: repo.');
@@ -327,6 +328,8 @@ export function checkPlan(value: unknown, world: PlanWorld): PlanProblem[] {
   unknownFields(value, PARTS, '', say);
   if (Object.keys(value).length === 1) say('plan', 'It changes nothing.');
   if (lang !== undefined && !isLanguage(lang)) say('language', `${quoted(lang)} is not a language, as in en or pt-BR.`);
+  // It is the language of the sessions the plan opens: alone it would be shown and change nothing.
+  if (lang !== undefined && team === undefined && single === undefined) say('language', 'It goes only with a kind: team or single.');
   checkFiles(value, world, say);
   const personas = new Set([...plannedPersonas(world.catalog), ...(maintainer === undefined ? [] : [MAINTAINER])]);
   const layer = layerOf(world, isStorageMode(storage) ? storage : undefined);
@@ -364,20 +367,28 @@ export function savePlan(plan: SetupPlan, world: Pick<PlanWorld, 'cwd' | 'env'>)
 /** Whether a draft waits, valid or not. */
 export const hasPlan = (world: Pick<PlanWorld, 'cwd' | 'env'>): boolean => lstatSync(planFile(world), { throwIfNoEntry: false }) !== undefined;
 
-/** The draft, read once and checked whole: undefined with none, and `problems` for a file that is no plan rein would show. */
-export function readPlan(world: PlanWorld): { plan: SetupPlan } | { problems: PlanProblem[] } | undefined {
+/**
+ * The draft, read once and checked whole: undefined with none, and `problems` for a file that is no plan rein would show.
+ * `raw` is what was read, for `deletePlan`.
+ */
+export function readPlan(world: PlanWorld): { plan: SetupPlan; raw: string } | { problems: PlanProblem[]; raw?: string } | undefined {
   const read = safeRead(planFile(world), MAX_PLAN_BYTES);
   if ('unreadable' in read) return read.unreadable === 'missing' ? undefined : { problems: [{ at: 'plan', text: 'It is not a file rein reads.' }] };
   let value: unknown;
   try {
     value = JSON.parse(read.text);
   } catch {
-    return { problems: [{ at: 'plan', text: 'It is not JSON.' }] };
+    return { problems: [{ at: 'plan', text: 'It is not JSON.' }], raw: read.text };
   }
   const problems = checkPlan(value, world);
-  return problems.length ? { problems } : { plan: value as SetupPlan };
+  return problems.length ? { problems, raw: read.text } : { plan: value as SetupPlan, raw: read.text };
 }
 
-export const deletePlan = (world: Pick<PlanWorld, 'cwd' | 'env'>): void => {
-  if (hasPlan(world)) removeFile(planFile(world));
-};
+/** Deletes the draft that was read as `raw`: one that a session kept meanwhile stays. False when it did. */
+export function deletePlan(world: Pick<PlanWorld, 'cwd' | 'env'>, raw: string | undefined): boolean {
+  const file = planFile(world);
+  const now = safeRead(file, MAX_PLAN_BYTES);
+  if ('text' in now ? now.text !== raw : raw !== undefined && now.unreadable !== 'missing') return false;
+  if (hasPlan(world)) removeFile(file);
+  return true;
+}

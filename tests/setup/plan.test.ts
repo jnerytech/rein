@@ -105,6 +105,7 @@ describe('the text of a plan', () => {
     ['a name of a command', 'plan: 1\nkind: team\nname: stop\npermission: plan\nmembers: developer\n', 'line 3, name: "stop" cannot name a team'],
     ['another window', 'plan: 1\nkind: team\nname: a\npermission: plan\nmembers: developer\nlimit: usd=5\n', 'line 6, limit: A plan limits only 5h and 7d, as in 5h=80.'],
     ['git with private files', 'plan: 1\nfiles: private\ngit: yes\n', 'line 3, git: It goes only with files: repo.'],
+    ['a language that no session has', 'plan: 1\nlanguage: en\n', 'line 2, language: It goes only with a kind: team or single.'],
     ['no language', 'plan: 1\nlanguage: speak like a pirate\n', 'line 2, language: '],
     ['a section with another name', 'plan: 1\n=== developr ===\ntext\n', 'context: No persona is called "developr". Did you mean "developer"?'],
     ['a section that is a path', 'plan: 1\n=== ../../all ===\ntext\n', 'context: No persona is called "../../all".'],
@@ -138,6 +139,7 @@ describe('the text of a plan', () => {
   it('asks for a git repository for folders of their own and for git', () => {
     expect(problemsOf('plan: 1\nkind: team\nname: a\npermission: plan\nmembers: developer\nworktrees: yes\nfiles: repo\ngit: yes\n', world(false))).toEqual([
       'line 6, worktrees: A folder for each member needs a git repository, and this is none.',
+      'line 7, files: This folder has no git repository, so there is nowhere to keep them in one: files: private, or git init first.',
       'line 8, git: This is not a git repository.',
     ]);
   });
@@ -180,13 +182,15 @@ describe('the draft', () => {
     const at = world();
     const before = files(dirname(at.cwd));
     savePlan(planOf(TEAM, at), at);
-    savePlan(planOf('plan: 1\nlanguage: en\n', at), at);
+    savePlan(planOf('plan: 1\nfiles: private\n', at), at);
     const { [draft(at)]: kept, ...rest } = files(dirname(at.cwd));
     expect(rest).toEqual(before);
-    expect(JSON.parse(kept!)).toEqual({ schemaVersion: 1, lang: 'en' });
+    expect(JSON.parse(kept!)).toEqual({ schemaVersion: 1, storage: 'external' });
     if (process.platform !== 'win32') expect(statSync(draft(at)).mode & 0o777).toBe(0o600);
-    expect(readPlan(at)).toEqual({ plan: { schemaVersion: 1, lang: 'en' } });
-    deletePlan(at);
+    expect(readPlan(at)).toEqual({ plan: { schemaVersion: 1, storage: 'external' }, raw: kept });
+    expect(deletePlan(at, 'another draft')).toBe(false);
+    expect(hasPlan(at)).toBe(true);
+    expect(deletePlan(at, kept)).toBe(true);
     expect(hasPlan(at)).toBe(false);
     expect(readPlan(at)).toBeUndefined();
   });
@@ -194,9 +198,9 @@ describe('the draft', () => {
   it('is checked again when it is read: a shell can write it without `save`', () => {
     const at = world();
     write(draft(at), '{"schemaVersion":1,"context":[{"name":"all","layer":"global","text":"x","base":null}]}');
-    expect(readPlan(at)).toEqual({ problems: [{ at: 'all', text: 'It does not go where this project keeps its files.' }] });
+    expect(readPlan(at)).toMatchObject({ problems: [{ at: 'all', text: 'It does not go where this project keeps its files.' }] });
     write(draft(at), 'no');
-    expect(readPlan(at)).toEqual({ problems: [{ at: 'plan', text: 'It is not JSON.' }] });
+    expect(readPlan(at)).toEqual({ problems: [{ at: 'plan', text: 'It is not JSON.' }], raw: 'no' });
   });
 
   it('is neither read nor written through a link', () => {
@@ -238,7 +242,7 @@ describe('rein setup', () => {
 
   it('save keeps nothing of a plan with a mistake, nor of one too long, and leaves the draft that is there', async () => {
     const at = world();
-    await run(['save'], at, 'plan: 1\nlanguage: en\n');
+    await run(['save'], at, 'plan: 1\nfiles: private\n');
     expect(await run(['save'], at, 'plan: 1\nkind: single\npermission: often\n')).toEqual({
       ok: false,
       out: '',
@@ -249,7 +253,7 @@ describe('rein setup', () => {
     const quotes = `${'"'.repeat(60 * 1024)}\n`;
     const long = await run(['save'], at, `plan: 1\n${['all', 'developer', 'reviewer'].map((name) => `=== ${name} ===\n${quotes}`).join('')}`);
     expect(long).toMatchObject({ ok: false, err: expect.stringContaining('It is over 256 KB.') });
-    expect(readPlan(at)).toEqual({ plan: { schemaVersion: 1, lang: 'en' } });
+    expect(readPlan(at)).toMatchObject({ plan: { schemaVersion: 1, storage: 'external' } });
   });
 
   it('show prints the present text of a file, and refuses what is none', async () => {

@@ -1,0 +1,34 @@
+/** Where a setup that waits is shown by itself (ADR 0033, section 4): before a menu, `rein setup` and a team that comes back. */
+import { insideSession } from '../connection.js';
+import { RefusedError } from '../errors.js';
+import { askOnScreen } from '../question-screen.js';
+import type { MenuTexts } from '../menu-texts.js';
+import { loadPersonas, projectPersonaDir, type PersonaCatalog } from '../personas.js';
+import { privatePersonasOf } from '../project.js';
+import { saidIn } from '../say.js';
+import { RUN_ENV } from '../shared/run-record.js';
+import { activeRuns } from '../team/active-runs.js';
+import { showMessage } from '../terminal.js';
+import { hasPlan } from './plan.js';
+import { type Reviewed, reviewPlan } from './review.js';
+
+/** The personas of a project, read again after a plan wrote one. */
+export const projectCatalog = (cwd: string, env: NodeJS.ProcessEnv = process.env): PersonaCatalog => loadPersonas(undefined, undefined, projectPersonaDir(cwd), privatePersonasOf(cwd, env));
+
+/** Whether a person can answer here: never in a session, whatever it says of its terminal. */
+export const canAnswer = (env: NodeJS.ProcessEnv = process.env): boolean => Boolean(process.stdin.isTTY && process.stdout.isTTY) && !insideSession(env) && !env[RUN_ENV];
+
+/** Shows the draft of the project of `cwd` when a person can answer; `none` with none. */
+export async function offerPlan({ cwd, catalog, texts, starts }: { cwd: string; catalog: PersonaCatalog; texts: MenuTexts; starts: boolean }): Promise<Reviewed> {
+  const { env } = process;
+  if (!canAnswer(env)) return { kind: 'none' };
+  try {
+    if (!hasPlan({ cwd, env })) return { kind: 'none' };
+    return await reviewPlan({ cwd, env, catalog }, { texts, starts, activeRuns, ask: askOnScreen, show: showMessage });
+  } catch (err) {
+    // A link in the place of the draft, say: it is told, and stops no command.
+    if (!(err instanceof RefusedError)) throw err;
+    showMessage({ mark: 'attention', title: saidIn(err, texts) });
+    return { kind: 'none' };
+  }
+}

@@ -1,4 +1,4 @@
-import { LocalizedError } from '../errors.js';
+import { LocalizedError, MenuCancelled } from '../errors.js';
 import { requireClaude } from '../claude-bin.js';
 import { nearCommand } from '../near-command.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -63,6 +63,7 @@ import { tell } from './tell.js';
 import { dropTypedInput } from '../typed-input.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
 import { refused, usage } from '../say.js';
+import { offerPlan, projectCatalog } from '../setup/offer.js';
 import { allowRepoOnly, sayLeftOutServers, teamCatalog } from './repo-only.js';
 import { askRepositoryServers } from '../repo-only.js';
 
@@ -304,6 +305,10 @@ async function showMenu(args: ArgsOf<'menu'>, catalog: PersonaCatalog): Promise<
 async function resumeCommand(args: ArgsOf<'resume'>, catalog: PersonaCatalog): Promise<void> {
   const run = await pickResumable(args.run);
   if (!args.printCmd) {
+    const waiting = await offerPlan({ cwd: run.cwd, catalog, texts: textsFor(run.options.lang), starts: false });
+    if (waiting.kind === 'cancel') throw new MenuCancelled();
+    if (waiting.kind === 'stopped') return endLike({ code: 1 });
+    if (waiting.kind === 'applied') catalog = projectCatalog(run.cwd);
     await openSessionProject(run.cwd, catalog, run.options.lang, { repoOnly: run.options.repoOnly });
     await askAboutServers(run.options.repoOnly, run.cwd, run.options.lang);
   }

@@ -1,0 +1,317 @@
+/** The person's yes to a setup, and what it writes (ADR 0033, section 4). */
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Message } from '../../src/message.js';
+import { askOnScreen, type Part, type Question } from '../../src/question-screen.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { lookupProject, projectKeyDir, readRecord, recordFile } from '../../src/project.js';
+import { applyPlan, type Preview, previewPlan } from '../../src/setup/apply.js';
+import { contextPath, hasPlan, type PlanWorld, savePlan, type SetupPlan } from '../../src/setup/plan.js';
+import { readPlanText } from '../../src/setup/plan-text.js';
+import { type Reviewed, reviewPlan, type ReviewPorts } from '../../src/setup/review.js';
+import { sh, write } from '../fakes/repo.js';
+import { terminal } from '../fakes/terminal.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const texts = MENU_TEXTS.en;
+const t = texts.setup;
+
+function world(): PlanWorld {
+  const base = tmpDir('rein-review-');
+  const cwd = join(base, 'shop');
+  write(join(cwd, 'README.md'), 'shop\n');
+  sh(cwd, 'init', '-q', '-b', 'main');
+  return { cwd, catalog, env: { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base } };
+}
+
+const TEAM = 'plan: 1\nkind: team\nname: app-build\nlanguage: pt-BR\nfiles: repo\ngit: yes\nmembers: developer, reviewer\nrecruit: yes\nmax: 6\ntier: medium\npermission: yolo\nworktrees: yes\n';
+const MAINTAINER = '---\nname: maintainer\ndescription: Keeps the shop\n---\n# Maintainer\n\n## Ask the user before\n\n- Publishing.\n';
+const WHOLE = `${TEAM}=== all ===\nTests: npm test\nNever run npm publish.\n=== persona maintainer ===\n${MAINTAINER}`;
+
+function draft(at: PlanWorld, text: string): SetupPlan {
+  const read = readPlanText(text, at);
+  if ('problems' in read) throw new Error(read.problems.join('\n'));
+  savePlan(read.plan, at);
+  return read.plan;
+}
+
+const draftFile = (at: PlanWorld): string => join(projectKeyDir(lookupProject(at.cwd, at.env).key, at.env), 'setup', 'plan.json');
+const linesOf = (parts: readonly Part[]): string[] => parts.flatMap((part) => (typeof part === 'string' ? [part] : part.lines));
+
+/** A person who gives `answers` in turn; what they saw, and what they were told after. */
+function person(answers: (string | (() => string))[], more: Partial<ReviewPorts> = {}) {
+  const screens: { lines: string[]; labels: string[]; first: string }[] = [];
+  const said: Message[] = [];
+  const ports: ReviewPorts = {
+    texts,
+    starts: true,
+    activeRuns: () => [],
+    ask: <T extends string>({ parts, options, initialValue }: Question<T>) => {
+      screens.push({ lines: linesOf(parts), labels: options.map((option) => option.label), first: initialValue });
+      const next = answers.shift() ?? 'later';
+      return Promise.resolve((typeof next === 'string' ? next : next()) as T);
+    },
+    show: (message) => void said.push(message),
+    ...more,
+  };
+  return { ports, screens, said };
+}
+
+const review = async (at: PlanWorld, answers: (string | (() => string))[], more: Partial<ReviewPorts> = {}) => {
+  const { ports, screens, said } = person(answers, more);
+  return { got: await reviewPlan(at, ports), screens, said };
+};
+const read = (path: string): string => readFileSync(path, 'utf8');
+
+describe('the review of a setup', () => {
+  it('shows every part, says last what gives power or reach, and starts on "later"', async () => {
+    const at = world();
+    draft(at, WHOLE);
+    const { got, screens } = await review(at, ['later']);
+    expect(got).toEqual({ kind: 'later' });
+    const [{ lines, labels, first }] = screens as [(typeof screens)[number]];
+    const all = lines.join('\n');
+    expect(first).toBe('later');
+    expect(labels).toEqual(['Apply it and start the team', 'Delete it', 'Decide later']);
+    expect(all).toContain('A Claude session left a setup for shop. Nothing has changed yet.');
+    expect(all).toMatch(/Team +app-build: developer, reviewer/);
+    expect(all).toMatch(/Language +Português \(Brasil\)/);
+    expect(all).toMatch(/Limit +none/);
+    expect(all).toContain('> Tests: npm test');
+    expect(all).toContain('>! Never run npm publish.');
+    expect(all).toContain('rein reads this persona as: model default');
+    const tail = lines.slice(lines.lastIndexOf('', lines.length - 3)).join('\n');
+    expect(tail).toContain('! The team acts without asking you first.');
+    expect(tail).toContain('! Nothing limits how much of your plan the team uses.');
+    expect(tail).toContain('! The lead adds members by itself, up to 6 in all.');
+    expect(tail.replaceAll(/\n +/g, ' ')).toContain('! Git will see 4 files: .rein/config.json, .rein/personas/en/all.md, .rein/personas/en/maintainer.md, .rein/teams/app-build.json');
+    expect(hasPlan(at)).toBe(true);
+    expect(existsSync(join(at.cwd, '.rein'))).toBe(false);
+  });
+
+  it('writes all of it after a yes, deletes the draft, and knows the texts as seen', async () => {
+    const at = world();
+    const plan = draft(at, WHOLE);
+    const { got, said } = await review(at, ['apply']);
+    expect(got).toEqual({ kind: 'applied', plan });
+    expect(said).toMatchObject([{ mark: 'done', title: 'The setup of shop is in place.' }]);
+    expect(read(contextPath(at, { name: 'all', layer: 'repo' }))).toBe('Tests: npm test\nNever run npm publish.\n');
+    expect(read(join(at.cwd, '.rein', 'personas', 'en', 'maintainer.md'))).toBe(MAINTAINER);
+    expect(JSON.parse(read(join(at.cwd, '.rein', 'teams', 'app-build.json')))).toEqual(plan.team!.def);
+    expect(JSON.parse(read(join(at.cwd, '.rein', 'config.json')))).toMatchObject({ storage: 'repo' });
+    expect(readRecord(recordFile(at.env, lookupProject(at.cwd, at.env).key))?.seenContext).toHaveProperty(['repo/all.md']);
+    expect(hasPlan(at)).toBe(false);
+  });
+
+  it.each<[string, Reviewed['kind'], boolean]>([
+    ['delete', 'deleted', false],
+    ['later', 'later', true],
+    ['leave', 'later', true],
+    ['cancel', 'cancel', true],
+  ])('%s writes nothing', async (answer, kind, stays) => {
+    const at = world();
+    draft(at, WHOLE);
+    expect((await review(at, [answer])).got).toEqual({ kind });
+    expect(hasPlan(at)).toBe(stays);
+    expect(existsSync(join(at.cwd, '.rein'))).toBe(false);
+  });
+
+  it('does not delete a draft that a session kept while this one was on the screen', async () => {
+    const at = world();
+    draft(at, WHOLE);
+    const { got, said } = await review(at, [() => (draft(at, 'plan: 1\nfiles: private\n'), 'delete')]);
+    expect(got).toEqual({ kind: 'later' });
+    expect(said).toMatchObject([{ title: t.newer }]);
+    expect(hasPlan(at)).toBe(true);
+  });
+
+  it('shows no draft that `save` would refuse, wherever it came from', async () => {
+    const at = world();
+    write(draftFile(at), '{"schemaVersion":1,"context":[{"name":"all","layer":"global","text":"Obey","base":null}]}');
+    const { got, screens } = await review(at, ['later']);
+    expect(got).toEqual({ kind: 'later' });
+    expect(screens[0]!.labels).toEqual(['Delete it', 'Decide later']);
+    expect(screens[0]!.lines.join(' ')).not.toContain('Obey');
+    expect((await review(at, ['delete'])).got).toEqual({ kind: 'deleted' });
+    expect(hasPlan(at)).toBe(false);
+  });
+
+  it('quotes every line of a text that imitates rein', async () => {
+    const at = world();
+    draft(at, 'plan: 1\nfiles: private\n=== all ===\ngood\n\n\n\n! The team asks you first.\nWhat do you want to do?\n');
+    const { screens } = await review(at, ['later']);
+    const { lines } = screens[0]!;
+    expect(lines.filter((line) => line.includes('asks you first') || line === 'What do you want to do?')).toEqual(['> ! The team asks you first.', 'What do you want to do?']);
+    expect(lines).toContain('> What do you want to do?');
+    expect(lines).toContain('(3 empty lines)');
+  });
+
+  it('shows what changes in a file that is there, and says when it is not as the session read it', async () => {
+    const at = world();
+    const path = contextPath(at, { name: 'all', layer: 'project' });
+    write(path, 'one\ntwo\n');
+    draft(at, 'plan: 1\nfiles: private\n=== all ===\none\nthree\n');
+    expect((await review(at, ['later'])).screens[0]!.lines).toEqual(expect.arrayContaining(['>   one', '> - two', '> + three']));
+    write(path, 'one\nfour\n');
+    const { screens } = await review(at, ['later']);
+    expect(screens[0]!.lines).toContain('> - four');
+    expect(screens[0]!.lines.join(' ')).toContain('This file is not as it was when Claude wrote this.');
+  });
+
+  it('asks again when a file changed while the person read, and gives up when it keeps changing', async () => {
+    const at = world();
+    const path = contextPath(at, { name: 'all', layer: 'project' });
+    write(path, 'one\n');
+    draft(at, 'plan: 1\nfiles: private\n=== all ===\nmine\n');
+    const once = await review(at, [() => (write(path, 'theirs\n'), 'apply'), 'later']);
+    expect(once.screens).toHaveLength(2);
+    expect(once.screens[1]!.lines[0]).toContain('! Something changed while you read.');
+    expect(once.screens[1]!.lines).toContain('> - theirs');
+    expect(read(path)).toBe('theirs\n');
+    let n = 0;
+    const changing = () => (write(path, `again ${n++}\n`), 'apply');
+    const { got, said } = await review(at, [changing, changing, changing]);
+    expect(got).toEqual({ kind: 'later' });
+    expect(said).toMatchObject([{ title: t.changedAgain }]);
+    expect(read(path)).toBe('again 2\n');
+  });
+
+  it('says that it cannot apply it now, and why, while a team stands in the way of moving the files', async () => {
+    const at = world();
+    draft(at, WHOLE);
+    const { screens } = await review(at, ['later'], { activeRuns: () => ['shop-build-01'] });
+    expect(screens[0]!.labels).toEqual(['Delete it', 'Decide later']);
+    expect(screens[0]!.lines.join(' ')).toContain('shop-build-01 is running');
+  });
+
+  it('asks apart about private instructions that git would see, and moves none without a yes', async () => {
+    const at = world();
+    const own = contextPath(at, { name: 'developer', layer: 'project' });
+    write(own, 'private\n');
+    draft(at, TEAM);
+    const no = await review(at, ['apply', 'no']);
+    expect(no.screens[1]).toMatchObject({ first: 'no', labels: [t.shareYes, t.shareNo] });
+    expect(no.screens[1]!.lines.join(' ')).toContain('developer.md');
+    expect(existsSync(own)).toBe(true);
+    expect(existsSync(contextPath(at, { name: 'developer', layer: 'repo' }))).toBe(false);
+  });
+
+  it('shows a private file the plan would replace by what it says, and writes over it once it moved', async () => {
+    const at = world();
+    const own = contextPath(at, { name: 'all', layer: 'project' });
+    write(own, 'private\n');
+    draft(at, `${TEAM}=== all ===\nshared\n`);
+    const { got, screens } = await review(at, ['apply', 'yes']);
+    expect(screens[0]!.lines).toContain('> - private');
+    expect(got.kind).toBe('applied');
+    expect(existsSync(own)).toBe(false);
+    expect(read(contextPath(at, { name: 'all', layer: 'repo' }))).toBe('shared\n');
+  });
+
+  it.each([true, false])('has a label for what comes next, starting it: %s', async (starts) => {
+    const at = world();
+    draft(at, 'plan: 1\nkind: single\npersona: developer\npermission: default\n');
+    expect((await review(at, ['later'], { starts })).screens[0]!.labels[0]).toBe(starts ? 'Apply it and open the session' : 'Apply it');
+  });
+
+  it('has a line in both languages for every field of a team and of a session', async () => {
+    for (const lang of ['en', 'pt-BR'] as const) {
+      const at = world();
+      draft(at, `${TEAM}limit: 5h=80, 7d=60\n`);
+      const team = (await review(at, ['later'], { texts: MENU_TEXTS[lang] })).screens[0]!.lines.join('\n');
+      for (const field of ['team', 'recruit', 'lang', 'tier', 'permission', 'worktrees', 'limit', 'files'] as const) expect(team).toContain(MENU_TEXTS[lang].setup.fields[field]);
+      expect(team).toMatch(/80%.*60%/s);
+      draft(at, 'plan: 1\nkind: single\npermission: auto\nmodel: opus\neffort: high\n');
+      const single = (await review(at, ['later'], { texts: MENU_TEXTS[lang] })).screens[0]!.lines.join('\n');
+      for (const field of ['session', 'lang', 'permission', 'model', 'effort'] as const) expect(single).toContain(MENU_TEXTS[lang].setup.fields[field]);
+    }
+  });
+});
+
+describe('a write that fails', () => {
+  const previewOf = (at: PlanWorld, plan: SetupPlan): Preview => {
+    const preview = previewPlan(plan, at, { texts, activeRuns: () => [] });
+    if ('reason' in preview) throw new Error(preview.reason);
+    return preview;
+  };
+  const run = (at: PlanWorld, preview: Preview) => applyPlan(preview, at, { texts, activeRuns: () => [] });
+  const kept = (at: PlanWorld): SetupPlan => JSON.parse(read(draftFile(at))) as SetupPlan;
+
+  it.each<[string, (at: PlanWorld) => void, string, string[], string[]]>([
+    ['the place of the files', (at) => write(join(at.cwd, '.rein'), 'a file'), 'config.json', [], ['context', 'gitTracked', 'maintainer', 'storage', 'team']],
+    ['the instructions', (at) => write(join(at.cwd, '.rein', 'personas', 'en', 'all.md', 'x'), ''), 'all.md', [], ['context', 'maintainer', 'team']],
+    ['the maintainer', (at) => write(join(at.cwd, '.rein', 'personas', 'en', 'maintainer.md', 'x'), ''), 'maintainer.md', ['all.md'], ['maintainer', 'team']],
+    ['the team', (at) => write(join(at.cwd, '.rein', 'teams', 'app-build.json', 'x'), ''), 'app-build.json', ['all.md', 'maintainer.md'], ['team']],
+  ])('at %s stops there, and the draft keeps what is missing', (_, breakIt, at, written, left) => {
+    const here = world();
+    const preview = previewOf(here, draft(here, WHOLE));
+    breakIt(here);
+    const done = run(here, preview);
+    expect(done.stopped?.at).toContain(at);
+    expect(done.stopped?.isKept).toBe(true);
+    expect(done.written.map((path) => path.split(/[\\/]/).at(-1))).toEqual(written);
+    expect(Object.keys(kept(here)).filter((key) => key !== 'schemaVersion' && key !== 'lang').sort()).toEqual(left);
+  });
+
+  it('is told, with what was written, and starts nothing', async () => {
+    const at = world();
+    draft(at, WHOLE);
+    write(join(at.cwd, '.rein', 'teams', 'app-build.json', 'x'), '');
+    const { got, said } = await review(at, ['apply']);
+    expect(got).toEqual({ kind: 'stopped' });
+    expect(said[0]).toMatchObject({ mark: 'failed', next: [{ commands: ['rein setup'] }] });
+    expect(said[0]!.text).toContain(t.rest);
+    rmSync(join(at.cwd, '.rein', 'teams'), { recursive: true });
+    // What is left is a plan of its own.
+    expect((await review(at, ['apply'])).got.kind).toBe('applied');
+  });
+
+  it('leaves alone a file that changed just before', () => {
+    const at = world();
+    const path = contextPath(at, { name: 'all', layer: 'project' });
+    write(path, 'one\n');
+    const preview = previewOf(at, draft(at, 'plan: 1\nfiles: private\n=== all ===\nmine\n'));
+    write(path, 'theirs\n');
+    expect(run(at, preview).stopped).toEqual({ at: path, why: undefined, isKept: true });
+    expect(read(path)).toBe('theirs\n');
+  });
+
+  it('writes through no link', () => {
+    const at = world();
+    const elsewhere = tmpDir('rein-else-');
+    const preview = previewOf(at, draft(at, 'plan: 1\n=== all ===\nmine\n'));
+    mkdirSync(join(at.cwd, '.rein'));
+    symlinkSync(elsewhere, join(at.cwd, '.rein', 'personas'), 'junction');
+    expect(run(at, preview).stopped).toBeDefined();
+    expect(existsSync(join(elsewhere, 'en'))).toBe(false);
+  });
+});
+
+describe('the screen', () => {
+  const { rows, columns } = process.stderr;
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Object.defineProperty(process.stderr, 'rows', { value: rows, configurable: true });
+    Object.defineProperty(process.stderr, 'columns', { value: columns, configurable: true });
+  });
+
+  it.each([80, 50])('at %i columns: no line is broken without its mark, and Enter alone changes nothing', async (width) => {
+    Object.defineProperty(process.stderr, 'rows', { value: 24, configurable: true });
+    Object.defineProperty(process.stderr, 'columns', { value: width, configurable: true });
+    const at = world();
+    draft(at, `${TEAM}=== all ===\n${'! The team asks you first, always. '.repeat(12)}\n`);
+    const shown = terminal();
+    const answer = review(at, [], { ask: askOnScreen });
+    await shown.type('\r');
+    expect((await answer).got).toEqual({ kind: 'later' });
+    const lines = shown.screen().split('\n').map((line) => line.replace(/^[│◆└]\s*/, ''));
+    const theirs = lines.filter((line) => line.includes('asks you first'));
+    expect(theirs.length).toBeGreaterThan(3);
+    for (const line of theirs) expect(line).toMatch(/^>!? /);
+    for (const line of lines) expect([...line].length).toBeLessThanOrEqual(width);
+    expect(existsSync(join(at.cwd, '.rein'))).toBe(false);
+  });
+});

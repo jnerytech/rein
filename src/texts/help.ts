@@ -78,6 +78,8 @@ Usage:
   rein read [--lang <lang>]   Write one page with this project's specs, research, notes, task boards and ADRs,
                               to read and hear in a browser, and say where it is. It opens nothing, and
                               the file stays in rein's own folder: it holds your notes, do not share it
+  rein setup                  Show the setup a Claude session left for this project, and apply or delete it. The menus
+                              and rein team resume show it by themselves
   rein setup facts            What the skill /rein:setup reads in a session: the project, the machine and the choices, as JSON
   rein setup save             Keep the plan it drafted, from standard input. It changes nothing until you say yes to it
   rein setup show <all|persona>
@@ -240,6 +242,8 @@ Uso:
                               do projeto, para ler e ouvir no navegador, e diz onde ela está. Não abre
                               nada, e o arquivo fica na pasta do próprio rein: tem as suas notas, não o
                               compartilhe
+  rein setup                  Mostra a configuração que uma sessão do Claude deixou para este projeto, e a aplica ou apaga.
+                              Os menus e rein team resume a mostram sozinhos
   rein setup facts            O que a skill /rein:setup lê numa sessão: o projeto, a máquina e as opções, em JSON
   rein setup save             Guarda o plano que ela rascunhou, da entrada padrão. Nada muda até você dizer sim a ele
   rein setup show <all|persona>

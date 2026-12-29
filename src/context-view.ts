@@ -32,23 +32,27 @@ export function wrappedBehind(margin: string, text: string, width: number): stri
   return pieces(escaped(text), room, Math.max(8, width - indent.length)).map((piece, i) => `${i ? indent : margin}${piece}`.trimEnd());
 }
 
-/** The lines of the diff with `AROUND` lines around each change, each with its number in the new text, a `…` where lines were left out. */
-export function numbered(ops: readonly Op[], width: number): string[] {
+/** The lines of the diff with `AROUND` lines around each change; undefined where lines were left out. */
+export function shownOps(ops: readonly Op[]): (Op | undefined)[] {
   const show = new Set<number>();
   ops.forEach((op, i) => {
     if (op.t === ' ') return;
     for (let k = Math.max(0, i - AROUND); k <= Math.min(ops.length - 1, i + AROUND); k++) show.add(k);
   });
-  const digits = String(Math.max(1, ...ops.map((op) => op.at ?? 0))).length;
-  const out: string[] = [];
+  const out: (Op | undefined)[] = [];
   let last = -1;
   for (const i of [...show].sort((x, y) => x - y)) {
-    if (last >= 0 && i > last + 1) out.push('…');
-    const op = ops[i]!;
-    out.push(...wrappedBehind(`${String(op.at ?? '').padStart(digits)} ${op.t} `, op.line, width));
+    if (last >= 0 && i > last + 1) out.push(undefined);
+    out.push(ops[i]);
     last = i;
   }
   return out;
+}
+
+/** What `shownOps` keeps, each line with its number in the new text, a `…` where lines were left out. */
+export function numbered(ops: readonly Op[], width: number): string[] {
+  const digits = String(Math.max(1, ...ops.map((op) => op.at ?? 0))).length;
+  return shownOps(ops).flatMap((op) => (op ? wrappedBehind(`${String(op.at ?? '').padStart(digits)} ${op.t} `, op.line, width) : ['…']));
 }
 
 /** The rows in the order they are read: what runs something first, what is only there to be seen last. */

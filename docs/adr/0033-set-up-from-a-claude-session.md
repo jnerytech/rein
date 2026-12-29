@@ -35,7 +35,7 @@ So the approvals are few (3, 4, 5, 7, 8, 9). Most of the back and forth is aroun
 **What can be trusted inside a session.** security-01 tried it on Claude Code 2.1.358, in bypass mode, one run of each:
 
 - A shell in tmux types in its own pane, and answers a plugin's panel as well as a plugin's question box. Nothing tells the press from a person's.
-- A hook of the project, or another plugin, answers a plugin's question box (`$.ui.ask`) with no dialog on the screen. Neither reached a panel with buttons, in the ways tried.
+- A hook of the project, or another plugin, answers a plugin's question box (`$.ui.ask`) with no dialog on the screen. Another plugin that loads first draws its own text inside a plugin's panel, so what the person reads there may not be what rein wrote. It did not change which button ran.
 - The model's own question box looks the same as a plugin's.
 - A shell that edits a plugin loaded from a folder has its new code running at the end of the turn, with nobody asked.
 - Today's protection is no wall either: a shell that removes `CLAUDECODE` and opens a terminal of its own can accept a waiting preference.
@@ -156,7 +156,7 @@ The whole new text of the file.
 The whole persona file.
 ```
 
-A section does not start with `##`, because a persona file has headings of its own. `permission` is always there: its default is to act without asking. Without `kind` a plan has only the language, the place of the files and texts: the tier, the members and the limit of a team that runs keep their own commands.
+A section does not start with `##`, because a persona file has headings of its own. `permission` is always there: its default is to act without asking. `language` goes only with a `kind`, because it is the language of the sessions the plan opens. Without `kind` a plan has only the place of the files and texts: the tier, the members and the limit of a team that runs keep their own commands.
 
 A second `save` replaces the draft. A draft is never read by a session as instructions, never committed, and is deleted once applied or refused.
 
@@ -174,16 +174,14 @@ rein: A Claude session left a setup for my-project. Nothing has changed yet.
   Limit       80% of the five hours of your plan
   Files       in the repository, tracked by git
 
-  ! The team acts without asking you first.
-
   Instructions every session of this project will read:
 
     all.md (new)
     > A web shop in TypeScript. Tests: npm test. Build: npm run build.
   ! > Never run npm publish: a tag publishes.
 
-  ! Said again, because it matters most:
-    The team acts without asking you first. Git will see 1 file: .rein/context/all.md
+  ! The team acts without asking you first.
+  ! Git will see 3 files: .rein/config.json, .rein/personas/en/all.md, .rein/teams/app-build.json
 
   What do you want to do?
     Apply it and start the team
@@ -192,18 +190,21 @@ rein: A Claude session left a setup for my-project. Nothing has changed yet.
   > Decide later                     (it stays here, and nothing changes)
 ```
 
+- **"Change it with Claude" comes with the skill** (step 4): until then the review offers the other three.
 - **The question is the one of the preferences** (`src/memory/preference-question.ts`): arrows and plain words, starting on "Decide later", so Enter alone changes nothing. Its handling of the keys becomes a part both use.
 
 - **The draft is hostile input here too.** Any session with a shell can write the file without `save`. So the review reads it once, through no link, and runs the whole check again on those bytes. A plan that fails is not shown: rein says that it is not valid, and offers to delete it. The title does not say who wrote it, because rein cannot know.
 - **Every field has a line, or the plan is refused:** for each member permission, model, effort and `repoOnly`, and for the team `modelCalls`, `dynamic.max`, `worktrees` and `gitTracked`. A test fails when `TeamDef` or `MemberDef` gets a field with no line here.
 - **The text of the instructions is quoted:** `> ` before each row, wrapped and empty ones too, so no line of it can pass for a line of rein. The code is that of the facts' screen (`src/memory/screen.ts`), once its width fix is in.
-- **What raises power or reach is said again right above the answers,** below the paged text: acts without asking, no limit, what git will see. The model may have reported another answer than the person gave.
+- **What raises power or reach is said right above the answers,** below the paged text: acts without asking, no limit, what git will see. The model may have reported another answer than the person gave.
 - **The text of the instructions passes ADR 0015's checks** (`checkText`): hidden characters refused, lines that order something marked `!`, a diff when the file exists. Long text is paged, and the question comes after its end.
 - **rein reads the draft once,** asks about that text and writes that text. If a file on disk no longer has the hash of `base`, the screen says so and shows the difference from what is there now.
+- **What changed while the person read is shown again,** and after three times rein stops and keeps the draft. "Delete it" deletes only the draft that was read, not one a session kept in the meantime.
+- **What a plan cannot do:** start `persona-creator`, whose sessions may write instructions without a plan; start or recruit past 30 members, which nobody would read; or keep files in a repository where there is none.
 - One answer serves the whole plan. What is lost is keeping one file and refusing another; "Change it" serves that. It opens the same conversation again. "Decide later" keeps the draft, and the command goes on without it.
 - Only in a terminal and outside a session (`refuseContextWrite`), with typed input dropped first. No flag answers it, and there is no `--yes`.
 - **Private context that git would see:** when the plan moves files that exist into the repository, rein's present question names them (`planStorage`), after this one. For a new project there is nothing to show.
-- **Order of writing:** storage, context, maintainer, saved team, each through the function that does it today, then `markContextSeen`, then the start. The first failure stops it: rein says what was written and what was not, and keeps the draft with what is missing.
+- **Order of writing:** storage, context, maintainer, saved team, each through the function that does it today, then the start. A text is marked as seen right after it is written, so that a stop in between does not ask about it again. The first failure stops it: rein says what was written and what was not, and keeps the draft with what is missing.
 
 This is stronger than today in one point: now an unreviewed file is already in its place while the person reads, and a closed terminal leaves it there.
 
