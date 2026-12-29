@@ -121,6 +121,18 @@ describe('what is taken out before a model sees it', () => {
     expect(keys).toBe(4);
   });
 
+  it('drops a message with a split value, though a value stands whole on another line, and with the indent after the break', () => {
+    const envValues = ['first-value-1111', 'other-value-2222'];
+    const t = world([
+      person(1, 'a first-value-1111\nb other-val\nue-2222 end'),
+      person(2, 'a first-value-1111\nb first-val\nue-1111 end'),
+      person(3, 'a first-value-1111 other-val\nue-2222 end'),
+      person(4, 'b other-val\n   ue-2222 end'),
+      person(5, 'a first-value-1111\nand this'),
+    ]);
+    expect(t.said({ envValues })).toEqual(['[a line was left out]\nand this']);
+  });
+
   it('drops a message with a key that a break with an indent splits', () => {
     const t = world([person(1, `the key is ${KEY.slice(0, 9)}\n   ${KEY.slice(9)}`), person(2, 'b other-val\n   ue-2222 end'), person(3, 'no key')]);
     expect(t.said({ envValues: ['other-value-2222'] })).toEqual(['no key']);

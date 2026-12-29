@@ -6,7 +6,7 @@
 import { lstatSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { conversationTurns, type Turn, type Turns } from '../claude-store.js';
-import { holdsEnvValue } from '../secret-env.js';
+import { holdsEnvValue, splitsEnvValue } from '../secret-env.js';
 import { clean } from '../shared/clean-text.js';
 import { personalLines, type Personal } from './checks.js';
 import { looksLikeKey } from './curator-items.js';
@@ -88,7 +88,8 @@ export function ownWords(text: string): string {
 function holdsSecret(text: string, envValues: readonly string[]): boolean {
   const lines = text.split(/\r?\n/);
   const joins = [lines.join(''), lines.map((line) => line.trim()).join('')];
-  return looksLikeKey(text) || joins.some(looksLikeKey) || joins.some((joined) => holdsEnvValue(joined, envValues) && !lines.some((line) => holdsEnvValue(line, envValues)));
+  // A value whole on one line costs that line only (lineByLine).
+  return looksLikeKey(text) || joins.some(looksLikeKey) || splitsEnvValue(text, envValues);
 }
 
 /** `text` without its lines with something personal or a value of the project's `.env`. */
