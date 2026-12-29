@@ -122,14 +122,6 @@ const refuse = (why: string): never => {
   throw new Refusal(why);
 };
 
-/**
- * Refuses the found lines when a project .env value is split across them: the per-line `seen` check leaves out a value
- * whole on a line, but one broken over lines would reach the model reassembled. The message gives no hint of the cause.
- */
-function noSplitSecret(lines: readonly string[], values: readonly string[]): void {
-  if (splitsEnvValue(lines.join('\n'), values)) refuse('Some of what was found rein does not show: it may hold a project secret.');
-}
-
 /** One line of a file as the curator sees it: the key and .env checks are on the whole line, before it is cut. */
 function seen(line: string, values: readonly string[]): string {
   if (looksLikeKey(line)) return '[a line that looks like a key was left out]';
@@ -166,9 +158,31 @@ function findInCode({ root, tag }: Job, args: Args, values: readonly string[]): 
   const path = args.path === undefined ? undefined : pathOf(args, 'path');
   const found = committedLines(root, text, path) ?? refuse('git did not answer.');
   if (!found.length) return 'No committed file rein reads has that text there.';
-  const more = found.length > MAX_FOUND ? `\n${found.length - MAX_FOUND} more: look in one folder, or for a longer text.` : '';
-  const shownFound = found.slice(0, MAX_FOUND);
-  noSplitSecret(shownFound.map((one) => one.text), values);
+  // A file whose whole committed text splits a project .env value across lines is left out entirely, as read_code does:
+  // the per-line `seen` check only hides a value whole on one line, so a half from each of two narrow searches would
+  // reach the model reassembled. Judged on the whole file once (cached), with no hint of why a match is missing. A file
+  // rein cannot read whole (over the ceiling, or git did not answer) is left out too, as read_code refuses it: git grep
+  // still finds its lines, so trusting it would show a half. With no values there is nothing to hide, and no file read.
+  const splits = new Map<string, boolean>();
+  const splitsFile = (file: string): boolean => {
+    if (!values.length) return false;
+    if (!splits.has(file)) {
+      const whole = committedText(root, file);
+      splits.set(file, whole === undefined || splitsEnvValue(whole, values));
+    }
+    return splits.get(file)!;
+  };
+  // Fill the window from matches whose file does not split a value, judging each file's whole text once: so only the
+  // files that might be shown are read, not one per match of a common text.
+  const shownFound: typeof found = [];
+  let scanned = 0;
+  for (; scanned < found.length && shownFound.length < MAX_FOUND; scanned++) {
+    const one = found[scanned]!;
+    if (!splitsFile(one.file)) shownFound.push(one);
+  }
+  if (!shownFound.length) return 'No committed file rein reads has that text there.';
+  const rest = found.length - scanned;
+  const more = rest > 0 ? `\n${rest} more: look in one folder, or for a longer text.` : '';
   const lines = shownFound.map((one) => `${clean(one.file)}:${one.line}: ${seen(one.text, values)}`);
   return `<code-${tag}>\n${lines.join('\n')}\n</code-${tag}>${more}`;
 }

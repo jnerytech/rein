@@ -76,6 +76,32 @@ describe('find_in_code and read_code', () => {
       expect(read.text).not.toContain(secret.slice(9));
       expect(read.text).not.toMatch(/range|narrow|line \d|from/i);
     }
+    // Without the values find_in_code shows each half, so the withholding below is the filter, not an absent text.
+    expect(w.call('find_in_code', { text: secret.slice(0, 9) }).text).toContain(secret.slice(0, 9));
+    // With the values, a search for either half leaves the file out whole, so the two narrow searches give nothing and
+    // no hint of why: the same answer as a text that is not there.
+    for (const half of [secret.slice(0, 9), secret.slice(9)]) {
+      const got = callCuratorTool(w.job, 'find_in_code', { text: half }, WHO, [secret]);
+      expect(got.text).toContain('No committed file');
+      expect(got.text).not.toContain(secret.slice(0, 9));
+      expect(got.text).not.toContain(secret.slice(9));
+      expect(got.text).not.toMatch(/split|secret|value|half/i);
+    }
+  });
+
+  it('leaves out a file too large to read whole when a search could rebuild a split .env value', () => {
+    const secret = 'aB3dE5gH7jK9mN2pQ4';
+    // Over a megabyte, so rein cannot read it whole; git grep still finds the lines. The value is split across two.
+    const big = `${'filler marker\n'.repeat(80000)}${secret.slice(0, 9)}\n${secret.slice(9)}\n`;
+    const w = world({ 'big.md': big });
+    // Without the values a search for a half shows it, so the withholding below is the filter.
+    expect(w.call('find_in_code', { text: secret.slice(0, 9) }).text).toContain(secret.slice(0, 9));
+    for (const half of [secret.slice(0, 9), secret.slice(9)]) {
+      const got = callCuratorTool(w.job, 'find_in_code', { text: half }, WHO, [secret]);
+      expect(got.text).toContain('No committed file');
+      expect(got.text).not.toContain(secret.slice(0, 9));
+      expect(got.text).not.toContain(secret.slice(9));
+    }
   });
 
   it.runIf(process.platform !== 'win32')('follow no link', () => {
