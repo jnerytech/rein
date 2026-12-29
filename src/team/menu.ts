@@ -58,6 +58,7 @@ import { clackScreen, sessionProfiles, teamPickChoice, teamPickFlags, teamPickOf
 import { saveTeamProfileChoice } from '../project-answers.js';
 import { ideasProfile, type ProfileFlags } from './profiles.js';
 import { runFolderName } from '../place-rules.js';
+import { whyNotIsolated } from '../isolation.js';
 import { worktreesFolder } from '../project-worktrees.js';
 import { RefusedError } from '../errors.js';
 import { homePath } from '../terminal.js';
@@ -74,8 +75,6 @@ export type MenuResult =
       confirmed: boolean;
       /** The saved team's file, when it is a project team. */
       projectFile?: string;
-      /** The user turned `--repo-only` on in the menu: the team's file is not what asks for it (ADR 0028). */
-      repoOnlyChosen?: boolean;
       /** The profiles the menu chose (`--profile`, `--no-env`, `--profiles`), when it chose any (ADR 0018, item 11). */
       profile?: ProfileFlags;
     }
@@ -183,10 +182,10 @@ function resumed(t: MenuTexts, run: TeamRun, { tier, context }: { tier: Tier | u
   return { kind: 'resume', run, ...(tier !== undefined ? { tier } : {}), ...(context ? { context: true as const } : {}) };
 }
 
-/** The question's heading on the screen of a run to resume, which says when it reads its repository alone. */
+/** The question's heading on the screen of a run to resume, which says when it has the person's own setup. */
 function resumeHeading(t: MenuTexts, run: TeamRun, tier: string): string {
   const heading = t.team.resumeWith(run.run, tier);
-  return run.options.repoOnly ? `${heading} (${t.team.repoOnly.toLocaleLowerCase()})` : heading;
+  return run.options.repoOnly ? heading : `${heading} (${t.team.ownSetup})`;
 }
 
 /**
@@ -293,7 +292,7 @@ interface SavedScreen {
   hasProfiles: boolean;
 }
 
-type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'repoOnly' | 'profiles' | 'cancel';
+type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'profiles' | 'cancel';
 
 function openSaved(t: MenuTexts, catalog: PersonaCatalog, cwd: string, team: SavedScreen['team'], language: MenuLanguage): SavedScreen {
   const def: TeamDef = { ...team.def, members: numberMembers(team.def.members) };
@@ -313,13 +312,10 @@ function editedTeam({ team, def, shownLang }: SavedScreen): TeamDef | undefined 
   const spoken = def.lang !== shownLang;
   const tier = (def.tier ?? DEFAULT_TIER) !== (team.def.tier ?? DEFAULT_TIER) ? def.tier : undefined;
   const worktrees = (def.worktrees !== false) !== (team.def.worktrees !== false) ? def.worktrees !== false : undefined;
-  const repoOnly = Boolean(def.repoOnly) !== Boolean(team.def.repoOnly) ? Boolean(def.repoOnly) : undefined;
-  if (!spoken && tier === undefined && worktrees === undefined && repoOnly === undefined) return undefined;
+  if (!spoken && tier === undefined && worktrees === undefined) return undefined;
   const edited = changedTeam(team.def, { tier, worktrees });
   if (spoken && def.lang !== undefined) edited.lang = def.lang;
   if (spoken && def.lang === undefined) delete edited.lang;
-  if (repoOnly === true) edited.repoOnly = true;
-  if (repoOnly === false) delete edited.repoOnly;
   return edited;
 }
 
@@ -341,7 +337,6 @@ function askSavedChoice({ t, catalog, cwd, team, def, pick, hasProfiles }: Saved
       { value: 'language', label: t.answers.change },
       { value: 'tier', label: words.changeTier },
       ...(inGit ? [{ value: 'worktrees' as const, label: words.changeWorkplace, hint: def.worktrees === false ? words.worktreesOff : undefined }] : []),
-      { value: 'repoOnly', label: words.repoOnly, hint: def.repoOnly ? words.repoOnlyOn : words.repoOnlyOff },
       ...(hasProfiles ? [{ value: 'profiles' as const, label: t.profileMenu.changeProfiles }] : []),
       { value: 'cancel', label: words.cancel, hint: words.cancelHint },
     ],
@@ -370,10 +365,6 @@ async function changeSaved({ t, catalog, def, pick, profileSteps }: SavedScreen,
     if (tier !== BACK) def.tier = tier;
   } else if (what === 'worktrees') {
     await changeSavedWorktrees(t, def);
-  } else if (what === 'repoOnly') {
-    const on = await askRepoOnly(t, def.repoOnly === true);
-    if (on === true) def.repoOnly = true;
-    if (on === false) delete def.repoOnly;
   } else {
     // Going back out of the steps leaves the pick as it was.
     const before = structuredClone(pick);
@@ -407,8 +398,6 @@ function finishSaved(screen: SavedScreen, { decision, after }: { decision: 'laun
   const profile = teamPickFlags(pick);
   // The choices are written at the last step, in the private record of the project, never in the team's file.
   if (confirmed && profile) saveTeamProfileChoice(cwd, name, teamPickChoice(pick), process.env);
-  // Turned on here, it is the user's own word, so the start does not ask again what the team's file would (ADR 0028).
-  const chosen = def.repoOnly === true && team.def.repoOnly !== true;
   return {
     kind: 'start',
     def,
@@ -416,7 +405,6 @@ function finishSaved(screen: SavedScreen, { decision, after }: { decision: 'laun
     confirmed,
     ...(profile ? { profile } : {}),
     ...(team.source === 'project' ? { projectFile: team.path } : {}),
-    ...(chosen ? { repoOnlyChosen: true } : {}),
   };
 }
 
@@ -549,18 +537,6 @@ async function askTier(t: MenuTexts, def: TeamDef, catalog: PersonaCatalog, curr
   );
 }
 
-async function askRepoOnly(t: MenuTexts, current: boolean): Promise<boolean | typeof BACK> {
-  return choose<boolean>(
-    t,
-    t.team.repoOnlyFor,
-    [
-      { value: false, label: t.team.repoOnlyNo },
-      { value: true, label: t.team.repoOnlyYes },
-    ],
-    current,
-  );
-}
-
 /** How every session of the team asks for permissions: the list a single session gets. */
 async function askPermission(t: MenuTexts, current: PermissionMode): Promise<PermissionMode | typeof BACK> {
   return choose<PermissionMode>(
@@ -675,7 +651,8 @@ function summary(t: MenuTexts, def: TeamDef, cwd: string, runPreview: string, wa
     ...def.members.filter((m) => m.program !== undefined).map((m) => words.onOpencode(m.name, [m.model, m.effort].filter(Boolean).join(' · '))),
     words.sessions(sessionNameFor(runPreview, words.namePlaceholder)),
     words.hosts,
-    def.repoOnly ? words.repoOnly : words.notRepoOnly,
+    // What the start will do: the project's choice and the folder say it, not the team (ADR 0036, section 2).
+    whyNotIsolated({ cwd, env: process.env }) === undefined ? words.isolated : words.notIsolated,
     ...(def.dynamic ? [dynamicSummary(t, def, window(def.dynamic.autocompact))] : []),
     modeLine(t, def),
     ...warnings,
@@ -715,8 +692,6 @@ interface Draft {
   tier: Tier;
   /** Whether members that write code get a git worktree each (ADR 0005, section 8). */
   worktrees: boolean;
-  /** Whether the team takes its context from its repository alone (ADR 0028). */
-  repoOnly: boolean;
   permission: PermissionMode;
   /** The quota limit, when the user set one in the advanced options (ADR 0013). */
   quota?: QuotaOptions;
@@ -738,7 +713,6 @@ function draftDef(d: Draft): TeamDef {
   if (d.reply !== undefined) def.lang = d.reply;
   def.tier = d.tier;
   if (!d.worktrees) def.worktrees = false;
-  if (d.repoOnly) def.repoOnly = true;
   if (d.permission !== 'yolo') def.permission = d.permission;
   if (d.quota) def.quota = d.quota;
   if (d.dynamic) def.dynamic = { max: d.max, ...(d.recruits === 'some' ? { allow: [...d.allow] } : {}) };
@@ -753,7 +727,7 @@ function draftDef(d: Draft): TeamDef {
   return def;
 }
 
-type Review = 'launch' | 'cancel' | 'kind' | 'members' | 'recruiting' | 'language' | 'tier' | 'workplace' | 'repoOnly' | 'advanced' | 'profiles' | 'name';
+type Review = 'launch' | 'cancel' | 'kind' | 'members' | 'recruiting' | 'language' | 'tier' | 'workplace' | 'advanced' | 'profiles' | 'name';
 
 /**
  * Builds a new team step by step, then shows it for review: launch, change one part (only that
@@ -807,7 +781,6 @@ async function buildTeam(
     reply: language.given === undefined ? undefined : normalizeLang(language.given),
     tier: DEFAULT_TIER,
     worktrees: true,
-    repoOnly: false,
     permission: 'yolo',
     chosen: {},
     save: defaultTeamSource(cwd),
@@ -1132,13 +1105,6 @@ async function buildTeam(
   const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => onClaude(draftDef(d)), () => d.name ?? drawn.name);
   const hasProfiles = sessionProfiles(cwd, process.env).profiles.length > 0;
 
-  const repoOnlyStep: Step = async () => {
-    const on = await askRepoOnly(t, d.repoOnly);
-    if (on === BACK) return 'back';
-    d.repoOnly = on;
-    return 'next';
-  };
-
   /** What the review offers to change, each with the steps it asks again. */
   const changes = (): { value: Review; label: string; hint?: string; steps: Step[] }[] => [
     // The dynamic steps skip themselves when the team becomes fixed.
@@ -1154,7 +1120,6 @@ async function buildTeam(
     ...('base' in gitBase(cwd)
       ? [{ value: 'workplace' as const, label: words.changeWorkplace, steps: [async (returning: boolean) => (keepsWorktrees(t, draftDef(d)) ? 'next' : workplaceStep(returning))] }]
       : []),
-    { value: 'repoOnly', label: words.repoOnly, hint: d.repoOnly ? words.repoOnlyOn : words.repoOnlyOff, steps: [repoOnlyStep] },
     {
       value: 'advanced',
       label: words.changeAdvanced,

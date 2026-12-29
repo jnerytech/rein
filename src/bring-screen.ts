@@ -12,6 +12,7 @@ import { refusedWords } from './bring-draft.js';
 import { foundFor, type Found, type ToBring } from './bring-found.js';
 import { hasConnectors } from './own-servers.js';
 import { multiselect } from './clack.js';
+import { setProjectIsolated } from './isolation.js';
 import { requireClaude } from './claude-bin.js';
 import { forwardsFlag } from './command.js';
 import { insideSession } from './connection.js';
@@ -303,7 +304,11 @@ async function askWhatComesIn(what: Sorted, due: Due, resume: boolean): Promise<
     });
     if (answer === 'cancel') throw new MenuCancelled();
     if (answer === 'leave') return leave(due);
-    if (answer === 'own') return 'own';
+    if (answer === 'own') {
+      // Kept for the project, as the setting "Isolated" is; `rein bring` says so from then on.
+      saidKept(setProjectIsolated(due.cwd, due.env, false), due);
+      return 'own';
+    }
     const picks = answer === 'choose' ? await chooseOneByOne(what, things, variables, opencode, texts) : [...what.guards, ...what.kept, ...(answer === 'cited' ? what.cited : [])];
     if (picks === BACK) continue;
     keep(picks, what, due);
@@ -313,7 +318,7 @@ async function askWhatComesIn(what: Sorted, due: Due, resume: boolean): Promise<
 
 /**
  * Shows the screen where it is due: in a terminal, once the person has something to bring and has not answered for this project.
- * 'own' when they chose their whole setup for this start. Ctrl+C cancels the start.
+ * 'own' when they chose their whole setup, which the project keeps. Ctrl+C cancels the start.
  */
 export async function firstStart(start: FirstStart): Promise<'own' | undefined> {
   const { cwd, env = process.env, texts, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY), passthrough = [], resume = false, opencode } = start;

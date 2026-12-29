@@ -5,6 +5,7 @@
  */
 import { homedir } from 'node:os';
 import { insideSession } from './connection.js';
+import { isProjectIsolated } from './isolation.js';
 import { COPIED_KINDS, bringDir, isNamed, NAMED_KINDS, type BringKind } from './bring.js';
 import { copyPath, removeCopy } from './bring-copy.js';
 import { bringCopy, editCopy, FOR_EVERYONE } from './bring-draft.js';
@@ -31,6 +32,8 @@ export interface BringContext {
   terminal?: boolean;
   /** Whether the project has a member on opencode, so that another provider reads its instructions. */
   opencode?: boolean;
+  /** Whether a team of the project runs: what runs keeps what it started with. */
+  running?: boolean;
 }
 
 const KINDS: readonly string[] = [...NAMED_KINDS, ...COPIED_KINDS];
@@ -41,7 +44,7 @@ const HOOKED: ReadonlySet<BringKind> = new Set(['hook', 'plugin']);
 const isIn = (thing: Found): boolean => thing.decision !== 'out';
 
 /** What is said of one thing, after its kind and name. `opencode`: the project has a member on it. */
-function said(thing: Found, { bring: t, repoOnly }: MenuTexts, opencode: boolean): string {
+export function saidOf(thing: Found, { bring: t, repoOnly }: MenuTexts, opencode: boolean): string {
   const { state } = t;
   const guard = thing.decision === 'new' || thing.decision === 'unanswered' ? state.undecided : state.guard;
   return [
@@ -59,7 +62,7 @@ function said(thing: Found, { bring: t, repoOnly }: MenuTexts, opencode: boolean
 }
 
 const row = (texts: MenuTexts, opencode: boolean) => (thing: Found): Row => ({
-  cells: [thing.kind, thing.name, said(thing, texts, opencode)].filter(Boolean),
+  cells: [thing.kind, thing.name, saidOf(thing, texts, opencode)].filter(Boolean),
   piped: thing.from ? [plain(tildePath(thing.from, homedir()))] : [],
 });
 
@@ -72,10 +75,21 @@ export interface Around {
   /** A member on opencode reads the instructions too. */
   opencode?: boolean;
   connectors?: boolean;
+  /** The person chose not to isolate the project. */
+  open?: boolean;
+  /** A team of the project runs, which keeps what it started with. */
+  running?: boolean;
 }
 
 /** The list: what comes in, what stays out, and how to change it. */
-export function listMessages({ things, variables }: ToBring, project: string, texts: MenuTexts, { opencode = false, connectors = false }: Around = {}): Message[] {
+export function listMessages(found: ToBring, project: string, texts: MenuTexts, around: Around = {}): Message[] {
+  const t = texts.bring;
+  const list = listed(found, project, texts, around);
+  return [...(around.open ? [{ title: t.notIsolated }] : []), ...list, ...(around.running && found.things.length ? [{ title: t.running }] : [])];
+}
+
+/** The things, those that come in and those that stay out. */
+function listed({ things, variables }: ToBring, project: string, texts: MenuTexts, { opencode = false, connectors = false }: Around): Message[] {
   const t = texts.bring;
   const stays = connectors ? [t.connectors] : [];
   if (things.length === 0) return [{ title: t.nothing(project), text: stays }];
@@ -163,7 +177,7 @@ async function carryOut(way: Pick, thing: Found, found: ToBring, context: BringC
 
 /** The rows of the menu's list, each saying what picking it does. */
 export const pickOptions = (things: readonly Found[], texts: MenuTexts, opencode = false): { value: Found; label: string; hint: string }[] =>
-  things.map((thing) => ({ value: thing, label: `${thing.kind} ${thing.name}`, hint: [texts.bring.does[picking(thing)], said(thing, texts, opencode)].filter(Boolean).join('; ') }));
+  things.map((thing) => ({ value: thing, label: `${thing.kind} ${thing.name}`, hint: [texts.bring.does[picking(thing)], saidOf(thing, texts, opencode)].filter(Boolean).join('; ') }));
 
 /** What was done, as the menu's note says it. What rein does not write is said too, and the menu goes on. */
 async function outcome(act: () => Promise<Message>, texts: MenuTexts, lines: (messages: readonly Message[]) => string): Promise<string> {
@@ -176,7 +190,7 @@ async function outcome(act: () => Promise<Message>, texts: MenuTexts, lines: (me
 }
 
 /** The menu's screen: the list, then one thing at a time to bring in or take out, until Esc. */
-export async function bringMenu({ cwd, env, texts, terminal = true, opencode = false }: BringContext): Promise<void> {
+export async function bringMenu({ cwd, env, texts, terminal = true, opencode = false, running = false }: BringContext): Promise<void> {
   const [{ note, select }, { askStep, BACK, wordKeyHints }] = await Promise.all([import('./clack.js'), import('./prompts.js')]);
   const t = texts.bring;
   const context = { cwd, env, texts, terminal };
@@ -186,7 +200,7 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
   for (;;) {
     const found = foundFor(cwd, env);
     // The commands to type are not for the menu, where the same is picked.
-    note(lines(listMessages(found, projectOf(cwd), texts, { opencode, connectors: hasConnectors(env) }).map(({ next: _, ...shown }) => shown)), t.menu);
+    note(lines(listMessages(found, projectOf(cwd), texts, { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running }).map(({ next: _, ...shown }) => shown)), t.menu);
     // A session reads the list, and changes nothing.
     if (found.things.length === 0 || insideSession(env)) return;
     wordKeyHints(texts, true);
@@ -202,7 +216,7 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
 export async function runBring([word, ...rest]: readonly string[], context: BringContext): Promise<void> {
   const { cwd, env, texts, terminal = false, opencode } = context;
   if (word === undefined) {
-    for (const message of listMessages(foundFor(cwd, env), projectOf(cwd), texts, { opencode, connectors: hasConnectors(env) })) showMessage(message);
+    for (const message of listMessages(foundFor(cwd, env), projectOf(cwd), texts, { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running: context.running })) showMessage(message);
     return;
   }
   if (word !== 'add' && word !== 'remove' && word !== 'edit') throw badLine(texts.bring.usage);

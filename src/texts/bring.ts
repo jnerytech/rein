@@ -7,6 +7,8 @@ export const bringEn = {
   bring: {
     usage: 'Usage: rein bring [add | edit | remove] <kind> <name>; add takes --everyone',
     menu: 'What comes in from outside',
+    notIsolated: 'This project is not isolated: its sessions have all of your setup. To change it: rein, Project settings.',
+    running: 'A team runs here: its lead takes a change when you type /restart in it, a member with rein team refresh.',
     in: (folder: string): string => `From your own setup, the isolated sessions of ${folder} get:`,
     nothingIn: (folder: string): string => `The isolated sessions of ${folder} get nothing from your own setup.`,
     out: 'These stay out:',
@@ -128,7 +130,7 @@ export const bringEn = {
         return `${guards === 1 ? 'The guard' : 'The guards'} and ${named}`;
       },
       choose: 'Choose one by one',
-      own: 'Use all that is mine, not isolated, this time',
+      own: 'Use all that is mine, not isolated',
       escape: 'decide next time',
       mark: 'Mark what comes into this project. It is for you alone.',
       passes: (names: string): string => `With a hook or a plugin of yours, these variables of yours pass: ${names}.`,
@@ -147,6 +149,8 @@ export const bringPt: typeof bringEn = {
   bring: {
     usage: 'Uso: rein bring [add | edit | remove] <tipo> <nome>; add aceita --everyone',
     menu: 'O que entra de fora',
+    notIsolated: 'Este projeto está sem isolamento: as sessões têm toda a sua configuração. Para mudar: rein, Configurações do projeto.',
+    running: 'Há uma equipe aberta aqui: a líder pega a mudança quando você digitar /restart nela, um membro com rein team refresh.',
     in: (folder) => `Da sua própria configuração, as sessões isoladas de ${folder} recebem:`,
     nothingIn: (folder) => `As sessões isoladas de ${folder} não recebem nada da sua própria configuração.`,
     out: 'Estes ficam de fora:',
@@ -268,7 +272,7 @@ export const bringPt: typeof bringEn = {
         return `${guards === 1 ? 'A proteção' : 'As proteções'} e ${named}`;
       },
       choose: 'Escolher um por um',
-      own: 'Usar tudo o que é meu, sem isolamento, desta vez',
+      own: 'Usar tudo o que é meu, sem isolamento',
       escape: 'decidir na próxima vez',
       mark: 'Marque o que entra neste projeto. Vale só para você.',
       passes: (names) => `Com um hook ou plugin seu, passam estas variáveis suas: ${names}.`,

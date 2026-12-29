@@ -223,7 +223,11 @@ export function foundFor(cwd: string, env: NodeJS.ProcessEnv): ToBring {
     answer: (picks) => {
       if (!picks.every(({ kind }) => isNamed(kind))) throw new Error('a text comes in by its copy');
       const left = there.filter((one) => one.isGuard && !picks.some((pick) => isSame(pick, one))).map(leftOut);
-      return change((now) => picks.reduce<BringList>((all, pick) => withItem(all, itemOf(pick, 'me')), { ...now, answered: true, variables, items: now.items.filter(({ kind }) => !isNamed(kind)), left }));
+      // What is in for everyone is in the repository, and the answer is about what is for the person alone.
+      return change((now) => {
+        const items = now.items.filter((item) => !isNamed(item.kind) || item.for === 'everyone');
+        return picks.filter((pick) => !items.some((item) => isSame(item, pick))).reduce<BringList>((all, pick) => withItem(all, itemOf(pick, 'me')), { ...now, answered: true, variables, items, left });
+      });
     },
     add: (thing, who = 'me') => change((now) => ({ ...withItem(now, itemOf(thing, who)), ...(thing.kind === 'hook' || thing.kind === 'plugin' ? { variables } : {}) })),
     remove: (thing) => change((now) => {

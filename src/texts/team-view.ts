@@ -50,7 +50,7 @@ export const teamViewEn = {
       return `Team ${run} in ${cwd}${stopped}`;
     },
     dynamic: (active: number, max: number): string => ` · dynamic · ${active}/${max} active members`,
-    repoOnly: 'context: this repository only (--repo-only)',
+    ownSetup: 'not isolated: your own setup comes in',
     worktrees: (count: number, base: string): string => `worktrees: ${count} (base ${base})`,
     newShare: " · new members share the team's folder",
     unavailable: (names: string): string => ` · not available: ${names}`,
@@ -73,7 +73,7 @@ export const teamViewEn = {
       return `${count}${room}. Cost tier: ${tier}.`;
     },
     foldersAway: (names: string): string => `Folders that rein cannot reach now: ${names}.`,
-    repoOnlyShown: 'Your own setup is left out (--repo-only).',
+    ownSetupShown: 'Not isolated: your own setup comes in.',
     silentWatcher: (who: string, seconds: number): string => `The session of ${who} has not checked the quota limit for ${seconds} s.`,
     outOfDate: (members: string): string => `The project's context changed after these members started: ${members}. To restart them with it:`,
     leadOutOfDate: "The project's context changed after the lead started. Tell it what changed, or type /exit in it and run:",
@@ -270,7 +270,7 @@ export const teamViewPt: typeof teamViewEn = {
       return `Equipe ${run} em ${cwd}${stopped}`;
     },
     dynamic: (active, max) => ` · dinâmica · ${active}/${max} membros ativos`,
-    repoOnly: 'contexto: só este repositório (--repo-only)',
+    ownSetup: 'sem isolamento: a sua configuração pessoal entra',
     worktrees: (count, base) => `worktrees: ${count} (base ${base})`,
     newShare: ' · membros novos usam a pasta da equipe',
     unavailable: (names) => ` · não disponíveis: ${names}`,
@@ -293,7 +293,7 @@ export const teamViewPt: typeof teamViewEn = {
       return `${count}${room}. Tier de custo: ${tier}.`;
     },
     foldersAway: (names) => `Pastas que o rein não alcança agora: ${names}.`,
-    repoOnlyShown: 'A sua configuração pessoal fica de fora (--repo-only).',
+    ownSetupShown: 'Sem isolamento: a sua configuração pessoal entra.',
     silentWatcher: (who, seconds) => `A sessão de ${who} não confere o limite de cota há ${seconds} s.`,
     outOfDate: (members) => `O contexto do projeto mudou depois que estes membros abriram: ${members}. Para reiniciá-los com ele:`,
     leadOutOfDate: 'O contexto do projeto mudou depois que a líder abriu. Diga a ela o que mudou, ou digite /exit nela e rode:',

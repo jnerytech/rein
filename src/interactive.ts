@@ -5,12 +5,16 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand, terminalShell } from './command.js';
+import { isProjectIsolated, setProjectIsolated } from './isolation.js';
+import { bringDir } from './bring.js';
+import { homedir } from 'node:os';
+import { showMessage } from './terminal.js';
 import { withPersonaTuning } from './launch.js';
 import { saidIn } from './say.js';
 import { messageLines } from './message.js';
 import { withSetupSkill, withSoloHub } from './solo-hub.js';
 import { notedNames } from './solo-notes.js';
-import { writeFileAtomic } from './fs-util.js';
+import { plain, writeFileAtomic } from './fs-util.js';
 import { home, reinConfigDir } from './locations.js';
 import { tildePath } from './file-place.js';
 import { clean } from './shared/clean-text.js';
@@ -127,12 +131,12 @@ function hasProfilesFile(cwd: string): boolean {
   return read.choice.project !== undefined || [read.profiles, read.refused, read.errors].some((found) => found.length > 0);
 }
 
-type SettingsItem = 'bring' | 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'log' | 'claudeLog' | 'translation' | 'memory' | 'profiles';
+type SettingsItem = 'isolation' | 'bring' | 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'log' | 'claudeLog' | 'translation' | 'memory' | 'profiles';
 
 /** What the settings screen shows, and what choosing an item switches from. */
 function settingsState(cwd: string, t: MenuTexts) {
   const state = storageState(cwd, process.env, t.storage);
-  return { ...state, specs: specsTracked(state.root), board: readBoardMode(state.root).mode, logs: logState(cwd), translation: !translationChoice(cwd).off, memory: memoryChoice(cwd) };
+  return { ...state, specs: specsTracked(state.root), board: readBoardMode(state.root).mode, logs: logState(cwd), translation: !translationChoice(cwd).off, memory: memoryChoice(cwd), isolated: isProjectIsolated(cwd, process.env) };
 }
 
 type SettingsState = ReturnType<typeof settingsState>;
@@ -236,9 +240,13 @@ async function changeSetting(item: SettingsItem, state: SettingsState, cwd: stri
       break;
     case 'bring': {
       const [{ bringMenu }, { hasOpencodeMember }] = await Promise.all([import('./bring-command.js'), import('./team/opencode-here.js')]);
-      await bringMenu({ cwd, env: process.env, texts: t, opencode: hasOpencodeMember(cwd) });
+      await bringMenu({ cwd, env: process.env, texts: t, opencode: hasOpencodeMember(cwd), running: activeRuns(cwd).length > 0 });
       break;
     }
+    case 'isolation':
+      // The person's choice alone (ADR 0036, section 2): not kept from inside a session, and then it is said.
+      if (!setProjectIsolated(cwd, process.env, !state.isolated)) showMessage(t.bring.notKept(plain(tildePath(bringDir(cwd, process.env), homedir()))));
+      break;
     case 'specs':
       note(setSpecsMode(state.root, state.specs ? 'ignored' : 'tracked', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
       break;
@@ -290,6 +298,7 @@ function askSettings(cwd: string, state: SettingsState, { profilesHere, translat
         ...(process.platform === 'win32'
           ? []
           : [{ value: 'worktrees' as const, label: worktreesLine(cwd, process.env, t.storage, t.settings.worktreesState) }]),
+        { value: 'isolation', label: t.settings.isolationState(state.isolated) },
         { value: 'bring', label: t.bring.menu },
         // The person's own choice: a session that opened the menu gets none.
         ...(person ? [{ value: 'memory' as const, label: t.settings.memoryState(state.memory) }] : []),

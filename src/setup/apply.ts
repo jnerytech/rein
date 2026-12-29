@@ -17,6 +17,7 @@ import { planStorage, setStorage, type StorageMove } from '../project-storage.js
 import { refused, saidIn } from '../say.js';
 import { contextText } from '../shared/context-digest.js';
 import { defaultTeamSource, projectTeamDir, saveTeam, type TeamSource, userTeamDir } from '../team/definition.js';
+import { applyBring, type BringPreview, previewBring } from './bring.js';
 import { contextPath, hashOf, layerOf, MAINTAINER, maintainerPath, type PlannedContext, type PlannedText, type PlanWorld, presentText, savePlan, type SetupPlan } from './plan.js';
 
 type Place = Pick<PlanWorld, 'cwd' | 'env'>;
@@ -45,6 +46,8 @@ export interface Preview {
   root: string;
   storage?: { mode: StorageMode; gitignore: boolean | undefined; moves: readonly StorageMove[]; exposed: readonly StorageMove[]; path: string; isSeen: boolean };
   files: PlannedFile[];
+  /** What of the person's own the yes brings into the project. */
+  bring?: BringPreview;
   /** `before`: the saved team of that name that it replaces. */
   team?: { source: TeamSource; path: string; before: string | undefined; isSeen: boolean };
 }
@@ -104,6 +107,7 @@ export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts
     const files = (plan.context ?? []).map((file) => fileOf(file.name, file.layer, contextPath(world, file), file));
     if (plan.maintainer) files.push(fileOf(MAINTAINER, layer, maintainerPath(world, layer), plan.maintainer));
     const preview: Preview = { plan, root: now.root, ...(change ? { storage: { ...change, path: storageFile(now.root), isSeen: change.mode === 'repo' && isSeen(storageFile(now.root)) } } : {}), files };
+    preview.bring = previewBring(plan.bring, world);
     if (plan.team) {
       const { source, path, before } = teamOf(plan.team.name, filesIn, now.root, world);
       preview.team = { source, path, before, isSeen: source === 'project' && isSeen(path) };
@@ -117,8 +121,9 @@ export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts
 
 /** The files that are no longer as `previewPlan` read them: what the person said yes to is not what would be replaced. */
 export function changedSince(before: Preview, after: Preview): boolean {
-  const seen = ({ files, team, storage }: Preview): string =>
-    JSON.stringify([files.map((file) => [file.path, file.before, file.isSeen]), team, storage?.gitignore, storage?.moves, storage?.exposed]);
+  const brought = ({ bring }: Preview): unknown => bring && [bring.isAnswer, bring.leftGuards.map(({ kind, name }) => [kind, name]), bring.variables, bring.entries.map(({ thing: _, ...shown }) => shown)];
+  const seen = (preview: Preview): string =>
+    JSON.stringify([preview.files.map((file) => [file.path, file.before, file.isSeen]), preview.team, preview.storage?.gitignore, preview.storage?.moves, preview.storage?.exposed, brought(preview)]);
   return seen(before) !== seen(after);
 }
 
@@ -148,7 +153,7 @@ export interface Applied {
 /** Writes what `preview` shows, in order; the first failure stops it. `share` are the private files git may see from now on. */
 export function applyPlan(preview: Preview, world: PlanWorld, ports: ApplyPorts, share: readonly string[] = []): Applied {
   const { cwd, env } = world;
-  const { plan, root, storage, files, team } = preview;
+  const { plan, root, storage, files, team, bring } = preview;
   const left: SetupPlan = structuredClone(plan);
   const done: Applied = { written: [], storageLines: [] };
   const steps: { at: string; run: () => void }[] = [];
@@ -169,6 +174,16 @@ export function applyPlan(preview: Preview, world: PlanWorld, ports: ApplyPorts,
         if (file.isPersona) delete left.maintainer;
         else left.context = left.context!.filter((one) => one.name !== file.name);
         if (!left.context?.length) delete left.context;
+      },
+    });
+  }
+  if (bring) {
+    steps.push({
+      at: bring.list,
+      run: () => {
+        applyBring(bring, world);
+        done.written.push(bring.list);
+        delete left.bring;
       },
     });
   }

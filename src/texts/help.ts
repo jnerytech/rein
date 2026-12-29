@@ -18,7 +18,7 @@ Options:
   --safe             Keep Claude's normal permission prompts
   --mode <mode>      auto (a classifier decides what runs), acceptEdits, plan
   --pt               Portuguese, in Claude and in menus (--lang <tag>: other)
-  --repo-only        Only this repository's context, none of your own
+  --with-my-setup    Start with all of your own setup, not isolated
   --print-cmd        Print the claude command instead of running it
 
 Other arguments go to claude (e.g. -c, --model opus, "a prompt").
@@ -134,10 +134,9 @@ Options:
   --safe             Keep Claude's normal permission prompts (same as --mode default)
   --mode <mode>      yolo | default | acceptEdits | auto | plan
                      auto: a classifier refuses what looks unsafe, the rest runs
-  --repo-only        Take the context from this repository alone: your own skills, commands, agents,
-                     plugins, hooks, MCP servers and CLAUDE.md files stay out, and those of your
-                     claude.ai account. A server of its .mcp.json starts once you say yes to it.
-                     Also for rein team. It is not a security sandbox
+  --with-my-setup    Start this once with all of your own setup. Without it a session is isolated: your skills,
+                     commands, agents, plugins, hooks, MCP servers and CLAUDE.md files stay out, but for what
+                     rein bring brought into the project. Also for rein team. It is not a security sandbox
   -i, --interactive  Open the menu even with other arguments
   --list             List available personas, with their model and effort in each team cost tier
                      and where a team member with it works
@@ -210,7 +209,7 @@ Opções:
   --safe             Mantém os pedidos de permissão normais do Claude
   --mode <mode>      auto (classificador decide o que roda), acceptEdits, plan
   --pt               Português, no Claude e nos menus (--lang <tag>: outro)
-  --repo-only        Só o contexto deste repositório, sem o seu
+  --with-my-setup    Inicia com toda a sua configuração, sem isolamento
   --print-cmd        Mostra o comando claude em vez de rodá-lo
 
 Outros argumentos vão para o claude (p. ex. -c, --model opus, "um pedido").
@@ -326,10 +325,9 @@ Opções:
   --safe             Mantém os pedidos de permissão normais do Claude (o mesmo que --mode default)
   --mode <mode>      yolo | default | acceptEdits | auto | plan
                      auto: um classificador recusa o que parece arriscado, o resto roda
-  --repo-only        Usa só o contexto deste repositório: ficam de fora as suas skills, comandos,
-                     agentes, plugins, hooks, servidores MCP e arquivos CLAUDE.md, e os da sua conta
-                     do claude.ai. Um servidor do .mcp.json dele inicia depois do seu sim.
-                     Vale também no rein team. Não é um sandbox de segurança
+  --with-my-setup    Inicia desta vez com toda a sua configuração. Sem ele a sessão é isolada: ficam de fora as
+                     suas skills, comandos, agentes, plugins, hooks, servidores MCP e arquivos CLAUDE.md, menos
+                     o que o rein bring trouxe para o projeto. Vale em rein team. Não é um sandbox de segurança
   -i, --interactive  Abre o menu, mesmo com outros argumentos
   --list             Lista as personas, com o modelo e o effort de cada uma em cada tier de custo
                      de equipe e onde trabalha um membro com ela

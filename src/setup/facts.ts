@@ -7,8 +7,15 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { release } from 'node:os';
 import { basename } from 'node:path';
+import { saidOf } from '../bring-command.js';
+import { FOR_EVERYONE } from '../bring-draft.js';
+import { foundFor, type ToBring } from '../bring-found.js';
 import { lineCount, readContextFile } from '../context.js';
 import { contextInUse } from '../context-command.js';
+import { UsageError } from '../errors.js';
+import { whyNotIsolated } from '../isolation.js';
+import { textsFor } from '../menu-texts.js';
+import { saidIn } from '../say.js';
 import { oneLine } from '../notes.js';
 import { DEFAULT_LANG, DEFAULT_TIER, PERMISSION_MODES, TIERS } from '../options.js';
 import { ALL_COMPLEMENT, complementNames, resolveVariant } from '../personas.js';
@@ -62,6 +69,32 @@ function instructionLines(world: PlanWorld, name: string): number | undefined {
   return lines || undefined;
 }
 
+/** Whether sessions here start without the person's own setup, and what of theirs could come in: a name and a line of each. */
+function isolationFacts({ cwd, env }: PlanWorld, lang: string): object {
+  if (whyNotIsolated({ cwd, env }) !== undefined) return { isolated: false };
+  let found: ToBring;
+  try {
+    found = foundFor(cwd, env);
+  } catch (err) {
+    // A settings file that is not JSON: an isolated start stops on it too.
+    if (!(err instanceof UsageError)) throw err;
+    return { isolated: true, unreadable: line(saidIn(err, textsFor(lang))) };
+  }
+  const texts = textsFor(lang);
+  return {
+    isolated: true,
+    answered: found.answered,
+    things: found.things.filter((thing) => !thing.gone && isSayable(thing.name)).map((thing) => ({
+      kind: thing.kind,
+      name: thing.name,
+      about: line(saidOf(thing, texts, false)),
+      guard: thing.isGuard,
+      everyone: FOR_EVERYONE.has(thing.kind),
+      in: thing.for !== undefined,
+    })),
+  };
+}
+
 export function setupFacts(world: PlanWorld, ports: FactsPorts): object {
   const { cwd, env, catalog } = world;
   const { root, mode, tracking } = projectStorage(cwd, env);
@@ -102,9 +135,9 @@ export function setupFacts(world: PlanWorld, ports: FactsPorts): object {
       tier: { values: TIERS, default: DEFAULT_TIER },
       permission: { values: PERMISSION_MODES },
       worktrees: { possible: isRepository, default: isRepository },
-      isolated: { default: false },
       limit: { windows: QUOTA_WINDOWS, default: DEFAULT_LIMIT },
     },
+    isolation: isolationFacts(world, ports.lang),
     leadDoesNot: [...LEAD_DENIED_COMMANDS, 'edit product code'],
   };
 }

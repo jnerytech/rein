@@ -12,6 +12,7 @@ import { defaultContextLayer } from '../context-command.js';
 import { checkText } from '../context-review.js';
 import { UsageError } from '../errors.js';
 import { plain, removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
+import { whyNotIsolated } from '../isolation.js';
 import { languageName, normalizeLang } from '../lang.js';
 import { nearCommand } from '../near-command.js';
 import { keyLine } from '../notes.js';
@@ -24,6 +25,7 @@ import { clean } from '../shared/clean-text.js';
 import { QUOTA_WINDOWS } from '../shared/quota.js';
 import { inWorkTree, isStorageMode, REIN_DIR, type StorageMode } from '../storage.js';
 import { isValidName, RESERVED_TEAM_NAMES, type TeamDef, validateTeam } from '../team/definition.js';
+import { checkBring, type PlannedBring } from './bring.js';
 
 /** The version of the text `rein setup save` reads and of the JSON `rein setup facts` prints: the skill names the one it knows. */
 export const CONTRACT = 1;
@@ -47,7 +49,7 @@ export interface PlannedContext extends PlannedText {
 }
 
 /** The part of a team a plan may set. Every field of it has a line in the review; any other is refused. */
-export type PlannedTeam = Pick<TeamDef, 'members' | 'lang' | 'tier' | 'permission' | 'worktrees' | 'repoOnly' | 'quota'> & { dynamic?: { max?: number } };
+export type PlannedTeam = Pick<TeamDef, 'members' | 'lang' | 'tier' | 'permission' | 'worktrees' | 'quota'> & { dynamic?: { max?: number } };
 
 export interface PlannedSession {
   persona?: string;
@@ -68,6 +70,8 @@ export interface SetupPlan {
   single?: PlannedSession;
   context?: PlannedContext[];
   maintainer?: PlannedText;
+  /** What of the person's own the project brings in (ADR 0036, section 5). */
+  bring?: PlannedBring[];
 }
 
 /** One thing to correct: the field or the section it is in, and the line of the section's text, from 1. */
@@ -274,13 +278,12 @@ function checkName(name: unknown, say: Say): void {
 const inRepository = ({ cwd, env }: PlanWorld): boolean => inWorkTree(lookupProject(cwd, env).root);
 
 function checkTeamSettings(def: Fields, lang: unknown, world: PlanWorld, say: Say): void {
-  const { tier, worktrees, repoOnly, dynamic } = def;
+  const { tier, worktrees, dynamic } = def;
   checkPermission(def.permission, say);
   if (tier !== undefined && !isTier(tier)) say('tier', oneOf(TIERS));
   if (def.lang !== lang) say('language', 'The team has another language than the plan.');
   if (worktrees !== undefined && typeof worktrees !== 'boolean') say('worktrees', YES_NO);
   else if (worktrees && !inRepository(world)) say('worktrees', 'A folder for each member needs a git repository, and this is none.');
-  if (repoOnly !== undefined && typeof repoOnly !== 'boolean') say('isolated', YES_NO);
   if (dynamic !== undefined && (!isObject(dynamic) || Object.keys(dynamic).some((field) => field !== 'max'))) say('recruit', YES_NO);
   else if (typeof dynamic?.max === 'number' && dynamic.max > MOST_MEMBERS) say('max', `At most ${MOST_MEMBERS}.`);
   checkQuota(def.quota, say);
@@ -296,7 +299,7 @@ function checkTeam(value: unknown, lang: unknown, world: PlanWorld, personas: Re
     problems++;
     say(at, text, line);
   };
-  unknownFields(def, ['members', 'dynamic', 'lang', 'tier', 'permission', 'worktrees', 'repoOnly', 'quota'], '', tell);
+  unknownFields(def, ['members', 'dynamic', 'lang', 'tier', 'permission', 'worktrees', 'quota'], '', tell);
   checkTeamSettings(def, lang, world, tell);
   // What is left is what every team file has to pass; it stops at the first, so it comes once the rest is good.
   if (!checkMembers(def.members, personas, tell) || problems) return;
@@ -321,15 +324,15 @@ function checkFiles({ storage, gitTracked }: Fields, world: PlanWorld, say: Say)
 /** A team saved in the repository does not bring in a persona of the person's own (ADR 0036, section 1): its start would be refused. */
 function checkIsolated(team: unknown, layer: PlannedContext['layer'], world: PlanWorld, say: Say): void {
   const def = isObject(team) && isObject(team.def) ? team.def : {};
-  if (def.repoOnly !== true || layer !== 'repo') return;
+  if (layer !== 'repo' || whyNotIsolated(world) !== undefined) return;
   const kept = withoutUserPersonas(world.catalog);
   const members = Array.isArray(def.members) ? (def.members as unknown[]) : [];
   const names = new Set(members.flatMap((member) => (isObject(member) && typeof member.persona === 'string' ? [member.persona] : [])));
-  for (const name of names) if (world.catalog.has(name) && !kept.has(name)) say('isolated', `${quoted(name)} is a persona of the person's own, which an isolated team of the repository's does not have.`);
+  for (const name of names) if (world.catalog.has(name) && !kept.has(name)) say('members', `${quoted(name)} is a persona of the person's own, which an isolated team of the repository's does not have.`);
 }
 
 const isLanguage = (lang: unknown): boolean => typeof lang === 'string' && normalizeLang(lang) === lang && languageName(lang) !== undefined;
-const PARTS = ['schemaVersion', 'lang', 'conversation', 'storage', 'gitTracked', 'team', 'single', 'context', 'maintainer'];
+const PARTS = ['schemaVersion', 'lang', 'conversation', 'storage', 'gitTracked', 'team', 'single', 'context', 'maintainer', 'bring'];
 
 /** The language of the sessions the plan opens, and the one the person spoke to the setup. */
 function checkLanguages({ lang, conversation, team, single }: Record<string, unknown>, say: ReturnType<typeof collector>): void {
@@ -345,7 +348,7 @@ export function checkPlan(value: unknown, world: PlanWorld): PlanProblem[] {
   const say = collector(problems);
   if (!isObject(value)) return [{ at: 'plan', text: 'It is not a plan.' }];
   if (value.schemaVersion !== CONTRACT) return [{ at: 'plan', text: `This rein reads version ${CONTRACT}, not ${quoted(value.schemaVersion)}.` }];
-  const { lang, storage, team, single, context, maintainer } = value;
+  const { lang, storage, team, single, context, maintainer, bring } = value;
   unknownFields(value, PARTS, '', say);
   if (Object.keys(value).every((part) => part === 'schemaVersion' || part === 'conversation')) say('plan', 'It changes nothing.');
   checkLanguages(value, say);
@@ -358,6 +361,7 @@ export function checkPlan(value: unknown, world: PlanWorld): PlanProblem[] {
   if (single !== undefined) checkSingle(single, personas, say);
   if (context !== undefined) checkContext(context, layer, world, say);
   if (maintainer !== undefined) checkMaintainer(maintainer, maintainerPath(world, layer), say);
+  if (bring !== undefined) checkBring(bring, world, say);
   return problems;
 }
 

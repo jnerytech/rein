@@ -85,10 +85,8 @@ Options for starting a team:
                          (default 100 and 200): a member writes the lead, the lead tells you
   --no-worktrees         In a git repository, members share the folder instead of each having a git worktree
                          (a team file can set "worktrees": false)
-  --repo-only            Every session takes its context from the repository alone, none of yours
-                         (a team file can set "repoOnly": true; rein asks at each start when the
-                         file is the repository's). Kept for the whole run: resume and add follow it.
-                         It is not a security sandbox
+  --with-my-setup        Every session has your own setup. Without it the team is isolated (rein bring chooses
+                         what comes in). Kept for the whole run: resume and add follow it
 
 Options for a dynamic team (only with --dynamic):
   --members a,b,c        Starting members (optional; they count toward --max)
@@ -255,10 +253,8 @@ Opções para abrir uma equipe:
                          (padrão 100 e 200): o membro escreve à líder, a líder avisa você
   --no-worktrees         Num repositório git, os membros usam a mesma pasta em vez de uma worktree cada um
                          (o arquivo da equipe pode definir "worktrees": false)
-  --repo-only            Cada sessão usa só o contexto do repositório, nada do seu
-                         (o arquivo da equipe pode definir "repoOnly": true; o rein pergunta a cada
-                         início quando o arquivo é o do repositório). Vale pela run toda: resume e add
-                         seguem. Não é um sandbox de segurança
+  --with-my-setup        Toda sessão tem a sua configuração pessoal. Sem ele a equipe é isolada (rein bring
+                         escolhe o que entra). Vale pela run toda: resume e add seguem
 
 Opções de uma equipe dinâmica (só com --dynamic):
   --members a,b,c        Membros iniciais (opcional; contam para --max)

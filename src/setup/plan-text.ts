@@ -4,6 +4,7 @@
  * then runs the command with no question, and a person can read it in the conversation. What it says is checked by
  * `checkPlan` (`plan.ts`).
  */
+import { bringOf } from './bring.js';
 import { plain } from '../fs-util.js';
 import { normalizeLang } from '../lang.js';
 import { nearCommand } from '../near-command.js';
@@ -40,7 +41,7 @@ const SECTION = /^=== (.+) ===$/;
 const FIELD = /^([a-z]+):(.*)$/;
 const COMMON = ['plan', 'kind', 'language', 'conversation', 'files', 'git'];
 const KINDS: Record<string, readonly string[]> = {
-  team: [...COMMON, 'name', 'members', 'recruit', 'max', 'tier', 'permission', 'worktrees', 'isolated', 'limit'],
+  team: [...COMMON, 'name', 'members', 'recruit', 'max', 'tier', 'permission', 'worktrees', 'limit'],
   single: [...COMMON, 'persona', 'permission', 'model', 'effort'],
 };
 
@@ -103,7 +104,6 @@ function teamOf(get: Get, lang: string | undefined, say: Say): unknown {
     tier: get('tier'),
     permission: get('permission'),
     worktrees: yesNo(get('worktrees')),
-    repoOnly: yesNo(get('isolated')),
     quota: limitOf(get('limit'), say),
   });
   return written({ name: get('name'), def });
@@ -131,18 +131,22 @@ function checkKeys(fields: PlanText['fields'], kind: string | undefined, say: Sa
 }
 
 /** The files the sections write, each with the hash of the one that is there. */
-function filesOf(sections: PlanText['sections'], layer: PlannedContext['layer'], world: PlanWorld, say: Say): Pick<SetupPlan, 'context' | 'maintainer'> {
+function filesOf(sections: PlanText['sections'], layer: PlannedContext['layer'], world: PlanWorld, say: Say): { context?: PlannedContext[]; maintainer?: PlannedText; bring?: unknown[] } {
   const context: PlannedContext[] = [];
   let maintainer: PlannedText | undefined;
+  let bring: unknown[] | undefined;
   for (const { name, text } of sections) {
-    if (name === `persona ${MAINTAINER}`) {
+    if (name === 'bring') {
+      if (bring) say(name, 'It is there twice.');
+      bring = bringOf(text, say);
+    } else if (name === `persona ${MAINTAINER}`) {
       if (maintainer) say(name, 'It is there twice.');
       maintainer = { text, base: baseOf(maintainerPath(world, layer)) };
     } else if (/^persona\b/.test(name)) say(name, `The only persona a plan writes is ${MAINTAINER}. For another: rein persona new.`);
     // A name that is none is the check's to refuse, before it is any part of a path.
     else context.push({ name, layer, text, base: isValidName(name) ? baseOf(contextPath(world, { name, layer })) : null });
   }
-  return { ...(context.length ? { context } : {}), ...(maintainer ? { maintainer } : {}) };
+  return { ...(context.length ? { context } : {}), ...(maintainer ? { maintainer } : {}), ...(bring ? { bring } : {}) };
 }
 
 function singleOf(get: Get): unknown {

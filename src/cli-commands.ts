@@ -164,9 +164,9 @@ export async function runCommand(entry: string): Promise<void> {
       return;
     }
     case 'bring': {
-      const [{ runBring }, { hasOpencodeMember }] = await Promise.all([import('./bring-command.js'), import('./team/opencode-here.js')]);
+      const [{ runBring }, { hasOpencodeMember }, { activeRuns }] = await Promise.all([import('./bring-command.js'), import('./team/opencode-here.js'), import('./team/active-runs.js')]);
       const [cwd, terminal] = [process.cwd(), Boolean(process.stdin.isTTY && process.stdout.isTTY)];
-      await runBring(parsed.argv, { cwd, env: process.env, texts: menuLanguage(parsed.lang).texts, terminal, opencode: hasOpencodeMember(cwd) });
+      await runBring(parsed.argv, { cwd, env: process.env, texts: menuLanguage(parsed.lang).texts, terminal, opencode: hasOpencodeMember(cwd), running: activeRuns(cwd).length > 0 });
       return;
     }
     case 'setup':

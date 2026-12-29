@@ -77,7 +77,8 @@ function runText(run: TeamRun, workplace: readonly Words[], ports: TeamPorts): W
   return [
     { shown: t.members(active, tier, max), piped: `tier ${tier}${max === undefined ? '' : t.dynamic(active, max)}` },
     ...workplace,
-    ...(run.options.repoOnly ? [{ shown: t.repoOnlyShown, piped: t.repoOnly }] : []),
+    // Isolated is the usual case, and said of no team.
+    ...(run.options.repoOnly ? [] : [{ shown: t.ownSetupShown, piped: t.ownSetup }]),
     ...(profile ? [asSentence(texts.teamProfile.teamLine(profile).trim())] : []),
     ...modelCallsText(run, ports),
     ...(quota ? [quota] : []),

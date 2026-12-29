@@ -154,7 +154,7 @@ This session starts with the project's setup only.
   > Only my guard
     The guard and postgres
     Choose one by one
-    Use all that is mine, not isolated, this time
+    Use all that is mine, not isolated
   Esc: decide next time
 ```
 
@@ -166,7 +166,7 @@ This session starts with the project's setup only.
 - **"Choose one by one"** is one list to mark, with no confirmation after it, and Esc goes back to the screen. A text marked there is copied for the person alone with no other question, and one unmarked goes with its copy. On a guard it says that unmarked, it stops protecting in this project. It is the only way to bring nothing where there is a guard. The person's instructions to rein for every project are there by persona; file names are only in `rein bring`.
 - **With a member on opencode** (ADR 0021), the instructions say that they go to it too, so to its provider.
 - **The connectors and a plugin's own servers** do not come into an isolated session, and the screen says so only to a person who has them. Where the connectors are all there is, one line says it once, with no question.
-- **Until the default flips** (step 8) the last answer starts this one time with the person's whole setup and keeps no answer. A resume does not offer it: how a conversation started holds. The question about a repository's team file with `repoOnly: true` (ADR 0028, section 1) stays until then, and the screen comes after it.
+- **The last answer is kept for the project,** as the setting of section 2 is: the next starts there have the whole setup and show no screen. `rein bring` says so, and where to change it. A resume does not offer it: how a conversation started holds.
 - **Esc decides nothing:** guards stay on, the rest stays out, and the next start asks again. Three times at most; then a line names `rein bring`.
 - **A terminal too low for it** gets the longest groups printed above the question, whole, and the question says how many are there.
 - **With the setup by Claude** (ADR 0033) the screen does not come first. `rein setup facts` gives the names and one line of each thing, never a definition or a secret. The draft has a part `bring`, with the name, the kind and for whom, and why the project needs it, from its texts and its history (`setup-history`). The review shows each as a line, with the guards apart: what it is and where it is from in rein's words, and the reason as "Claude says", since a model wrote it after reading the repository. The plan carries names and no text: a copy is edited after, with `rein bring edit`. The yes to that plan answers this screen.

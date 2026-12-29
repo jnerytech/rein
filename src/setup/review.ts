@@ -3,11 +3,15 @@
  * session with a shell can write the draft, so it is read once, checked whole again, and quoted: no line of it can pass for
  * one of rein's. What gives power or reach is said right above the answers, in rein's own words.
  */
+import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import { answerLanguage } from '../answer-language.js';
+import { saidOf } from '../bring-command.js';
 import { checkText, fieldsOf } from '../context-review.js';
 import { shownOps } from '../context-view.js';
 import { UsageError } from '../errors.js';
+import { tildePath } from '../file-place.js';
+import { plain } from '../fs-util.js';
 import type { Message } from '../message.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG, DEFAULT_TIER } from '../options.js';
@@ -21,6 +25,7 @@ import { QUOTA_WINDOWS } from '../shared/quota.js';
 import { DEFAULT_DYNAMIC_MAX } from '../team/definition.js';
 import { escaped, hardChars, type Op, splitLines } from '../text-lines.js';
 import { type Applied, type ApplyPorts, applyPlan, changedSince, type PlannedFile, type Preview, previewPlan } from './apply.js';
+import type { Bringing } from './bring.js';
 import { deletePlan, type PlannedSession, type PlannedTeam, type PlanWorld, readPlan, type SetupPlan } from './plan.js';
 
 type Texts = MenuTexts['setup'];
@@ -52,7 +57,6 @@ const teamLines = (t: Texts, texts: MenuTexts): Lines<Omit<PlannedTeam, 'members
   tier: (tier) => tier ?? t.byDefault(DEFAULT_TIER),
   permission: (mode) => permissionLine(mode!, texts),
   worktrees: (own = true) => (own ? t.ownFolders : t.sameFolder),
-  repoOnly: (only) => (only ? t.isolated : t.notIsolated),
   quota: (quota) => QUOTA_WINDOWS.flatMap((window) => (quota?.limits?.[window] === undefined ? [] : [t.limit(window, quota.limits[window])])).join(` ${t.and} `) || t.noLimit,
 });
 
@@ -65,8 +69,9 @@ const sessionLines = (t: Texts, texts: MenuTexts): Lines<PlannedSession> => ({
 
 const permissionLine = (mode: PlannedSession['permission'], texts: MenuTexts): string => `${mode}: ${texts.session.permissionHints[mode]}`;
 
-/** What a team started here gets, whatever the plan's own `isolated` says: no plan decides it (ADR 0036, section 2). */
+/** No plan decides it (ADR 0036, section 2): the project's choice and the folder do. */
 const startsIsolated = ({ cwd, env }: PlanWorld): boolean => whyNotIsolated({ cwd, env }) === undefined;
+const isolation = (t: Texts, world: PlanWorld): string => (startsIsolated(world) ? t.isolated : t.notIsolated);
 
 /** The lines of the plan, name and value. */
 function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts, world: PlanWorld): string[] {
@@ -82,7 +87,7 @@ function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts, world: PlanWo
       [fields.tier, line.tier(def.tier)],
       [fields.permission, line.permission(def.permission)],
       [fields.worktrees, line.worktrees(def.worktrees)],
-      [fields.isolated, line.repoOnly(startsIsolated(world))],
+      [fields.isolated, isolation(t, world)],
       [fields.limit, line.quota(def.quota)],
     );
   }
@@ -93,6 +98,7 @@ function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts, world: PlanWo
       [fields.session, line.persona(persona)],
       [fields.lang, answerLanguage(texts, plan.lang)],
       [fields.permission, line.permission(permission)],
+      [fields.isolated, isolation(t, world)],
       [fields.model, line.model(model)],
       [fields.effort, line.effort(effort)],
     );
@@ -125,8 +131,48 @@ function brokenGuards({ cwd, env }: PlanWorld, texts: MenuTexts): string | undef
   }
 }
 
+/** One thing the yes brings, as rein says it, and then the model's reason. */
+function bringingLines(one: Bringing, t: Texts, texts: MenuTexts, cwd: string): string[] {
+  const { thing } = one;
+  const from = thing.from ? [t.bring.from(plain(tildePath(thing.from, homedir())))] : [];
+  const lines = [...indented('  ', [`${thing.kind} ${plain(thing.name)}: ${saidOf(thing, texts, false)}`, ...from].join(', '))];
+  if (one.for === 'everyone' && one.to !== undefined) lines.push(...indented('    ', t.bring.everyone(pathOf(one.to, cwd))));
+  if (one.dropped.length) lines.push(...indented('    ', texts.bring.draft.dropped(one.dropped.map(plain).join(', '))));
+  if (one.definition !== undefined) lines.push(...quoted(one.definition, t.empties), ...indented('    ', texts.bring.draft.checkArguments));
+  if (one.why) lines.push(...indented('    ', t.bring.claudeSays(readable(plain(one.why)))));
+  return lines;
+}
+
+const indented = (margin: string, text: string): string[] => wrapped(text).map((line) => `${margin}${line}`);
+
+/** What of the person's own comes in, the guards apart. */
+function bringLines({ bring }: Preview, t: Texts, texts: MenuTexts, cwd: string): string[] {
+  if (!bring) return [];
+  const group = (title: string, entries: readonly Bringing[]): string[] => (entries.length ? ['', ...wrapped(title), ...entries.flatMap((one) => bringingLines(one, t, texts, cwd))] : []);
+  const guards = bring.entries.filter((one) => one.thing.isGuard);
+  return [
+    ...group(t.bring.guards, guards),
+    ...group(t.bring.also, bring.entries.filter((one) => !one.thing.isGuard)),
+    ...(bring.entries.length ? [] : ['', ...wrapped(t.bring.nothing)]),
+    ...(bring.isAnswer ? wrapped(t.bring.answers) : []),
+  ];
+}
+
+/** What of it gives reach: what stops protecting, what passes, and what others get. */
+function bringPower({ bring }: Preview, t: Texts, cwd: string): string[] {
+  if (!bring) return [];
+  const passes = bring.variables.length && bring.entries.some(({ kind }) => kind === 'hook' || kind === 'plugin');
+  const shared = bring.entries.flatMap(({ for: who, to }) => (who === 'everyone' && to !== undefined ? [pathOf(to, cwd)] : []));
+  return [
+    ...bring.leftGuards.map((guard) => t.bring.leftGuard(`${guard.kind} ${plain(guard.name)}`)),
+    ...(passes ? [t.bring.variables(bring.variables.map(plain).join(', '))] : []),
+    ...(shared.length ? [t.bring.inRepository(shared.join(', '))] : []),
+  ];
+}
+
 /** What raises power or reach, whatever the model told the person before. */
-function powerLines({ plan, files, team, storage }: Preview, texts: MenuTexts, world: PlanWorld): string[] {
+function powerLines(preview: Preview, texts: MenuTexts, world: PlanWorld): string[] {
+  const { plan, files, team, storage } = preview;
   const { cwd, catalog } = world;
   const t = texts.setup;
   const lines: string[] = [];
@@ -146,7 +192,7 @@ function powerLines({ plan, files, team, storage }: Preview, texts: MenuTexts, w
   if (storage?.moves.length) lines.push(t.moves(storage.moves.length));
   const seen = [...(storage ? [storage] : []), ...files, ...(team ? [team] : [])].filter((file) => file.isSeen).map((file) => pathOf(file.path, cwd));
   if (seen.length) lines.push(t.gitSees(seen.length, seen.join(', ')));
-  return lines.flatMap((line) => wrapped(`! ${line}`));
+  return [...bringPower(preview, t, cwd), ...lines].flatMap((line) => wrapped(`! ${line}`));
 }
 
 const pathOf = (path: string, cwd: string): string => shown(checkoutRoot(cwd), path);
@@ -199,6 +245,7 @@ function screenOf(preview: Preview, t: Texts, texts: MenuTexts, world: PlanWorld
     ...wrapped(t.title(project)),
     '',
     ...fieldLines(preview, t, texts, world),
+    ...bringLines(preview, t, texts, cwd),
     ...files.flatMap((file) => file.lines),
     ...(files.some((file) => file.isFlagged) ? ['', ...wrapped(t.flagged)] : []),
   ];

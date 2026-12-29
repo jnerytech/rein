@@ -161,8 +161,8 @@ export const menuEn = {
     /** Stands for the member's name in the session name pattern. */
     namePlaceholder: '<name>',
     hosts: 'The lead opens in this terminal; members run in the background.',
-    repoOnly: 'Isolated: yes. Your own skills, plugins, MCP servers, CLAUDE.md files and other hooks are left out; your guards (hooks that can stop an action) stay on.',
-    notRepoOnly: 'Isolated: no. Your own skills, plugins, hooks, MCP servers and CLAUDE.md files come in.',
+    isolated: 'Isolated: yes. Of your own setup, only what this project brings in (rein bring).',
+    notIsolated: 'Isolated: no. All of your own setup comes in.',
     yolo: 'Every session runs in yolo mode: Claude edits files and runs commands without asking.',
     mode: (mode: string): string => `Every session runs in ${mode} mode.`,
     /** After the mode, in the mode that refuses a member what would ask (ADR 0029). */
@@ -328,8 +328,8 @@ export const menuPt: typeof menuEn = {
     sessions: (pattern) => `Sessões: ${pattern}`,
     namePlaceholder: '<nome>',
     hosts: 'A líder abre neste terminal; os membros rodam em segundo plano.',
-    repoOnly: 'Isolada: sim. Ficam de fora as suas skills, plugins, servidores MCP, arquivos CLAUDE.md e demais hooks; as suas proteções (hooks que podem barrar uma ação) continuam.',
-    notRepoOnly: 'Isolada: não. Entram as suas skills, plugins, hooks, servidores MCP e arquivos CLAUDE.md.',
+    isolated: 'Isolada: sim. Da sua configuração pessoal, só entra o que este projeto traz (rein bring).',
+    notIsolated: 'Isolada: não. Entra toda a sua configuração pessoal.',
     yolo: 'Sessões em modo yolo: o Claude edita e roda comandos sem perguntar.',
     mode: (mode) => `Toda sessão roda no modo ${mode}.`,
     membersRefused: 'Um membro no Claude Code não pergunta a você: o que precisa da sua aprovação é recusado, e ele avisa a líder.',
