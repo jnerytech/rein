@@ -57,13 +57,14 @@ That agents work better from English is the user's premise and ADR 0016's. Nobod
 
 - **The English file is the only source,** for agents and for changes. A copy is never sent to a model, as ADR 0016 says.
 - A file already in the person's language (`textLang`) is shown as it is: no call, no copy. So a project written in Portuguese costs nothing.
-- **A copy is not to be edited.** It is written read-only, and its first line says where the source is. rein keeps the hash of what it wrote: a copy that somebody changed is moved to `<name>.edited.md` beside it and named once, never overwritten in silence. To change a document, change the source, or ask an agent.
+- **A copy is not to be edited.** It is written read-only, and its first line says where the source is. rein keeps the hash of what it wrote: a copy that somebody changed is moved to `<name>.edited.md` beside it and named once, never overwritten in silence. That move never goes over a file that exists, nor through a link. To change a document, change the source, or ask an agent.
 
 ### 2. Where
 
 `projects/<key>/copies/<lang>/<group>/<path>.md`, in both storage modes, where `<group>` is `specs`, `research`, `notes`, `facts`, `context` or `persona`, and later `boards` and `adr`. Context copies already live there, and personas keep their `copies/<lang>/personas/`.
 
-- Outside the repository, so no agent's search, index or `git status` shows them. Where a project keeps its documents in the private folder, `copies/` is beside them and not inside: no index lists it, and the sessions of a team get a deny rule to read it. That stops a mistake, not a shell.
+- Outside the repository, so no agent's search, index or `git status` shows them. Where a project keeps its documents in the private folder, `copies/` is beside them and not inside: no index lists it.
+- **Every session rein starts, single ones and the persona-creator's too, is denied `Read` and `Edit`** on `<config>/copies`, `projects/*/copies` and `projects/<key>/copies`, with the pieces and the record of hashes in them. Without the second, a session could write a text that the person reads as rein's. This stops a mistake, not a shell. `configDenies` gives the creator a list of its own, so `copies` goes in both.
 - Never in git. Somebody who wants to share a translation copies it.
 - The existing test that looks for a marker of a copy in every composed prompt covers the new groups.
 
@@ -72,11 +73,16 @@ That agents work better from English is the user's premise and ADR 0016's. Nobod
 `rein read`, for a person whose language is not English:
 
 1. It writes the page at once: copies that match, and the English text of the rest, marked "English: not translated yet" or "English: changed since the translation".
-2. It says in one line what it translates and what that uses, and starts: "Translating 6 documents to Portuguese (about 9,000 words, with your Claude plan). You can read now; Esc stops." On an API key it says the estimate in dollars.
+2. It says in one line what it translates and what that uses, and starts: "Translating 6 documents to Portuguese (about 9,000 words, with your Claude plan, ana@example.com). You can read now; Esc stops." It names where the text goes: the account, or the host of the gateway. On an API key it says the estimate in dollars.
 3. It translates in this terminal, newest file first, one line of progress, and writes the page again at the end: "Reload the page". Esc or Ctrl+C stops it and keeps what is done.
 4. The next time only what changed is translated.
 
-**On by default** for a person whose language is not English: the user said that by default the documents "should be duplicated". Choosing the language in the setup (ADR 0033) says in the same line that documents are translated for reading, with some of the plan. It asks only above 20,000 words at once, with the number, starting on "not now". `rein read --no-translate` turns it off for the project and `--translate` on again; the project settings of the menu have the same switch.
+**On by default** for a person whose language is not English: the user said that by default the documents "should be duplicated". Choosing the language in the setup (ADR 0033) says in the same line that documents are translated for reading, with some of the plan. It asks, starting on "not now", in two cases:
+
+- **The first time the text goes to a place** that is not the person's own claude.ai account: a gateway, or an API key. The question names the host or the account, and says "including what these documents say about people and machines". The yes is kept with that place, so a new profile or address asks again, under 20,000 words too. A claude.ai account is only named, and a change of account is said.
+- **Above 20,000 words at once,** with the number and the place.
+
+`rein read --no-translate` turns it off for the project and `--translate` on again; the project settings of the menu have the same switch.
 
 In the page, each translated document says "Translated by a model" and has a switch to the original. A section that stayed in English says so in its place. Voice and language marks follow the text shown.
 
@@ -85,12 +91,12 @@ With no terminal, from a session, or with `CI`, it translates nothing and shows 
 ### 4. Fresh or not, by section
 
 - A document is cut at headings of level 2, and where a piece is over 6,000 characters, at level 3 and then at empty lines, never inside a code block. Pieces are not joined: joining would move every border after a change.
-- Each translated piece is kept under the hash of what made it: the text, the language, the model and the version of the prompt. The copy of the document is its pieces put together, under rein's first line with the hash of the whole source.
+- Each translated piece is kept under the hash of what made it: the text, the language, the model and the version of the prompt. Beside it is the hash of its own text, checked each time it is used: a piece that does not match is thrown away and made again. Without this, a changed piece would enter the next copy, and that copy would get a good hash. The copy of the document is its pieces put together, under rein's first line with the hash of the whole source.
 - So a document is current when that hash matches, a changed one pays for its changed pieces, and a renamed one pays nothing. Pieces that no document has used for 30 days are deleted.
 
 ### 5. The call, the account and the cost
 
-- One new module, `src/copies/translate.ts`, on what the review uses (`reviewerFor`; `askReviewer` gives its process part to both). Sonnet at low effort, no tools, no settings of the project, an empty folder, tester-01's prompt with a random tag in each call. Three calls at a time.
+- One new module, `src/copies/translate.ts`, on what the review uses (`reviewerFor`; `askReviewer` gives its process part to both). Sonnet at low effort, no tools, no settings of the project, an empty folder, tester-01's prompt with a random tag in each call, a time limit, and a limit on the size of the answer, all set in one place. Three calls at a time.
 - **Account:** the person's own, or the project's profile, as the review does. A gateway whose profile names no Sonnet model translates nothing: rein says so, and the page stays in English. Never another account instead.
 - **Ceiling:** nothing runs by itself, so there is no daily ceiling to set. Over 20,000 words at once it asks again with the number. While a team of the project is at the stop level of its quota limit, it does not translate, and says why.
 
@@ -98,17 +104,19 @@ With no terminal, from a session, or with `CI`, it translates nothing and shows 
 
 Before the call, rein takes out each fenced code block and leaves a marker with a random part, so no code is sent or changed. After it, the piece is good only if:
 
-- each marker is there once, and no other;
-- inline code, addresses and link targets are the same ones, as many times;
-- the digits of its numbers are the same (Portuguese may change the separator);
-- headings with their levels, list items, table rows and columns are as many;
-- its length is 0.9 to 1.4 of the source, for pieces over 300 characters;
+- each marker is there once, in the same order, and no other; none of the prompt's random tags is left;
+- headings with their levels, paragraphs, list items, table rows and columns are as many, in the same order;
+- **block by block** (a paragraph, a list item, a table cell), the inline code, the addresses, the link targets and the digits of the numbers are the same. By piece it is not enough: "5 tries, 30 seconds" could become "30 tries, 5 seconds". Portuguese may change the separator of a number;
+- an address that is the visible text of a link is the same too, or it would say one place and lead to another;
+- its length is 0.9 to 1.4 of the source, and for a piece under 300 characters at most the source plus 120;
+- a block that says not, never, no, without or cannot has one of não, nunca, nem, nenhum, sem or jamais. A lost "never" is the worst mistake, and this one is cheap to see. It enters only if step 1 finds few false alarms;
 - it has no e-mail or address that the source lacks, and no hidden character (`copyHardChars`).
 
 One that fails is asked again once. If it fails again, that piece stays in English and says so. rein also puts back the empty lines at the borders, which the model drops.
 
-- **Keys:** a file in which `keyLine` finds one is left out of the page already, and is not sent. Personal data that a document holds goes to the same account that the sessions which wrote it use, and to nobody else.
-- **Orders in a text** are translated like any sentence. A piece that obeyed one usually fails the checks; a call with no tools can do nothing else.
+- **Keys:** a file in which `keyLine` finds one is left out of the page already, and is not sent. rein looks at the whole file, before it is cut and before the code is taken out, as it is and again after `clean`: an invisible character would split a key. It knows the forms of well-known keys, not every password.
+- **Personal data** that a document holds goes to the account or gateway this project uses. That may not be the one that wrote the document: a member can have a profile of its own, or run on another program. So rein names the place.
+- **Orders in a text** are translated like any sentence. A piece that obeyed one usually fails the checks; a call with no tools can do nothing else. What comes back is drawn as any document of the page, with everything escaped.
 - **What no check finds is a wrong meaning.** So a copy approves nothing: reviews show the English text, as ADR 0015 says, and the page says a model translated it.
 
 ### 7. What language agents write in
@@ -127,7 +135,7 @@ pt-BR only, for specs, research, notes, facts, and the project's own context and
 
 Later, each on its own: boards (a table is cut by rows, or one changed cell pays for all), ADRs (offered apart, with their size), other languages.
 
-Context and persona copies then come from the same call, after the review kept the English file. The creator's session no longer writes them, so its edit guard loses those paths.
+Context and persona copies then come from the same call, after the review kept the English file. The creator's session no longer writes them, so its edit guard loses those paths, and the deny rule of section 2 covers them.
 
 ## Alternatives considered
 
@@ -149,10 +157,10 @@ Context and persona copies then come from the same call, after the review kept t
 
 ## Implementation plan
 
-1. **Try the rest of the prompt, no product code (tester-01).** Code blocks out and back; pieces of at most 6,000 characters; three calls at a time; the checks of section 6 on 10 files, counting pieces refused in error. Limit: over 1 in 20 and the checks are relaxed before step 2.
+1. **Try the rest of the prompt, no product code (tester-01).** Code blocks out and back; pieces of at most 6,000 characters; three calls at a time; the checks of section 6 on 10 files, block by block, counting pieces refused in error, and apart those that only the check of negations refuses. Limit: over 1 in 20 and the checks are relaxed before step 2.
 2. **The pieces and the checks.** New `src/copies/pieces.ts` and `check.ts`, pure. Tests: borders, code with headings inside, each check with a text that breaks only it, and source equal to source after cutting and joining.
-3. **The call and the store.** New `src/copies/translate.ts` and `store.ts`; the process part of `src/memory/review.ts` moves to a shared file. Tests with a stand-in `claude`: a good answer, two failures, a stop in the middle, a changed piece, an edited copy, a link in the way. **security-01 verifies.**
-4. **`rein read`.** `src/read/collect.ts` (the group of context and personas), `command.ts`, `page.ts`, `render.ts`, `player/`, texts, docs. The switch in the project settings (`src/interactive.ts`) and the language line of ADR 0033's setup. Tests: no terminal, turned off, over 20,000 words, Esc and Ctrl+C, a context copy that is there already, a project in Portuguese makes no call, the switch to the original with the keyboard. By hand: this project, with the time and usage it took.
+3. **The call and the store.** New `src/copies/translate.ts` and `store.ts`; the process part of `src/memory/review.ts` moves to a shared file. Tests with a stand-in `claude`: a good answer, two failures, a stop in the middle, a changed source, a stored piece that somebody changed, an edited copy with an `.edited.md` already there, a link in the way, a key split by an invisible character, the deny rules of each kind of session. **security-01 verifies.**
+4. **`rein read`.** `src/read/collect.ts` (the group of context and personas), `command.ts`, `page.ts`, `render.ts`, `player/`, texts, docs. The switch in the project settings (`src/interactive.ts`) and the language line of ADR 0033's setup. Tests: no terminal, turned off, over 20,000 words, a new place after a yes, HTML in a translated piece, Esc and Ctrl+C, a context copy that is there already, a project in Portuguese makes no call, the switch to the original with the keyboard. By hand: this project, with the time and usage it took.
 5. **The language agents write in.** `blocks/en`, `blocks/pt-BR` and the templates.
 6. **One mechanism.** Context and persona copies use the call; the paths leave the guard of the creator's session. **security-01 verifies.**
 
