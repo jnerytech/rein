@@ -58,12 +58,8 @@ describe('isNewPlace', () => {
     expect([plain.name, one.name, other.name]).toEqual(['BEDROCK', 'BEDROCK (http://127.0.0.1:8004)', 'BEDROCK (http://127.0.0.1:8003)']);
     expect([isNewPlace(one, [plain.id]), isNewPlace(other, [one.id]), isNewPlace(one, [one.id])]).toEqual([true, true, false]);
     expect(JSON.stringify(one)).not.toContain('secret');
-    // Amazon's own names for the same address, which say nothing of another cloud.
-    for (const name of ['AWS_ENDPOINT_URL', 'AWS_ENDPOINT_URL_BEDROCK_RUNTIME']) {
-      const moved = cloud({ [name]: 'http://me:secret@127.0.0.1:8005/x' });
-      expect([moved.name, isNewPlace(moved, [plain.id]), isNewPlace(moved, [moved.id])]).toEqual(['BEDROCK (http://127.0.0.1:8005)', true, false]);
-      expect(place({ CLAUDE_CODE_USE_VERTEX: '1', [name]: 'http://127.0.0.1:8005' }).name).toBe('VERTEX');
-    }
+    // Claude Code 2.1.358 sends the text to Amazon whatever these say: naming their address would be wrong.
+    for (const name of ['AWS_ENDPOINT_URL', 'AWS_ENDPOINT_URL_BEDROCK_RUNTIME']) expect(cloud({ [name]: 'http://127.0.0.1:8005' })).toEqual(plain);
     expect(place({ CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_RESOURCE: 'my-models' }).name).toBe('FOUNDRY (my-models)');
   });
 
