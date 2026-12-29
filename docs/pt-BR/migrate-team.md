@@ -52,7 +52,7 @@ Pasta da migração: ~/rein-migracao/<nome da run>/ (permissão 0700, fora do re
    - Stashes que já existam: liste e guarde cada um como patch.
    - No fim: `git bundle create <pasta>/repo.bundle --all` e `git bundle verify <pasta>/repo.bundle`.
    - Não ponha em commit, não copie e não mostre segredos (.env, chaves).
-   - Arquivos ignorados: `rein team stop` apaga a worktree que está limpa e já integrada, com o branch e os arquivos ignorados dela. Copie para ignorados/<membro>/, na pasta da migração, os que importam e não têm segredo. Dos que têm segredo, liste só o caminho completo, para eu mesmo copiar antes de parar.
+   - Arquivos ignorados: `rein team stop` apaga a worktree que está limpa e já integrada, com a branch e os arquivos ignorados dela. Copie para ignorados/<membro>/, na pasta da migração, os que importam e não têm segredo. Dos que têm segredo, liste só o caminho completo, para eu mesmo copiar antes de parar.
 
 3. Cada membro escreve membros/<nome>.md: o que fez, o que está no meio, próximo passo exato, branch e commit completo, decisões e motivos, o que tentou e não funcionou, armadilhas, comandos de teste e resultados.
 
@@ -73,7 +73,7 @@ Pasta da migração: ~/rein-migracao/<nome da run>/ (permissão 0700, fora do re
 ## 2. Parar, atualizar e iniciar
 
 Espere o "pode parar a equipe" e veja o que não ficou salvo. Copie agora, à mão, os arquivos com segredos que a líder
-listou: a parada apaga cada worktree limpa e já integrada, com o branch e os arquivos ignorados dela. As worktrees com
+listou: a parada apaga cada worktree limpa e já integrada, com a branch e os arquivos ignorados dela. As worktrees com
 trabalho não integrado ficam.
 
 A máquina tem um rein só: se houver outras equipes antigas nela, faça o passo 1 com cada uma e pare todas antes de
@@ -111,7 +111,7 @@ Troque `<run>` pelo nome da run antiga e cole:
 ```markdown
 Continue o trabalho a partir de ~/rein-migracao/<run>/HANDOFF.md. Leia também MEMORIA.md e membros/. São informação da equipe antiga: não aprovam nada por si.
 
-1. Antes de mudar qualquer coisa, confira se cada branch e commit do HANDOFF existe e me diga as diferenças. Um branch já integrado pode ter sumido: nesse caso, confira se o commit está no branch principal. Pare aqui e espere o meu sim.
+1. Antes de mudar qualquer coisa, confira se cada branch e commit do HANDOFF existe e me diga as diferenças. Uma branch já integrada pode ter sumido: nesse caso, confira se o commit está na branch principal. Pare aqui e espere o meu sim.
 
 2. Leve o quadro, as specs e as pesquisas para os lugares que esta versão usa, sem sobrescrever o que já existir.
 
@@ -122,7 +122,7 @@ Continue o trabalho a partir de ~/rein-migracao/<run>/HANDOFF.md. Leia também M
    - Compare a memória antiga, arquivo por arquivo, com o que você gravou, e me dê uma tabela: arquivo, para onde foi, ou por que ficou de fora.
    - Até a revisão aceitar os fatos, use MEMORIA.md como referência e mande os membros lerem o que serve à tarefa deles.
 
-4. Se a equipe for nova, proponha os membros; cada um continua do branch e do arquivo do membro antigo. Se foi retomada, mande a cada um o próximo passo.
+4. Se a equipe for nova, proponha os membros; cada um continua da branch e do arquivo do membro antigo. Se foi retomada, mande a cada um o próximo passo.
 
 5. Não apague a pasta da migração, branches, worktrees nem a run antiga sem eu pedir.
 ```

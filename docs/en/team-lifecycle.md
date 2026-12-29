@@ -38,7 +38,7 @@ rein team feature --dynamic                          # make a saved team dynamic
 | `--recruit-autocompact <window>` | [Compaction window](teams.md#compaction-window-per-session) for recruits (default: the team's `--autocompact`). |
 
 `--max`, `--allow` and the `--recruit-*` options work only with `--dynamic`. In the
-[menu](teams.md#teams), **Build a new team** → **Dynamic** asks for optional starting members, the limit (2 to 12, default 8),
+[menu](teams.md#the-team-menu), **Build a new team** → **Dynamic** asks for optional starting members, the limit (2 to 12, default 8),
 the allowed personas (any, or a list), the language and the [cost tier](usage.md#cost-tiers). The recruits'
 model, effort and [compaction window](teams.md#compaction-window-per-session) are in **Advanced options**; by default
 they are everyone's, else each persona's in the tier (and the default window).
@@ -54,7 +54,7 @@ Every member that was not removed counts toward `--max`, including one that is d
 it again instead, use [`rein team resume`](#resuming-a-team).
 
 **Changing the limit of a running team.** `rein team set --max <n>` does it without stopping anyone; see
-[changing a running team](teams.md#teams). Only you can raise it, from your own terminal.
+[changing a running team](teams.md#changing-a-team). Only you can raise it, from your own terminal.
 
 The limits control cost; they are not a security boundary. In yolo mode the lead can run most
 commands (the [deny rules](teams.md#the-lead-only-coordinates) cover only integration and destructive git commands, tmux commands that close sessions, and files that rein protects), so it could get around them, for example by editing the team's record or starting another
@@ -293,7 +293,7 @@ What comes back:
 | Member still up (or starting) | Left alone, so two processes never share one session. |
 | Session that never saved a conversation | Starts as a new session with the same name; a member introduces itself to the lead, as on start. |
 
-`--tier` and `--worktrees` make the change [`rein team set`](teams.md) makes, before anything starts: the lead and
+`--tier` and `--worktrees` make the change [`rein team set`](teams.md#changing-a-team) makes, before anything starts: the lead and
 the members it starts take the new model and effort, and a member that stayed up with a value that changed is
 restarted as `set` does (a busy one is named, to refresh later). An invalid tier is refused and nothing is written.
 `resume` asks its questions first (the project's files, the account) and writes the tier and worktrees only after
@@ -351,7 +351,7 @@ Both cases exit with code 0. Running `resume` again when everything is up change
 
 rein shows where resuming is possible: `rein team status` gives `rein team resume <run>` when something is down,
 `rein team list` marks running teams whose lead is closed and lists teams with nothing
-up (after a reboot, for example) under **Teams of this folder that are down and can be resumed**, and the [team menu](teams.md#teams) (`rein team`, or
+up (after a reboot, for example) under **Teams of this folder that are down and can be resumed**, and the [team menu](teams.md#the-team-menu) (`rein team`, or
 **Team** in `rein`) offers **Resume a team**, after **Go back to team X** when a team is running. tmux and a trusted folder are needed only when a member
 has to start.
 

@@ -37,6 +37,10 @@ rein project store [...]    Show or move where rein keeps this project's files (
 rein profile [...]          Keep your gateway profiles (see Gateway profiles)
 rein memory [...]           Answer the preferences and facts that wait for your yes (see Team notes)
 rein note [<subject>]       Inside a session: write a note of the project (see Team notes)
+rein log [on|off] [rein|claude]
+                            Show the two logs, or turn them off and on (see Logs and bug reports)
+rein report [--days <1-14>] [--claude]
+                            Write one file for a bug report; nothing is sent (see Logs and bug reports)
 rein read [--lang <lang>] [--translate|--no-translate]
                             Write one page with the project's documents, to read and hear (see Read and hear)
 rein setup                  Show the setup a Claude session left here, and apply or delete it
@@ -50,7 +54,7 @@ rein setup facts|save|show  What a Claude session runs to draft your setup: noth
 | `--persona <name>` | Same as `--<name>` |
 | `--lang <tag>`, `--pt` | Your language (default `en`, or `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas and prompts are English; the language is the one Claude answers in, the menus' and the copies' ([A copy to read](personas.md#a-copy-to-read)). Without it, Claude answers in the language you write in ([Answer language](#answer-language)). With no persona and no other argument, either flag opens the [menu](#interactive-mode) in that language. A tag rein lacks falls back to one with the same language, ignoring case and region (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), then to `en` with a warning |
 | `--safe` | Keep Claude's normal permission prompts (same as `--mode default`) |
-| `--repo-only` | Take the context from the repository alone: your own instructions, skills, agents, plugins and MCP servers stay out ([Use only what the repository gives](repo-only.md)) |
+| `--repo-only` | Start an isolated session or team: its context comes from the repository alone, and your own instructions, skills, agents, plugins and MCP servers stay out ([Isolated sessions](repo-only.md)) |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` ([what each one does](#permission-modes)) |
 | `-i`, `--interactive` | Open the menu, even with other arguments |
 | `--list` | List personas, with their model and effort in each [cost tier](#cost-tiers) and where a team member with each one works |
@@ -223,7 +227,7 @@ typed `--advisor` out with a line that says so. Neither `advisorModel` nor `CLAU
 brings it back in rein. Claude Code itself turns the advisor off from 2027-01-05 (2027-01-20 on some accounts).
 
 > **Decision personas run on opus.** The deciding personas (lead, architect, security, reviewer, debugger,
-> pm, researcher, persona-creator) run on **opus** with medium effort, in single sessions too, and the
+> pm, researcher, persona-creator, game-designer) run on **opus** with medium effort, in single sessions too, and the
 > others on sonnet with high effort. That can raise your usage.
 >
 > - A persona's default is passed as `--model`/`--effort`, so it wins over your Claude Code settings:
@@ -255,9 +259,9 @@ model and effort its persona has in that tier:
 rein team --members developer,reviewer --tier low   # lead and reviewer sonnet·high, developer sonnet·medium
 ```
 
-Set it with `rein team --tier <t>`, in the [team menu](teams.md#teams), or with `"tier"` in a [team file](teams.md#teams)
+Set it with `rein team --tier <t>`, in the [team menu](teams.md#the-team-menu), or with `"tier"` in a [team file](teams.md#the-team-file)
 (`--tier` wins, and `--save` keeps it). It covers the lead, the members and the ones recruited or added later; the run records
-it, `rein team status` shows it, and `rein team set --tier <t>` changes it on a [running team](teams.md#teams). A `--model`, `--effort` or other value you chose still wins, field by
+it, `rein team status` shows it, and `rein team set --tier <t>` changes it on a [running team](teams.md#changing-a-team). A `--model`, `--effort` or other value you chose still wins, field by
 field. Anything other than the three names is refused before the team starts. A single session has no tier:
 it runs on the `medium` values. A persona of yours without [tier lines](personas.md#your-own-personas) runs on its
 `model:`/`effort:` in every tier.
@@ -330,7 +334,7 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
   menu starts on it.
 - **Set up this project with Claude**: opens Claude Code here with rein's skill `/rein:setup` running. Claude looks at
   the project, asks a few questions and drafts a team or a session, with the project's instructions. It asks before it
-  runs a command. For a team it also suggests [`--repo-only`](repo-only.md), which leaves your own setup out. When you
+  runs a command. For a team it also suggests an [isolated team](repo-only.md), which leaves your own setup out. When you
   leave it with `/exit`, rein shows the plan: apply it, change it with Claude (the same conversation opens again),
   delete it or decide later. Nothing is set up before your yes. In a project with no instructions yet this row is the
   first one, and the menu starts on it until you choose another; elsewhere it comes after **Team**. The skill is also
@@ -338,7 +342,7 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
 - **Add /rein:setup to Claude Code**: the first time the menu opens, rein asks once whether to add its plugin to your
   own Claude Code, so that `/rein:setup` works in every project. A yes runs
   `claude plugin install rein --marketplace jnerytech/rein`, which needs Claude Code 2.1.292 or later. After a no, this
-  row does it. To remove the plugin, run `claude plugin uninstall rein@jnerytech`.
+  row does it. To take the plugin out, see [Remove rein](#remove-rein).
 - **Persona**: one Claude Code session. The menu then asks for the persona (or **None** for plain
   Claude Code), [what language Claude answers in](#answer-language), permissions, model, effort, the
   session and, for a new persona session, its name. For model and effort, `default (persona: opus)`
@@ -348,7 +352,7 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
   [`rein context new`](project-context.md#edit-and-manage-the-files). The persona list marks the personas that have some.
 - **New persona**: Claude writes a persona for this project or for you, with the place already chosen. The same as
   [`rein persona new`](personas.md#your-own-personas).
-- **Team**: a lead plus members in the background. The menu continues as [`rein team`](teams.md#teams).
+- **Team**: a lead plus members in the background. The menu continues as [`rein team`](teams.md#the-team-menu).
 - **Read the documents**: writes the page of [`rein read`](read.md) and starts no session. Not shown outside a
   project.
 - **Project settings**: where rein keeps this project's files, whether git ignores `.rein/` and tracks the

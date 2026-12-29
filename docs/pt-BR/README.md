@@ -74,7 +74,7 @@ rein team --members developer,reviewer   # uma líder aqui, dois membros em segu
 - Uma equipe precisa do [tmux](https://github.com/tmux/tmux/wiki). O `/leave` na líder a deixa rodando e o `rein team attach` volta.
   O `/exit` encerra só a líder, o `rein team stop` a equipe, o `rein team resume <name>` a traz de volta ([Equipes](teams.md#onde-a-líder-roda)).
 - Qualquer outra coisa que você digitar vai para o `claude`: `rein --debugger --model opus "why does the build fail?"`.
-- Para deixar a sua configuração fora de um projeto, acrescente `--repo-only` ([o que faz e não faz](repo-only.md)).
+- Para deixar a sua configuração fora de um projeto, acrescente `--repo-only`, que a isola ([o que isso faz e não faz](repo-only.md)).
 
 ## Como uma equipe funciona
 
@@ -122,7 +122,7 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | --- | --- |
 | [Uso](usage.md) | Opções, modelo e effort, tiers de custo, Remote Control, compactação, o menu, nomes de sessão, variáveis de ambiente |
 | [Contas e gateways](accounts.md) | Que conta cada sessão usa, gateways, chaves, proxies e certificados |
-| [Só o repositório](repo-only.md) | `--repo-only`: sessões e equipes que tiram o contexto só do repositório |
+| [Sessões isoladas](repo-only.md) | `--repo-only`: sessões e equipes que tiram o contexto só do repositório |
 | [Personas](personas.md) | A lista completa, suas próprias personas, por que `--append-system-prompt` |
 | [Contexto do projeto](project-context.md) | Arquivos de contexto que contam a toda persona sobre o seu projeto |
 | [Arquivos do projeto](project-files.md) | Onde o rein guarda os seus arquivos, o `.rein/` no git, specs e o board de tarefas |

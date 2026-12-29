@@ -38,7 +38,7 @@ rein team feature --dynamic                          # torna dinâmica uma equip
 | `--recruit-autocompact <window>` | [Janela de compactação](teams.md#janela-de-compactação-por-sessão) dos recrutas (padrão: o `--autocompact` da equipe). |
 
 `--max`, `--allow` e as opções `--recruit-*` só funcionam com `--dynamic`. No
-[menu](teams.md#equipes), **Montar uma equipe nova** → **Dinâmica: a líder recruta conforme precisar** pede os membros iniciais (opcionais), o limite (2 a 12, padrão 8),
+[menu](teams.md#o-menu-da-equipe), **Montar uma equipe nova** → **Dinâmica: a líder recruta conforme precisar** pede os membros iniciais (opcionais), o limite (2 a 12, padrão 8),
 as personas permitidas (qualquer uma, ou uma lista), o idioma e o [tier de custo](usage.md#tiers-de-custo). O
 modelo, o effort e a [janela de compactação](teams.md#janela-de-compactação-por-sessão) dos recrutas ficam em **Opções avançadas**; por padrão
 são os de todos, senão os de cada persona no tier (e a janela padrão).
@@ -49,15 +49,15 @@ recusa uma persona fora do `--allow` (`A persona "<p>" não é permitida na equi
 <member>. O usuário também pode aumentar o limite, num terminal fora do Claude Code: rein team set --max <n>
 --run <run>`). A líder roda o `add` no Bash dela, então vê a recusa ali. [Trazer de volta](#trazer-de-volta-um-membro-removido) um membro removido também conta para o `--max`.
 
-Todo membro que não foi removido conta para o `--max`, inclusive um que está parado (`stopped` ou
-`exited` no `rein team status`). Para liberar a vaga dele, remova-o com `rein team remove <member>`; para iniciá-lo
+Todo membro que não foi removido conta para o `--max`, inclusive um que está parado (`parado` ou
+`saiu` no `rein team status`). Para liberar a vaga dele, remova-o com `rein team remove <member>`; para iniciá-lo
 de novo, use [`rein team resume`](#retomar-uma-equipe).
 
 **Mudando o limite de uma equipe em execução.** `rein team set --max <n>` faz isso sem parar ninguém; veja
-[como mudar uma equipe em execução](teams.md#equipes). Só você pode aumentá-lo, no seu próprio terminal.
+[como mudar uma equipe em execução](teams.md#mudar-uma-equipe). Só você pode aumentá-lo, no seu próprio terminal.
 
 Os limites controlam custo; não são uma barreira de segurança. No modo yolo, a líder pode rodar a maioria
-dos comandos (a [regras da líder](teams.md#a-líder-só-coordena) cobrem só comandos de integração e de git destrutivos, comandos do tmux que fecham sessões e arquivos que o rein protege), então ela poderia contorná-los, por exemplo editando o registro da equipe ou iniciando outra
+dos comandos (as [regras de bloqueio da líder](teams.md#a-líder-só-coordena) cobrem só comandos de integração e de git destrutivos, comandos do tmux que fecham sessões e arquivos que o rein protege), então ela poderia contorná-los, por exemplo editando o registro da equipe ou iniciando outra
 equipe. A política dela proíbe isso, mas só o prompt a impede. Se você precisa de um limite rígido, rode a equipe
 com `--safe` ou `--mode <mode>` e revise os comandos dela.
 
@@ -210,7 +210,7 @@ em palavras. Nada é enviado nem publicado, e os membros ficam abertos e parados
    trabalho não está pronto); um sem worktree não faz commit.
 2. A líder confere cada worktree com `git status` e `git log`.
 3. Um membro guarda uma [cópia do que não está em commit](#uma-cópia-do-que-não-está-em-commit) de cada pasta
-   compartilhada, e do worktree de um membro que não confirmou.
+   compartilhada, e da worktree de um membro que não confirmou.
 4. A líder escreve a nota `handoff`: o objetivo, o que você decidiu, o que está feito, o próximo passo de cada membro,
    as cópias e o que espera por você. Um subagente novo, que só lê, a lê uma vez, para achar o que não está claro.
 5. A líder diz se você pode desligar o computador, o que não está em commit nem em cópia, e como voltar: `continua` na
@@ -226,7 +226,7 @@ rein team copy [--run <run>]                              # na pasta a copiar
 rein team copy --delete [<date-time> | --all] [--run <run>]
 ```
 
-O comando faz um commit do que está na pasta e o guarda em `refs/rein/paused/<run>/<data-hora>`. Os arquivos, o branch
+O comando faz um commit do que está na pasta e o guarda em `refs/rein/paused/<run>/<data-hora>`. Os arquivos, a branch
 e o que está no stage ficam como estão, também no meio de um merge ou de um rebase. Um submódulo com mudanças ganha a
 própria cópia, no próprio repositório. Uma cópia posterior nunca substitui uma anterior, e o rein nunca as envia; o
 `git push --mirror` as levaria junto.
@@ -240,8 +240,8 @@ Ele lista o que não está em nenhuma cópia:
   não tem. A cópia guarda o arquivo;
 - o que não dá para ler. Arquivos ignorados não são copiados, e não são listados um a um.
 
-No worktree de um membro, o comando copia o worktree inteiro, a partir de qualquer pasta dele, e não roda git ali
-quando o rein não consegue dizer que o worktree está como ele o criou.
+Na worktree de um membro, o comando copia a worktree inteira, a partir de qualquer pasta dele, e não roda git ali
+quando o rein não consegue dizer que a worktree está como ele a criou.
 
 Para trazer um arquivo de volta: `git restore --source=<a referência> -- <arquivo>`. O `--delete` remove a cópia e
 mostra a linha que a traz de volta até o git remover o que nada aponta. Com cópias de mais de uma pausa, informe a data
@@ -254,13 +254,13 @@ acima traz um arquivo de volta e `git update-ref -d <a referência>` apaga uma.
 ### Um handoff para outra máquina
 
 O `/pause --share` também prepara um arquivo, `docs/handoff/<run>.md`, num branch próprio, `rein/<run>/handoff`, que
-nunca é integrado. O commit é feito num worktree temporário, então a sua pasta continua no mesmo branch e com o que
-você pôs no stage. Um `--share` posterior usa um branch novo, `rein/<run>/handoff-2`, depois `-3`, e o handoff anterior
+nunca é integrado. O commit é feito numa worktree temporária, então a sua pasta continua na mesma branch e com o que
+você pôs no stage. Um `--share` posterior usa uma branch nova, `rein/<run>/handoff-2`, depois `-3`, e o handoff anterior
 fica. Um membro procura no arquivo, e no que cada branch a enviar acrescenta, chaves e dados pessoais. Depois a líder
 mostra o arquivo inteiro na resposta e pergunta numa pergunta curta, com o repositório e cada branch com seu commit.
 **Nada é enviado sem esse sim**, e digitar `--share` não é esse sim.
 
-Na outra máquina: `git fetch`, inicie uma equipe e diga à líder `continue a partir do branch rein/<run>/handoff`, ou o
+Na outra máquina: `git fetch`, inicie uma equipe e diga à líder `continue a partir da branch rein/<run>/handoff`, ou o
 branch numerado que a líder informou.
 Conversas, notas, board, configurações e o que não estava em commit ficam na primeira máquina.
 
@@ -295,7 +295,7 @@ O que volta:
 | Membro ainda ativo (ou iniciando) | Fica como está, para que dois processos nunca dividam uma sessão. |
 | Sessão que nunca salvou uma conversa | Inicia como uma sessão nova com o mesmo nome; um membro se apresenta à líder, como no início. |
 
-`--tier` e `--worktrees` fazem a mudança que o [`rein team set`](teams.md) faz, antes de qualquer coisa começar: a líder
+`--tier` e `--worktrees` fazem a mudança que o [`rein team set`](teams.md#mudar-uma-equipe) faz, antes de qualquer coisa começar: a líder
 e os membros que ele inicia pegam o modelo e o effort novos, e um membro que ficou ativo com um valor que mudou é
 reiniciado como o `set` faz (um ocupado é citado, para reiniciar depois). Um tier inválido é recusado e nada é gravado.
 O `resume` faz as perguntas primeiro (os arquivos do projeto, a conta) e grava o tier e as worktrees só depois do
@@ -356,7 +356,7 @@ Os dois casos terminam com o código 0. Rodar o `resume` de novo quando tudo est
 
 O rein mostra onde dá para retomar: o `rein team status` dá o `rein team resume <run>` quando algo está parado,
 o `rein team list` marca as equipes em execução cuja líder está fechada e lista as equipes sem nada
-ativo (depois de uma reinicialização, por exemplo) em **Equipes desta pasta que caíram e podem ser retomadas**, e o [menu de equipe](teams.md#equipes) (`rein team`, ou
+ativo (depois de uma reinicialização, por exemplo) em **Equipes desta pasta que caíram e podem ser retomadas**, e o [menu de equipe](teams.md#o-menu-da-equipe) (`rein team`, ou
 **Equipe** no `rein`) oferece **Retomar uma equipe**, depois de **Voltar para a equipe X** quando há uma rodando. O tmux e uma pasta confiável são necessários só quando um membro
 precisa iniciar.
 
@@ -410,8 +410,8 @@ foi iniciada, retomada ou parada pela última vez; com `--all`, a pasta vem depo
 (`other-team-01 · ~/other · parada · há 20 d`). Depois o rein lista as equipes escolhidas e pergunta
 `Apagar esta equipe?` (`Apagar estas 2 equipes?`), dizendo que nenhuma versão do rein as retoma depois, o que
 fica (specs, notas da equipe, conversas, cópias de segurança e quadros de tarefas arquivados) e que uma equipe com
-trabalho sem merge ou sem commit não é apagada. Uma equipe de um rein mais antigo que o rein 0.56.0 ainda retoma é
-marcada assim. Depois de apagar, o rein diz que as notas da equipe e as cópias de segurança ficam, e dá os dois
+trabalho sem merge ou sem commit não é apagada. Uma equipe feita por um rein antigo, que o rein 0.56.0 ainda consegue retomar,
+aparece marcada assim. Depois de apagar, o rein diz que as notas da equipe e as cópias de segurança ficam, e dá os dois
 comandos git que as mostram e trazem um arquivo de volta.
 O `--yes` pula essa pergunta. Escolher exige um terminal interativo; fora dele, nomeie as runs e adicione
 `--yes`.

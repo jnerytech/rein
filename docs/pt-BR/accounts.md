@@ -6,7 +6,7 @@
 
 - [A conta de uma equipe](#a-conta-de-uma-equipe)
 - [O cache de prompt de uma equipe](#o-cache-de-prompt-de-uma-equipe)
-- [Uma sessão solo](#uma-sessão-solo)
+- [Uma sessão avulsa](#uma-sessão-avulsa)
 - [Proxies e certificados](#proxies-e-certificados)
 
 Toda sessão que o rein abre vai para onde **você** escolheu, digam o que disserem os arquivos do projeto. Você não
@@ -81,7 +81,7 @@ Um comando rodado num terminal com outra pasta que não a da equipe para e mostr
 
 **Proxies e certificados de uma equipe.** Uma equipe os toma do `env` do `settings.json` da pasta e, depois, do registro
 dela (`options.network`): os proxies e certificados do terminal que iniciou a equipe, ou a retomou num terminal, que a
-pasta não define. O rein os grava também quando não há nenhum, e depois de todas as perguntas. O lead, os membros,
+pasta não define. O rein os grava também quando não há nenhum, e depois de todas as perguntas. A líder, os membros,
 `add`, `refresh`, `set` e `resume` dentro de uma sessão leem só a pasta e o registro, nunca o próprio ambiente nem o do
 servidor tmux, e o rein tira essas variáveis do que todo `claude` da equipe recebe. Um proxy com usuário ou senha que só o
 seu terminal tem faz parar uma equipe nova e o `resume`: ponha-o no `env` do `settings.json` da pasta, pois o rein nunca o
@@ -96,7 +96,7 @@ conta diferente para um membro, nem um endereço do projeto. Para ter outra cont
 terminal cujo `CLAUDE_CONFIG_DIR` aponte para uma pasta com essa conta.
 
 **As suas instruções ficam em `~/.claude`.** Uma sessão em outra pasta do Claude Code não lê o
-`~/.claude/CLAUDE.md` nem o `~/.claude/rules/`. Isso vale para uma equipe e para uma sessão solo. Vimos isso no Claude
+`~/.claude/CLAUDE.md` nem o `~/.claude/rules/`. Isso vale para uma equipe e para uma sessão avulsa. Vimos isso no Claude
 Code 2.1.358; o 2.1.330 ainda lia o arquivo num projeto dentro da sua pasta pessoal. Para ter as suas instruções nas
 duas, ponha esta linha no `CLAUDE.md` da outra pasta:
 
@@ -110,33 +110,33 @@ Para as regras, faça de `rules`, na outra pasta, um link para `~/.claude/rules`
 equipes também. Se a chave muda antes do endereço, uma sessão aberta manda a chave nova ao endereço antigo, e um
 `/login` em outra conta muda as sessões abertas também.
 
-**O que isto não cobre** é o mesmo de uma sessão solo, e os riscos são os de [uma sessão solo](#uma-sessão-solo), e outra conta claude.ai logada na
-mesma pasta, sobre a qual o rein não pergunta de novo.
+**O que isto não cobre:** os mesmos casos e riscos de [uma sessão avulsa](#uma-sessão-avulsa), e outra conta claude.ai
+conectada na mesma pasta, sobre a qual o rein não pergunta de novo.
 
 ## O cache de prompt de uma equipe
 
 O Claude Code guarda o começo da conversa num cache no modelo. O cache dura uma hora dentro do plano de uma assinatura,
 e cinco minutos onde cada token é pago (uma chave de API, o uso além do plano). As sessões de uma equipe muitas vezes
 esperam umas pelas outras mais de cinco minutos, então o rein pede uma hora para elas quando os pedidos vão para a
-própria Anthropic. Dentro do plano isso não muda nada. Uma sessão sozinha fica como o Claude Code a deixa.
+própria Anthropic. Dentro do plano isso não muda nada. Uma sessão avulsa fica como o Claude Code a deixa.
 
 Atrás de um gateway ou de um provedor de nuvem, o rein não pede nada. Para pedir ali, ponha `"promptCacheTtl": "1h"` no
 `settings.json` da sua pasta do Claude Code. O gateway precisa repassar o cabeçalho `anthropic-beta`, e um que não
 aceita a duração de uma hora responde `API Error: 400` a todo pedido: tire a linha. Um valor que você escreveu, `"5m"`
 também, é sempre mantido, e o `CLAUDE_CODE_PROMPT_CACHE_TTL` também.
 
-## Uma sessão solo
+## Uma sessão avulsa
 
-Sessão solo é a que você mesmo abre, como `rein --architect`. Ela e uma equipe escolhem em lugares diferentes: a equipe,
+Sessão avulsa é a que você mesmo abre, como `rein --architect`. Ela e uma equipe escolhem em lugares diferentes: a equipe,
 só pela [pasta do Claude Code dela](#a-conta-de-uma-equipe).
 
-**Uma sessão solo** descobre o endereço e a credencial nesta ordem: o `--settings` que você passa, o
+**Uma sessão avulsa** descobre o endereço e a credencial nesta ordem: o `--settings` que você passa, o
 `settings.json` da sua pasta do Claude Code (`$CLAUDE_CONFIG_DIR`, `~/.claude` por padrão) e as variáveis do
-terminal. Ele os passa ao Claude Code num só `--settings`, que vale mais do que os arquivos do repositório. Um
+terminal. O rein os passa ao Claude Code num só `--settings`, que vale mais do que os arquivos do repositório. Um
 projeto não consegue mais mandar a sua chave para o gateway dele, nem levar o seu trabalho para outra conta
 sem você saber. Sem nenhum deles, a sessão usa a sua conta do claude.ai. Um valor vazio também é uma
 escolha: `"ANTHROPIC_BASE_URL": ""` no seu `settings.json` quer dizer o endereço da própria Anthropic, mesmo quando o
-terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, também numa sessão solo com um gateway no terminal. No Windows nativo, o caminho do seu `settings.json` e o endereço que está nele não podem ter [os caracteres que o `cmd.exe` altera](profiles.md#no-windows-nativo).
+terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, também numa sessão avulsa com um gateway no terminal. No Windows nativo, o caminho do seu `settings.json` e o endereço que está nele não podem ter [os caracteres que o `cmd.exe` altera](profiles.md#no-windows-nativo).
 
 Com [`--repo-only`](repo-only.md), uma sessão ou uma equipe lê menos das suas configurações. O endereço, a chave e os
 proxies do seu `settings.json` continuam passando, e o `settings.local.json` do projeto não dá conta nenhuma.
@@ -153,13 +153,13 @@ proxies do seu `settings.json` continuam passando, e o `settings.local.json` do 
   escrever: essa linha pode passar na frente do valor que o rein fixa.
 - **Um gateway ou uma credencial no `.claude/settings.local.json`**, ou a variável da sua própria credencial
   em qualquer arquivo do projeto, faz o rein parar sem perguntar. Mova-a para o `settings.json` da sua pasta do
-  Claude Code, ou passe `--settings <arquivo>` numa sessão solo. Para uma chave, use um `apiKeyHelper` lá. Um valor
+  Claude Code, ou passe `--settings <arquivo>` numa sessão avulsa. Para uma chave, use um `apiKeyHelper` lá. Um valor
   vazio conta também.
 - **Um arquivo do projeto que o rein não lê como o Claude Code lê** faz o rein parar e nomeia o arquivo: não é
   JSON válido, não pode ser aberto, ou o `env` dele não é um objeto. Um arquivo que não existe não é problema. Uma
   marca de ordem de bytes (uma marca invisível que alguns editores põem) e um valor que não é texto (lista, número,
   `null`) são lidos como o Claude Code os lê: o projeto passa a definir essa variável, e valem as regras acima.
-- **Dentro de uma sessão do Claude Code** (um `rein` solo rodado na ferramenta Bash de uma sessão), o rein não pega
+- **Dentro de uma sessão do Claude Code** (um `rein` avulso rodado na ferramenta Bash de uma sessão), o rein não pega
   nada do ambiente: ele para quando o ambiente tem um endereço ou uma credencial que nem o seu `--settings` nem o
   `settings.json` da sua pasta do Claude Code dão, e nomeia a variável, porque o ambiente de uma sessão pode ser do
   projeto. Rode o rein num terminal, ou ponha o valor nesse `settings.json`.
@@ -177,7 +177,7 @@ proxies do seu `settings.json` continuam passando, e o `settings.local.json` do 
   Code, ou passe-as como texto JSON, sem chave nele: outros processos veem a linha de comando.
 - **Uma chave no terminal** (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
   `ANTHROPIC_CUSTOM_HEADERS`) fica no ambiente do terminal: o rein nunca a põe num arquivo nem num comando. Uma
-  sessão solo a usa; uma equipe não (veja [A conta de uma equipe](#a-conta-de-uma-equipe)).
+  sessão avulsa a usa; uma equipe não (veja [A conta de uma equipe](#a-conta-de-uma-equipe)).
 - Um [perfil](profiles.md) no modo `token` ou com um gateway `openai` também não tem segundo plano: veja
   [Sessões em segundo plano](profiles.md#sessões-em-segundo-plano).
 - `--print-cmd` não pergunta nem grava nada; mostra `<your file + rein's fixed values>` (entre aspas, como o shell pede) e um comentário quando

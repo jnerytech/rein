@@ -159,8 +159,8 @@ stderr each time it runs, when:
 
 - `name:` is missing, or is not the file name;
 - the name is not lowercase letters, digits and hyphens, starting with a letter or digit;
-- the name is a flag of rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `no-env`, `persona`,
-  `plain`, `print-cmd`, `profile`, `pt`, `repo-only`, `safe`, `version`) or of Claude Code, which rein passes on (such as
+- the name is a flag of rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `no-env`, `no-translate`, `persona`,
+  `plain`, `print-cmd`, `profile`, `pt`, `repo-only`, `safe`, `translate`, `version`) or of Claude Code, which rein passes on (such as
   `model`, `permission-mode`, `settings` or `add-dir`, and the flags its help does not show). rein knows the flags of
   Claude Code 2.1.358: one that a later version adds can still be a persona's name until rein is updated;
 - there is no prompt after the frontmatter.
@@ -215,7 +215,7 @@ subagents and when to work inline, from [`blocks/en/claude-code.md`](../../block
 project's own folder for ADRs, see [Where rein keeps project files](project-files.md#where-rein-keeps-project-files)), `{{BOARD}}` and `{{SPECS_DIR}}` (the team's
 board file and the project's specs folder, as the run records them; outside a
 team a plain description), `{{SPEC_TEMPLATE}}` (the path of the short spec template, see
-[Teams](teams.md#teams)), and for the lead `{{TEAM}}` and
+[Teams](teams.md#the-lead-only-coordinates)), and for the lead `{{TEAM}}` and
 `{{REIN_MANUAL}}`.
 
 ## Why `--append-system-prompt`

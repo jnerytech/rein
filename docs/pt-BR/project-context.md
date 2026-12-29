@@ -11,10 +11,10 @@
 - [Preparação do projeto, numa equipe](#preparação-do-projeto-numa-equipe)
 - [A oferta quando uma equipe começa](#a-oferta-quando-uma-equipe-começa)
 - [Contexto desatualizado](#contexto-desatualizado)
-- [Refresh dos membros](#refresh-dos-membros)
+- [Reiniciar os membros](#reiniciar-os-membros)
 
 Para contar à persona sobre o seu projeto sem substituí-la, escreva complementos. Um complemento é um arquivo de texto
-puro, sem cabeçalho, numa pasta `personas/en/`. O rein o anexa ao system prompt depois da persona e da regra de escrita
+puro, sem cabeçalho, numa pasta `personas/en/`. O rein o anexa ao prompt de sistema depois da persona e da regra de escrita
 dela (e antes do texto de equipe de um membro), do mais geral ao mais específico:
 
 | Camada | Pasta | Flag | Compartilhada |
@@ -32,33 +32,33 @@ não existem são ignorados; um arquivo com mais de 64 KB, ou com um byte NUL (c
 erro. `rein --plain` não carrega nenhum. O `$XDG_CONFIG_HOME` é respeitado.
 
 Um membro no [opencode](opencode.md) recebe os seus arquivos `--project` e `--repo`, e o `AGENTS.md` do projeto, ou
-então o `CLAUDE.md`. Ele não recebe os seus arquivos `--global` nem as suas preferências, e o system prompt dele tem no
+então o `CLAUDE.md`. Ele não recebe os seus arquivos `--global` nem as suas preferências, e o prompt de sistema dele tem no
 máximo 120.000 bytes.
 
 As versões antigas guardavam o contexto em pastas `context/` (`~/.config/rein/context/`,
 `~/.config/rein/projects/<key>/context/` e `.rein/context/`). O rein não as lê mais: mova cada arquivo à mão para a
 pasta `personas/en/` da camada dele, com o mesmo nome.
 
-A mesma pasta do projeto guarda os ADRs do arquiteto, em `~/.config/rein/projects/<key>/adr/`: fora do
-repositório, compartilhados por todas as equipes do projeto e preservados por `rein team prune`. Quando o projeto
-já guarda os ADRs no repositório (um `docs/adr/` existente, por exemplo) ou o contexto diz isso, o arquiteto
-os salva lá. No git, eles vão para `.rein/adr/` por padrão (veja
-[Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)).
+Os ADRs (registros de decisão) do arquiteto vão para `.rein/adr/` num projeto git, e para
+`~/.config/rein/projects/<key>/adr/` quando o rein guarda os arquivos do projeto fora do repositório (veja
+[Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)). Todas as
+equipes do projeto os compartilham, e o `rein team prune` os preserva. Quando o projeto já guarda os ADRs no
+repositório (um `docs/adr/` existente, por exemplo) ou o contexto diz isso, o arquiteto os salva lá.
 
 No prompt, os arquivos vêm depois de um cabeçalho, `## Project context`, que os nomeia. Quando uma sessão abre, o rein
 imprime uma linha por arquivo carregado, com a camada dele (`global`, `project` ou `repo`, como na tabela) e o
 número de linhas; numa equipe, cada membro imprime a sua no próprio painel. Acima de 80 linhas de contexto o rein avisa; nada
-nunca é cortado. O rein monta um system prompt de no máximo 131071 bytes: um arquivo que
+nunca é cortado. O rein monta um prompt de sistema de no máximo 131071 bytes: um arquivo que
 passaria desse limite fica de fora por inteiro, junto com os seguintes, e cada um é citado num erro.
 
 ## Quem escreve estes arquivos
 
-Os arquivos de persona e de contexto entram no system prompt de toda sessão seguinte, por isso só as sessões feitas para
+Os arquivos de persona e de contexto entram no prompt de sistema de toda sessão seguinte, por isso só as sessões feitas para
 eles os escrevem: a [persona-creator](personas.md#suas-próprias-personas) (`rein --persona-creator`, ou uma numa equipe)
 e as sessões guiadas (`rein context new`, a atualização ao retomar uma equipe, `rein persona new`, `rein persona copy`),
 cada uma dentro dos seus limites. Você os edita à mão como antes, e os comandos do próprio rein os escrevem como antes.
 
-Toda outra sessão que o rein abre (a líder, um membro, uma sessão individual com persona ou `--plain`) recebe regras de
+Toda outra sessão que o rein abre (a líder, um membro, uma sessão avulsa com persona ou `--plain`) recebe regras de
 negação sobre eles: o `.rein/personas/` do projeto (no checkout em que ela roda e, a partir de uma worktree ligada, no
 principal) e as suas pastas de persona na pasta de configuração do rein, também as antigas `context/`. Um membro
 opencode tem a regra no `.rein/personas/` do projeto, e de todo modo não escreve nada fora do projeto dele. Uma pasta
@@ -207,7 +207,7 @@ começa](#a-oferta-quando-uma-equipe-começa). Enquanto nem a sua pasta do proje
 `all.md` ou um arquivo de persona com conteúdo, a líder diz uma vez, em palavras simples, que `rein context new all` o prepara, e
 segue com o seu pedido. Quando as sessões daqui já carregam algum contexto, a líder avisa quando uma linha parece velha ou errada,
 ou um erro se repete, e como atualizar (`rein context new <persona>`, ou a escolha de atualizar o contexto ao retomar a
-equipe). Ela faz refresh dos membros que uma mudança afeta, quando estiverem ociosos. Membros, sessões avulsas (`rein
+equipe). Ela reinicia os membros que uma mudança afeta, quando estiverem ociosos. Membros, sessões avulsas (`rein
 --lead` incluído) e um projeto que o rein toma por um projeto movido (acima) não recebem o aviso. `rein context decline`, que você
 pode rodar por conta própria, evita que o rein ofereça a preparação quando uma equipe começa; `rein context decline --undo` desfaz isso.
 
@@ -254,7 +254,7 @@ com o comando que a reinicia, e o [hub do rein](hub.md#acompanhando-a-equipe-o-h
 ou é retomada carrega os arquivos atuais: os membros por meio de `rein team refresh` (abaixo), e a líder depois que você digita
 [`/restart`](hub.md#restart) nela.
 
-## Refresh dos membros
+## Reiniciar os membros
 
 `rein team refresh` reinicia membros para que carreguem os arquivos atuais, cada um
 retomando a própria conversa:
@@ -275,9 +275,9 @@ O rein não reinicia um membro no [opencode](opencode.md): para dar o contexto n
 - A primeira mensagem do membro reiniciado diz que o rein o reiniciou com as configurações e o contexto do
   projeto atuais, e quais arquivos de contexto ele tem; ele espera por trabalho em vez de continuar por conta própria.
 - Um membro que não está rodando é deixado em paz, já que o `rein team resume` o inicia com os arquivos atuais.
-  Um membro removido não pode receber refresh, e o `--all` o pula.
+  Um membro removido não pode ser reiniciado, e o `--all` o pula.
 - A líder não é reiniciada. Ela pega os arquivos novos quando inicia de novo: digite [`/restart`](hub.md#restart) nela.
 - É preciso um Claude Code capaz de compor de novo o prompt de uma sessão retomada (`--system-prompt-snapshot`);
   com um mais antigo, nada é reiniciado.
 - Um reinício faz o membro perder o cache do prompt: a próxima requisição dele grava a conversa inteira no cache
-  de novo, o que, numa conversa longa, é o maior custo. Faça refresh dos membros cujos arquivos mudaram, não de todos.
+  de novo, o que, numa conversa longa, é o maior custo. Reinicie os membros cujos arquivos mudaram, não todos.
