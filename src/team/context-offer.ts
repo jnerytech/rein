@@ -59,7 +59,6 @@ export async function offerSetup(personas: readonly string[], deps: OfferDeps, p
   const { env, ask, out } = ports;
   const words = textsFor(deps.lang);
   const t = words.contextOffer;
-  // What would be written outside the repository, a team of --repo-only never reads.
   if (!ask || insideSession(env) || !pendingSetup(cwd, complementNames(), env)) return undefined;
   const yes = async (question: string): Promise<boolean> => {
     await deps.drop?.();

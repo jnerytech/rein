@@ -261,6 +261,8 @@ describe('a start of rein team --repo-only', () => {
     const lead = { ...t.ports, env: { ...t.env, CLAUDECODE: '1' } };
     expect(() => addMember(t.run, 'mine', {}, t.catalog, undefined, lead)).toThrow(/persona "mine".*rein team add mine --run shop-team-01/);
     expect(t.ports.runs.read('shop-team-01').members).toHaveLength(1);
+    addMember(t.run, 'mine', {}, t.catalog, undefined, t.ports);
+    expect(t.ports.runs.read('shop-team-01').options.ownPersonas).toEqual(['mine']);
     expect(addMember(t.run, 'ours', {}, t.catalog, undefined, t.ports).member.persona).toBe('ours');
   });
 
