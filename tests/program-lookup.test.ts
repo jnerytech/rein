@@ -61,6 +61,7 @@ describe('looking programs up on PATH only', () => {
       'mcp/team-tools.ts',
       'memory/background.ts',
       'report.ts',
+      'secret-run.ts',
       'setup/plugin.ts',
       'team/names.ts',
       'team/opencode/binary.ts',

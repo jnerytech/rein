@@ -50,9 +50,9 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'ask-sync', 'auto-check', 'blocks', 'claude-bin', 'claude-call', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'compaction', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
     'gateway-call', 'guards', 'launch', 'log-place', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-users', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
     'project-storage',
-    'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'report', 'report-claude', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
+    'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'report', 'report-claude', 'secret-command', 'secret-file', 'secret-run', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['answer-language', 'args', 'by-code', 'clack', 'command-words', 'context-flags', 'context-view', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'log', 'member-folder', 'menu-language', 'menu-texts', 'message', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'question-screen', 'quota-marks', 'rein-path', 'run-paths', 'say', 'spend-file', 'stop-keys', 'terminal', 'text-lines', 'typed-input', 'version', 'wrap'],
+  base: ['answer-language', 'args', 'by-code', 'clack', 'command-words', 'context-flags', 'context-view', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'log', 'member-folder', 'menu-language', 'menu-texts', 'message', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'question-screen', 'quota-marks', 'rein-path', 'run-paths', 'say', 'secret-env', 'secret-mask', 'spend-file', 'stop-keys', 'terminal', 'text-lines', 'typed-input', 'version', 'wrap'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],
