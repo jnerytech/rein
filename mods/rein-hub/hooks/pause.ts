@@ -6,6 +6,8 @@
 import type { EngineInterface, On } from 'claude-code'
 
 import { migrateRun } from '../shared/run-record.js'
+import { isReins } from './commands'
+import type { Offered } from './commands'
 import { resolvePaths } from './data'
 import { wordsFor } from './words'
 import type { Words } from './words'
@@ -111,44 +113,48 @@ export async function teamOf($: EngineInterface, run: string): Promise<{ lang: s
   }
 }
 
-async function submit($: EngineInterface, text: string, w: Words): Promise<void> {
+async function submit($: EngineInterface, text: string, w: Words, name: string): Promise<void> {
   try {
     if ((await $.prompt.submit({ text })).drop === undefined) return
   } catch (err) {
     $.ui.log(`rein-hub: ${String(err)}`)
   }
   // Said, or the user would wait for a pause that never began.
-  $.ui.toast(w.pause.notBegun)
+  $.ui.toast(w.pause.notBegun(name))
 }
 
 /** `/pause` in a session with no team: only one that rein started with a persona has anything to be told. */
-async function pauseSolo($: EngineInterface, typedByAPerson: boolean, option: string): Promise<{ text: string }> {
+async function pauseSolo($: EngineInterface, name: string, typedByAPerson: boolean, option: string): Promise<{ text: string }> {
   const persona = (await $.env.get('REIN_SOLO_PERSONA')) || undefined
   if (!persona) return { text: wordsFor(await $.env.get('REIN_HUB_LANG')).noTeam }
   const lang = (await $.env.get('REIN_SOLO_LANG')) ?? 'en'
   const w = wordsFor(lang)
-  if (!typedByAPerson) return { text: w.pause.notTyped }
+  if (!typedByAPerson) return { text: w.pause.notTyped(name) }
   if (option === '--share') return { text: w.pause.shareSolo }
-  if (option !== '') return { text: w.pause.usageSolo }
+  if (option !== '') return { text: w.pause.usageSolo(name) }
   // The lead's persona writes no note outside a team, and changes nothing: there is nothing to hand it.
   if (persona === 'lead') return { text: w.pause.leadSolo(resumeOf(await $.session.id())) }
   const text = soloPauseText(lang, persona, await $.session.id())
-  $.clock.after(SUBMIT_AFTER_MS, () => submit($, text, w))
+  $.clock.after(SUBMIT_AFTER_MS, () => submit($, text, w, name))
   return { text: w.pause.solo }
 }
 
-export function registerPause(on: On): void {
-  on('command.run', { command: 'pause' }, async ($, e) => {
-    const run = (await $.env.get('REIN_TEAM_RUN')) || undefined
-    const typedByAPerson = BY_A_PERSON.has(e.origin.kind)
-    const option = e.args.trim()
-    if (!run) return pauseSolo($, typedByAPerson, option)
-    const { lang, otherProgram } = await teamOf($, run)
-    const w = wordsFor(lang)
-    if (!typedByAPerson) return { text: w.pause.notTyped }
-    if (option !== '' && option !== '--share') return { text: w.pause.usage }
-    const text = pauseText(lang, run, option === '--share', otherProgram)
-    $.clock.after(SUBMIT_AFTER_MS, () => submit($, text, w))
-    return { text: option ? w.pause.teamShare : w.pause.team }
-  })
+export function registerPause(on: On, offered: Offered): void {
+  // Its two names (commands.ts). Where the one typed is not the hub's, it is the person's and runs as if the hub were not there.
+  for (const name of ['pause', 'rein-pause']) {
+    on('command.run', { command: name }, async ($, e, next) => {
+      if (!isReins(offered, 'pause', name)) return next(e)
+      const run = (await $.env.get('REIN_TEAM_RUN')) || undefined
+      const typedByAPerson = BY_A_PERSON.has(e.origin.kind)
+      const option = e.args.trim()
+      if (!run) return pauseSolo($, name, typedByAPerson, option)
+      const { lang, otherProgram } = await teamOf($, run)
+      const w = wordsFor(lang)
+      if (!typedByAPerson) return { text: w.pause.notTyped(name) }
+      if (option !== '' && option !== '--share') return { text: w.pause.usage(name) }
+      const text = pauseText(lang, run, option === '--share', otherProgram)
+      $.clock.after(SUBMIT_AFTER_MS, () => submit($, text, w, name))
+      return { text: option ? w.pause.teamShare : w.pause.team }
+    })
+  }
 }

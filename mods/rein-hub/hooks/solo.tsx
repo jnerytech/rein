@@ -7,6 +7,8 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { SoloSnapshot } from '../types'
 import { modelWindow } from './format'
+import { isReins, nameOf, offerCommand } from './commands'
+import type { Offered } from './commands'
 import { COMMAND, soloBand, soloLines, STALE_MS } from './solo-view'
 import type { Segment } from './table'
 import { wordsFor } from './words'
@@ -107,11 +109,12 @@ function line(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], segs: 
 let tick: Timer | undefined
 let second: Timer | undefined
 
-export async function soloStart($: EngineInterface): Promise<void> {
+export async function soloStart($: EngineInterface, offered: Offered): Promise<void> {
   tick?.cancel()
   second?.cancel()
   if (await isTeam($)) return
-  await $.command.register({ name: COMMAND, description: wordsFor(await $.env.get('REIN_HUB_LANG')).commands.hub })
+  const w = wordsFor(await $.env.get('REIN_HUB_LANG'))
+  await offerCommand($, offered, { name: COMMAND, description: w.commands.hub }, w)
   tick = $.clock.every(REFRESH_MS, () => refresh($))
   second = $.clock.every(TICK_MS, async () => {
     if (!(await read($, isOpen))) return
@@ -129,33 +132,38 @@ export async function soloTurnComplete($: EngineInterface): Promise<void> {
  * The hub above the prompt: one line, whatever the width, or the details once `/hub` opens them.
  * Nothing (`undefined`) for a team's.
  */
-export async function soloBandRow($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0] & { props: { bodyColumns: number } }, hasSurvey: boolean) {
+export async function soloBandRow($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0] & { props: { bodyColumns: number } }, hasSurvey: boolean, offered: Offered) {
   const s = await read($, solo)
   if (hasSurvey || !s || (await isTeam($))) return undefined
   const { Box, Text } = $.ui.resolve(e)
   const columns = e.props.bodyColumns
+  const command = nameOf(offered, COMMAND)
   if (await read($, isOpen)) {
     const now = Math.max(await read($, clock), await $.clock.now())
     const age = `${Math.max(0, Math.round((now - s.at) / 1000))}s`
     return (
       <Box flexDirection="column" marginTop={1}>
         {soloLines(s, now, columns).map(l => line(Text, l))}
-        <Text dimColor wrap="truncate-end">{`${wordsFor(s.lang).updated(age)} · /${COMMAND}`}</Text>
+        <Text dimColor wrap="truncate-end">{`${wordsFor(s.lang).updated(age)}${command ? ` · /${command}` : ''}`}</Text>
       </Box>
     )
   }
   const now = await $.clock.now()
   const gone = await read($, lost)
   const staleFor = gone && now - gone.since >= STALE_MS ? now - gone.since : undefined
-  return line(Text, soloBand(s, now, columns, staleFor))
+  return line(Text, soloBand(s, now, columns, staleFor, command))
 }
 
-export const registerSolo = (on: Parameters<Register>[0]): void => {
-  on('command.run', { command: COMMAND }, async $ => {
-    const wasOpen = await read($, isOpen)
-    if (!wasOpen) await refresh($)
-    await update($, isOpen, () => !wasOpen)
-    const w = wordsFor(await $.env.get('REIN_HUB_LANG'))
-    return { text: wasOpen ? w.closed : w.opened }
-  })
+export const registerSolo = (on: Parameters<Register>[0], offered: Offered): void => {
+  for (const name of [COMMAND, `rein-${COMMAND}`]) {
+    on('command.run', { command: name }, async ($, e, next) => {
+      // A team's session registers no /hub: what is typed there is the person's.
+      if ((await isTeam($)) || !isReins(offered, COMMAND, name)) return next(e)
+      const wasOpen = await read($, isOpen)
+      if (!wasOpen) await refresh($)
+      await update($, isOpen, () => !wasOpen)
+      const w = wordsFor(await $.env.get('REIN_HUB_LANG'))
+      return { text: wasOpen ? w.closed : w.opened }
+    })
+  }
 }

@@ -5,6 +5,8 @@
 A sessão da líder mostra o **hub do rein** acima do prompt: uma tabela com uma linha por sessão
 (a líder e todo membro que ainda está na equipe). Ela não tem moldura e fica no lugar enquanto a conversa
 rola acima. Digite `/team` na líder para trocar a tabela por um resumo de uma linha, e de novo para trazê-la de volta.
+Um comando seu com o nome de um dos do hub (`/team`, `/hub`, `/pause`, `/leave`) continua sendo seu: o do rein passa a
+ter `rein-` antes do nome, como `/rein-team`, e o hub diz isso quando a sessão começa.
 
 ![A tela da líder enquanto o developer-01 trabalha: a tabela do hub acima do prompt, com o estado, o contexto, o modelo e o custo de cada sessão](../images/team-working.pt-BR.svg)
 
@@ -103,7 +105,9 @@ terminal que veio de outra sessão do tmux volta para ela, e qualquer outro é d
 tmux, você sai daquela sessão do tmux inteira, e as suas outras janelas continuam abertas. Ele responde como voltar e
 com as teclas do tmux que desconectam. Num terminal comum ele não muda nada e diz como encerrar a líder e retomá-la.
 
-Se você tem um comando seu chamado `/leave`, o seu fica, e a linha nomeia as teclas do tmux no lugar.
+Se você tem um comando seu chamado `/leave`, no projeto ou na sua pasta pessoal, o seu fica e o do rein é
+`/rein-leave`: a linha o nomeia, e o hub diz isso quando a sessão começa. Com os dois nomes ocupados, a linha nomeia as
+teclas do tmux.
 
 ## Quando um membro espera uma resposta
 
@@ -132,7 +136,8 @@ prepara um handoff para outra máquina. O hub só responde uma linha e entrega o
 são a líder e os membros](team-lifecycle.md#pausar-uma-equipe). Digitado enquanto a líder trabalha, ele roda quando o
 turno termina. Qualquer outro argumento mostra o uso e nada mais acontece: o que você digita depois dele nunca chega à
 líder. Se os passos não entrarem, um aviso curto diz que a pausa não começou. Se você tem um comando seu chamado
-`/pause`, o seu continua valendo; peça a pausa em palavras.
+`/pause`, no projeto ou na sua pasta pessoal, o seu continua valendo e o do rein é `/rein-pause`, com o `--share`
+igual. O hub diz isso quando a sessão começa.
 
 Numa sessão sozinha com uma persona, dentro de um projeto, o `/pause` entrega à sessão poucos passos: terminar ou
 desfazer o passo atual, encerrar os processos que ela iniciou, não fazer commit e escrever

@@ -13,8 +13,9 @@ import { quotaLine } from './quota'
 import { deliverMail, newMailroom } from './mail'
 import type { Mailroom } from './mail'
 import { writeStatus } from './status'
+import { isReins, nameOf, offerCommand } from './commands'
+import type { Offered } from './commands'
 import { leadPlace, leaveLead, offerLeave } from './leave'
-import type { Leave } from './leave'
 import { registerPause, teamOf } from './pause'
 import { readWaits, tellWaits, waitLines } from './waits'
 import { wordsFor } from './words'
@@ -49,10 +50,10 @@ function hasRoom(viewport: RenderViewport | undefined): boolean {
 }
 
 /** What the lead's session says under its hub of how to leave and come back; nothing anywhere else, nor when rein did not say where it runs. */
-async function leadPlaceLine($: EngineInterface, s: HubSnapshot, leave: Leave | undefined): Promise<string | undefined> {
-  if (!leave || !s.rows.some(r => r.isSelf && r.isLead)) return undefined
+async function leadPlaceLine($: EngineInterface, s: HubSnapshot, way: string | undefined): Promise<string | undefined> {
+  if (way === undefined || !s.rows.some(r => r.isSelf && r.isLead)) return undefined
   const place = await leadPlace($)
-  return place && wordsFor(s.lang).leadPlace[place](leave.way)
+  return place && wordsFor(s.lang).leadPlace[place](way)
 }
 
 /** The rows the table may take: half the terminal, so the conversation and the prompt keep the other half. */
@@ -75,7 +76,8 @@ type Ctx = {
   self?: { state: 'busy' | 'idle'; since: number }
   selfLimit?: number
   selfCompact?: 'on' | 'off'
-  leave?: Leave
+  /** What the lead's session is left by, for the hub's line: `/leave` under the name it got, or tmux keys. */
+  leaveWay?: string
   /** Whether the last drawing above the prompt was the table, for each surface: each draws at its own size. */
   tableUp: Map<string, boolean>
 }
@@ -205,18 +207,19 @@ async function post($: EngineInterface, ctx: Ctx): Promise<void> {
 export const register: Register = on => {
   const ctx: Ctx = { isRefreshing: false, tableUp: new Map(), mail: newMailroom() }
   // A session with no team has its own, smaller hub (solo.tsx).
-  registerSolo(on)
-  registerPause(on)
+  const offered: Offered = new Map()
+  registerSolo(on, offered)
+  registerPause(on, offered)
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     const run = await teamRun($)
-    const { commands } = wordsFor(run ? (await teamOf($, run)).lang : await $.env.get('REIN_HUB_LANG'))
-    await $.command.register({ name: 'team', description: commands.team })
-    // Refused when the user has a command of that name: theirs stays, and the hub goes on without it.
-    await $.command.register({ name: 'pause', argumentHint: '[--share]', description: commands.pause }).catch(err => $.ui.log(`rein-hub: ${String(err)}`))
+    const w = wordsFor(run ? (await teamOf($, run)).lang : await $.env.get('REIN_HUB_LANG'))
+    const { commands } = w
+    await offerCommand($, offered, { name: 'team', description: commands.team }, w)
+    await offerCommand($, offered, { name: 'pause', argumentHint: '[--share]', description: commands.pause }, w)
     // Only in a team's lead: a session started from it inherits the variable and is no lead.
-    ctx.leave = run ? await offerLeave($, commands.leave) : undefined
+    ctx.leaveWay = run ? await offerLeave($, offered, commands.leave, w) : undefined
     ctx.tick?.cancel()
     ctx.second?.cancel()
     ctx.post?.cancel()
@@ -227,7 +230,7 @@ export const register: Register = on => {
       await readSelfLimit($, ctx)
       await refresh($, ctx)
     } else {
-      await soloStart($)
+      await soloStart($, offered)
     }
     return result
   })
@@ -261,43 +264,49 @@ export const register: Register = on => {
     return result
   })
 
-  on('command.run', { command: 'leave' }, async ($, e, next) => {
-    // Where the command of that name is the person's, it runs as if the hub were not there.
-    const run = await teamRun($)
-    if (!ctx.leave?.isMine || !run) return next(e)
-    const w = wordsFor((await teamOf($, run)).lang)
-    return { text: e.origin.kind === 'composer' ? await leaveLead($, run, w) : w.leave.notTyped }
-  })
+  for (const name of ['leave', 'rein-leave']) {
+    on('command.run', { command: name }, async ($, e, next) => {
+      // Where the command of that name is the person's, or there is no lead to leave, the hub is not there.
+      const run = await teamRun($)
+      if (!run || offered.get('leave') !== name) return next(e)
+      const w = wordsFor((await teamOf($, run)).lang)
+      return { text: e.origin.kind === 'composer' ? await leaveLead($, run, w) : w.leave.notTyped(name) }
+    })
+  }
 
-  on('command.run', { command: 'team' }, async $ => {
-    const w = wordsFor((await read($, snapshot))?.lang ?? (await $.env.get('REIN_HUB_LANG')))
-    if (!(await teamRun($))) return { text: w.noTeam }
-    // The other of what the terminal shows: before the first /team that is what its size gave, and
-    // another screen on the session (Remote Control) may show the one line beside it.
-    const isUp = ctx.tableUp.get('terminal') ?? (await read($, isTableOpen)) ?? isTableOnScreen(ctx)
-    ctx.tableUp.set('terminal', !isUp)
-    await update($, isTableOpen, () => !isUp)
-    return { text: isUp ? w.closed : w.opened }
-  })
+  for (const name of ['team', 'rein-team']) {
+    on('command.run', { command: name }, async ($, e, next) => {
+      if (!isReins(offered, 'team', name)) return next(e)
+      const w = wordsFor((await read($, snapshot))?.lang ?? (await $.env.get('REIN_HUB_LANG')))
+      if (!(await teamRun($))) return { text: w.noTeam }
+      // The other of what the terminal shows: before the first /team that is what its size gave, and
+      // another screen on the session (Remote Control) may show the one line beside it.
+      const isUp = ctx.tableUp.get('terminal') ?? (await read($, isTableOpen)) ?? isTableOnScreen(ctx)
+      ctx.tableUp.set('terminal', !isUp)
+      await update($, isTableOpen, () => !isUp)
+      return { text: isUp ? w.closed : w.opened }
+    })
+  }
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const s = await read($, snapshot)
-    if (!s) return (await soloBandRow($, e, e.props.hasSurvey)) ?? next(e)
+    if (!s) return (await soloBandRow($, e, e.props.hasSurvey, offered)) ?? next(e)
     if (e.props.hasSurvey) return next(e)
     const isOpen = (await read($, isTableOpen)) ?? hasRoom(e.viewport)
     ctx.tableUp.set(e.surface, isOpen)
     if (!isOpen && s.error) return next(e)
     const { Box, Text } = $.ui.resolve(e)
-    const place = await leadPlaceLine($, s, ctx.leave)
+    const place = await leadPlaceLine($, s, ctx.leaveWay)
+    const team = nameOf(offered, 'team')
 
     if (!isOpen) {
       const now = await $.clock.now()
       const waiting = waitLines(s.waits, now, e.props.bodyColumns, wordsFor(s.lang))
-      if (waiting.length === 0 && place === undefined) return teamLine(Text, s, now)
+      if (waiting.length === 0 && place === undefined) return teamLine(Text, s, now, team)
       return (
         <Box flexDirection="column">
           {waiting.map(l => line(Text, l))}
-          {teamLine(Text, s, now)}
+          {teamLine(Text, s, now, team)}
           {place !== undefined && placeLine(Text, place)}
         </Box>
       )
@@ -315,7 +324,7 @@ export const register: Register = on => {
     // Read so the second's tick redraws the table; the engine's own time stands in before the first.
     const tickAt = await read($, clock)
     const now = Math.max(tickAt, await $.clock.now())
-    return openTable({ Box, Text }, s, now, { columns: e.props.bodyColumns, maxRows: e.props.maxRows, viewport: e.viewport, place })
+    return openTable({ Box, Text }, s, now, { columns: e.props.bodyColumns, maxRows: e.props.maxRows, viewport: e.viewport, place, team })
   })
 }
 
@@ -324,7 +333,7 @@ function openTable(
   { Box, Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>,
   s: HubSnapshot,
   now: number,
-  { columns, maxRows, viewport, place }: { columns: number; maxRows: number; viewport?: RenderViewport; place?: string },
+  { columns, maxRows, viewport, place, team }: { columns: number; maxRows: number; viewport?: RenderViewport; place?: string; team?: string },
 ) {
   const w = wordsFor(s.lang)
   const max = s.max !== undefined ? `/${s.max}` : ''
@@ -386,7 +395,7 @@ function openTable(
           {more && <Text color="warning">{more}</Text>}
           {noTotals && <Text color="warning">{noTotals}</Text>}
           {isOutOfDate && <Text color="warning">{`${CONTEXT_MARK} ${w.contextOutOfDate} · `}</Text>}
-          <Text dimColor>{`${w.updated(fmtDuration(Math.max(0, now - s.at)))} · /team`}</Text>
+          <Text dimColor>{`${w.updated(fmtDuration(Math.max(0, now - s.at)))}${team ? ` · /${team}` : ''}`}</Text>
         </Text>
       </Box>
       {place !== undefined && placeLine(Text, place)}
@@ -403,7 +412,7 @@ function placeLine(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], p
 }
 
 /** The team in one line: what shows while the table is closed. */
-function teamLine(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], s: HubSnapshot, now: number) {
+function teamLine(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], s: HubSnapshot, now: number, team: string | undefined) {
   const w = wordsFor(s.lang)
   const busy = s.rows.filter(r => r.state === 'busy').length
   const exited = s.rows.filter(r => !r.isLead && r.state === 'exited').length
@@ -426,7 +435,7 @@ function teamLine(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], s:
           {seg.text}
         </Text>
       ))}
-      <Text dimColor> │ /team</Text>
+      {team !== undefined && <Text dimColor>{` │ /${team}`}</Text>}
     </Text>
   )
 }

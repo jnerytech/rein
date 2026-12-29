@@ -3,13 +3,12 @@
 
 import type { EngineInterface } from 'claude-code'
 
+import { offerCommand } from './commands'
+import type { Offered } from './commands'
 import type { Words } from './words'
 
 /** Where the lead's session runs: a tmux session of rein's, a pane of the person's tmux, or the terminal itself. */
 export type LeadPlace = 'own' | 'pane' | 'terminal'
-
-/** What this session offers to leave the lead by: `/leave` itself, or the tmux keys where the person has a command of that name. */
-export type Leave = { isMine: boolean; way: string }
 
 const TIMEOUT_MS = 5000
 
@@ -33,19 +32,17 @@ async function tmux($: EngineInterface, args: string[]): Promise<string | undefi
   }
 }
 
-/** Registers `/leave` where rein said how this session can be left, and says by what it is left. */
-export async function offerLeave($: EngineInterface, description: string): Promise<Leave | undefined> {
+/**
+ * Registers `/leave` where rein said how this session can be left, and says what it is left by: the command, under the
+ * name it got, or the person's tmux keys where both names are taken. `undefined` where rein said nothing.
+ */
+export async function offerLeave($: EngineInterface, offered: Offered, description: string, w: Words): Promise<string | undefined> {
   const place = await leadPlace($)
   if (!place) return undefined
-  try {
-    await $.command.register({ name: 'leave', description, immediate: true, isTerminalOnly: true })
-    return { isMine: true, way: '/leave' }
-  } catch (err) {
-    // The person has a command of that name: theirs stays, and the hub names the keys instead.
-    $.ui.log(`rein-hub: ${String(err)}`)
-    const prefix = place === 'terminal' ? undefined : await tmux($, ['display-message', '-p', '#{prefix}'])
-    return { isMine: false, way: prefix ? `${prefix} d` : DEFAULT_KEYS }
-  }
+  const name = await offerCommand($, offered, { name: 'leave', description, immediate: true, isTerminalOnly: true }, w)
+  if (name) return `/${name}`
+  const prefix = place === 'terminal' ? undefined : await tmux($, ['display-message', '-p', '#{prefix}'])
+  return prefix ? `${prefix} d` : DEFAULT_KEYS
 }
 
 /**

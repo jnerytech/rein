@@ -89,7 +89,7 @@ const width = (segs: readonly Segment[]): number => segs.reduce((n, seg) => n + 
  * (model, turns, `/hub`, the name, cost, limits; the context stays).
  * `staleFor` is how old the reading is when it is past STALE_MS, shown as a dim `· 2m`.
  */
-export function soloBand(s: SoloSnapshot, now: number, columns = Infinity, staleFor?: number): Segment[] {
+export function soloBand(s: SoloSnapshot, now: number, columns = Infinity, staleFor?: number, command: string | undefined = COMMAND): Segment[] {
   const bar: Segment = { text: ' │ ', dim: true }
   const cost = costParts(s)
   const pieces: Piece[] = [
@@ -100,7 +100,7 @@ export function soloBand(s: SoloSnapshot, now: number, columns = Infinity, stale
     { id: 'cost', rank: 5, segs: cost },
     { id: 'turns', rank: 2, segs: [{ text: turnsText(s) }] },
     { id: 'limits', rank: 6, segs: limitParts(s.rateLimits, now, true) },
-    { id: 'hint', rank: 3, segs: [{ text: `/${COMMAND}`, dim: true }] },
+    { id: 'hint', rank: 3, segs: command ? [{ text: `/${command}`, dim: true }] : [] },
   ]
   let shown = pieces.filter(p => p.segs.length > 0)
   const mark: Segment[] = staleFor === undefined ? [] : [sep(), { text: fmtDuration(staleFor), dim: true }]

@@ -362,11 +362,12 @@ export function terminalDevice(): number | undefined {
 /**
  * Whether the terminal with `device` is the pane that `$TMUX_PANE` names. `TMUX` alone does not say so: an editor
  * opened from tmux hands it to its own terminals. Native Windows has no device to compare, so `$TMUX_PANE` is taken
- * at its word there: a wrong yes costs a wrong hint, and a wrong no left a pane of the person's unseen.
+ * at its word there, unless `$TERM_PROGRAM` names another program: tmux (3.2 and later) sets it to `tmux` in its panes,
+ * and an editor's terminal to its own name. A wrong yes would say that a lead outlives a terminal that ends it.
  */
 export function isOwnPane(env: NodeJS.ProcessEnv, device: number | undefined, platform: NodeJS.Platform = process.platform): boolean {
   if (!env.TMUX || !env.TMUX_PANE) return false;
-  if (platform === 'win32') return true;
+  if (platform === 'win32') return (env.TERM_PROGRAM || 'tmux') === 'tmux';
   if (device === undefined) return false;
   try {
     const tty = execTmux(['display-message', '-p', '-t', env.TMUX_PANE, '#{pane_tty}'], undefined, env).trim();
