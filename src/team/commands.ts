@@ -36,7 +36,7 @@ import {
   type RunMember,
   type TeamRun,
 } from './registry.js';
-import { drawnError, saidIn, usage } from '../say.js';
+import { drawnError, drawnRefusal, saidIn, usage } from '../say.js';
 import { attachCommands } from './open-command.js';
 
 const RESUMING: RunNaming = { command: 'rein team resume' };
@@ -153,15 +153,17 @@ export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: 
 /**
  * Ends the lead's tmux session, after the members: a lead nobody sees must not stay behind (ADR 0027, section 4).
  * Run from inside the team it stays, as what runs the command could end before it reports. A session of the lead's
- * name that runs something else is somebody else's: it stays, and that is said.
+ * name that runs something else is somebody else's: it stays, and that is said. A lead that runs in no session of
+ * rein's, in a terminal or a pane of the person's own, is not closed: `open`.
  */
-function stopLead(run: TeamRun, ports: TeamPorts): 'stopped' | 'up' | 'none' {
+function stopLead(run: TeamRun, ports: TeamPorts): 'stopped' | 'up' | 'open' | 'none' {
   const id = leadSessionId(run.run);
   const probe = ports.host.probe(id);
-  if (probe === 'absent') return 'none';
+  const elsewhere = (): 'open' | 'none' => (ports.claude.liveState(run.lead.session) === undefined ? 'none' : 'open');
+  if (probe === 'absent') return elsewhere();
   if (!isLeadThere(run.run, ports.host)) {
     ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.leftAlone(id)}`);
-    return 'none';
+    return elsewhere();
   }
   if (probe === 'running' && ports.env[RUN_ENV] === run.run) return 'up';
   if (!ports.host.stop(id)) return 'none';
@@ -183,10 +185,16 @@ const resumeNext = (run: TeamRun & { readonly newer?: true }) => (run.newer ? []
 function showStopped(run: TeamRun, { stopped, lead, left }: Stopped, entries: readonly SweepEntry[], ports: TeamPorts): void {
   const texts = textsFor(run.options.lang);
   const t = texts.stopTeam;
+  const said = swept(entries, texts);
+  if (lead === 'open') {
+    const open = { mark: 'attention' as const, title: t.butLead(run.run, stopped), text: [t.leadOpen(run.cwd)], next: [{ say: t.leadClose, commands: ['/exit'] }] };
+    showSwept(ports, open, said, resumeNext(run));
+    return;
+  }
   const all = lead !== 'up' && !left;
   const up = lead === 'up' ? [{ say: t.leadStillUp, commands: [`rein team stop ${run.run}`] }] : [];
   const title = all ? t.all(run.run, lead === 'stopped', stopped) : t.stopped(stopped, run.run);
-  showSwept(ports, { mark: 'done', title, next: up }, swept(entries, texts), resumeNext(run));
+  showSwept(ports, { mark: 'done', title, next: up }, said, resumeNext(run));
 }
 
 /**
@@ -264,11 +272,11 @@ function attachLead(run: TeamRun, ports: TeamPorts, isTerminal: boolean): number
   const texts = textsFor(run.options.lang).leadTmux;
   const probe = ports.host.probe(id);
   if (probe === 'absent') {
-    if (ports.claude.liveState(run.lead.session) !== undefined) throw new UsageError(texts.inTerminal(run.run));
+    if (ports.claude.liveState(run.lead.session) !== undefined) throw drawnRefusal(texts.inTerminal(run.run), () => texts.inTerminalShown(run.run));
     throw leadClosed(run);
   }
   // A member can make a session of this name before rein does: attached to only when it runs the lead of this run.
-  if (!isLeadThere(run.run, ports.host)) throw new UsageError(texts.notOurs(id));
+  if (!isLeadThere(run.run, ports.host)) throw drawnRefusal(texts.notOurs(id), () => ({ mark: 'failed', title: texts.notOurs(id) }));
   if (probe === 'exited') throw leadClosed(run);
   // A pipe or an agent's shell has no terminal to give the lead, and from a session inside tmux a switch would move the person's screen.
   if (!isTerminal) {

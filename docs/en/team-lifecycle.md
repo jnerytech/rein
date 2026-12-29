@@ -145,7 +145,7 @@ The member stays in the team's record as removed:
 - If a removal was cut short and the member's session is still running, run `rein team remove <member>`
   again, with its full name: it stops the session.
 
-To end the whole team, including the lead, use `rein team stop` (`rein team remove lead` says so:
+To end the whole team, including the lead, use `rein team stop` (a lead outside rein's tmux sessions stays open until you type `/exit`; `rein team remove lead` says so:
 `The lead is not a member; stop the whole team with rein team stop <run>.`). A removed member's session
 is gone, so its teammates can no longer message it; the lead tells them when it removes one.
 

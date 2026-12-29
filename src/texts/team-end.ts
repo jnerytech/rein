@@ -11,6 +11,11 @@ export const teamEndEn = {
     /** Some of it was left running, which is said too. */
     stopped: (count: number, run: string): string => `Stopped ${count} member session${count === 1 ? '' : 's'} of team ${run}.`,
     leadStillUp: 'The lead is still running in tmux. End it from your own terminal:',
+    /** A lead rein did not put in a tmux session of its own is the person's to close. */
+    butLead: (run: string, members: number): string =>
+      members ? `Team ${run} is stopped, except for its lead: ${members} member${members === 1 ? '' : 's'} stopped.` : `Team ${run} is stopped, except for its lead.`,
+    leadOpen: (folder: string): string => `The lead is still open. It runs outside rein's tmux sessions, so rein does not close it: it is in the terminal, or the pane of your own tmux, where you started it (folder ${folder}).`,
+    leadClose: 'To end it, type this in the lead:',
     already: (run: string): string => `Team ${run} is already stopped.`,
     resume: 'To resume this team, with its conversations:',
     newer: (run: string): string => `run ${run} was written by a newer rein; stopped its sessions without updating the record`,
@@ -184,6 +189,10 @@ export const teamEndPt: typeof teamEndEn = {
     },
     stopped: (count, run) => (count === 1 ? `1 sessão de membro da equipe ${run} encerrada.` : `${count} sessões de membros da equipe ${run} encerradas.`),
     leadStillUp: 'A líder continua rodando no tmux. Encerre-a no seu próprio terminal:',
+    butLead: (run, members) =>
+      members ? `A equipe ${run} foi encerrada, menos a líder: ${members === 1 ? '1 membro encerrado' : `${members} membros encerrados`}.` : `A equipe ${run} foi encerrada, menos a líder.`,
+    leadOpen: (folder) => `A líder continua aberta. Ela roda fora das sessões tmux do rein, então o rein não a fecha: está no terminal, ou no painel do seu tmux, onde você a abriu (pasta ${folder}).`,
+    leadClose: 'Para encerrá-la, digite isto na líder:',
     already: (run) => `A equipe ${run} já está parada.`,
     resume: 'Para retomar esta equipe, com as conversas:',
     newer: (run) => `a equipe ${run} foi gravada por um rein mais novo; as sessões dela foram paradas sem atualizar o registro`,
