@@ -5,9 +5,11 @@
  */
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { callArgs, callClaude, costOf, type Caller } from '../claude-call.js';
 import { removeFile, writeFileAtomic } from '../fs-util.js';
+import { reinConfigDir } from '../locations.js';
 import { summary } from '../notes.js';
 import { holdsEnvValue } from '../secret-env.js';
 import { clean } from '../shared/clean-text.js';
@@ -110,12 +112,14 @@ export async function askCurator(caller: Caller, { key, env, root, items, facts,
   writeFileAtomic(files.job, `${JSON.stringify(job)}\n`, 0o600);
   writeFileAtomic(files.persona, persona.body, 0o600);
   const server = fileURLToPath(new URL('../mcp/curator-server.js', import.meta.url));
+  // The folder of this run, said to the server: claude may give it another environment, by the person's settings or by leaving variables out.
+  const place = { XDG_CONFIG_HOME: dirname(reinConfigDir(env)) };
   const args = callArgs(caller, MODEL, [
     '--output-format', 'json',
     '--system-prompt-file', files.persona,
     ...(persona.effort ? ['--effort', persona.effort] : []),
     '--max-budget-usd', String(MAX_USD),
-    '--mcp-config', JSON.stringify({ mcpServers: { [CURATOR_SERVER]: { command: process.execPath, args: [server, key] } } }),
+    '--mcp-config', JSON.stringify({ mcpServers: { [CURATOR_SERVER]: { command: process.execPath, args: [server, key], env: place } } }),
     '--allowedTools', CURATOR_TOOLS.map((tool) => `mcp__${CURATOR_SERVER}__${tool.name}`).join(','),
   ]);
   const watch = setInterval(() => dealt?.(new Set(readLog(files.log).flatMap((one) => one.proposal?.item ?? [])).size), WATCH_MS);

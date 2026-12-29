@@ -54,7 +54,7 @@ describe('the files of a run', () => {
     expect(() => readJob(key, env)).toThrow('link');
   });
 
-  it('are there while claude runs, which gives its server the key alone, and are gone after it', async () => {
+  it('are there while claude runs, which gives its server the key and the folder of the run, and are gone after it', async () => {
     const { base, root, env, key } = world();
     const seen = join(base, 'seen.json');
     const { job, log } = curatorFiles(key, env);
@@ -63,13 +63,15 @@ describe('the files of a run', () => {
       `#!/usr/bin/env node
 const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
 const { mcpServers } = JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1]);
-writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ given: mcpServers.curator.args.slice(1), job: JSON.parse(readFileSync(${JSON.stringify(job)}, 'utf8')) }));
+writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ given: mcpServers.curator.args.slice(1), env: mcpServers.curator.env, job: JSON.parse(readFileSync(${JSON.stringify(job)}, 'utf8')) }));
 appendFileSync(${JSON.stringify(log)}, '{"tool":"find_in_code"}');
 console.log('{"total_cost_usd":0.1}');`,
     );
-    const run = await askCurator({ program, env }, { key, env, root, items: [], facts: [], who: WHO, persona: { body: 'Look.' } });
+    // The person's settings can give the call another folder than the run's.
+    const other = { ...env, XDG_CONFIG_HOME: join(base, 'other') };
+    const run = await askCurator({ program, env: other }, { key, env, root, items: [], facts: [], who: WHO, persona: { body: 'Look.' } });
     expect(run).toEqual({ proposals: [], calls: 1, usd: 0.1 });
-    expect(JSON.parse(readFileSync(seen, 'utf8'))).toEqual({ given: [key], job: { root, items: [], tag: expect.any(String) } });
+    expect(JSON.parse(readFileSync(seen, 'utf8'))).toEqual({ given: [key], env: { XDG_CONFIG_HOME: join(base, 'config') }, job: { root, items: [], tag: expect.any(String) } });
     for (const file of [job, log]) expect(existsSync(file)).toBe(false);
   });
 });
