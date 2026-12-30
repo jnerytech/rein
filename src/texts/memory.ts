@@ -32,6 +32,48 @@ export interface ReviewFigures {
 /** "a, b and c", with the word of the language. */
 const listed = (items: readonly string[], and: string): string => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${and} ${items.at(-1)}`);
 
+/** How a language says what a run read. Each pair is one and many. */
+interface ReadWords {
+  note: [string, string];
+  message: [string, string];
+  fact: [string, string];
+  and: string;
+  read: (what: string) => string;
+  /** It read `what`, and kept none of it. */
+  readForNothing: (what: string) => string;
+  /** Nothing was there; `conversations` when the run reads them. */
+  empty: (conversations: boolean) => string;
+}
+
+/** Why a run changed nothing. What waits for the person was worth keeping, so it is not said to be nothing. */
+function whyNothing({ looked, left }: ReviewFigures, words: ReadWords): string {
+  if (!looked) return '';
+  const counted = (count: number, [one, many]: [string, string]): string[] => (count ? [`${count} ${count === 1 ? one : many}`] : []);
+  const read = [...counted(looked.notes, words.note), ...counted(looked.messages ?? 0, words.message), ...counted(looked.facts, words.fact)];
+  if (!read.length) return words.empty(looked.messages !== undefined);
+  return (left ? words.read : words.readForNothing)(listed(read, words.and));
+}
+
+const READ_EN: ReadWords = {
+  note: ['note', 'notes'],
+  message: ['message of yours', 'messages of yours'],
+  fact: ['fact', 'facts'],
+  and: 'and',
+  read: (what) => `It read ${what}.`,
+  readForNothing: (what) => `It read ${what}, and found nothing to keep or change.`,
+  empty: (conversations) => `There was nothing to look at: ${conversations ? 'no note, fact or message of yours' : 'no note or fact'} was waiting.`,
+};
+
+const READ_PT: ReadWords = {
+  note: ['nota', 'notas'],
+  message: ['mensagem sua', 'mensagens suas'],
+  fact: ['fato', 'fatos'],
+  and: 'e',
+  read: (what) => `Leu ${what}.`,
+  readForNothing: (what) => `Leu ${what}, e não achou nada para guardar ou mudar.`,
+  empty: (conversations) => `Não havia o que olhar: ${conversations ? 'nenhuma nota, fato ou mensagem sua' : 'nenhuma nota ou fato'} à espera.`,
+};
+
 /** The first five of `names`. */
 const namesOf = (names: readonly string[]): string => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}`;
 
@@ -237,12 +279,8 @@ export const memoryEn = {
       }),
     },
     /** What a run did, as it ends or at the next start. What waits for the person is `toDecide`. */
-    reviewed: ({ added, changed, replaced, names = [], discarded, left, undo, usd, uncommitted, switchOff, looked }: ReviewFigures): Message => {
-      const counted = (count: number, one: string, many: string): string[] => (count ? [`${count} ${count === 1 ? one : many}`] : []);
-      const read = looked ? [...counted(looked.notes, 'note', 'notes'), ...counted(looked.messages ?? 0, 'message of yours', 'messages of yours'), ...counted(looked.facts, 'fact', 'facts')] : [];
-      const nothing = looked?.messages === undefined ? 'no note or fact' : 'no note, fact or message of yours';
-      // What waits for the person was worth keeping, so it is not said to be nothing.
-      const why = read.length ? `It read ${listed(read, 'and')}${left ? '' : ', and found nothing to keep or change'}.` : `There was nothing to look at: ${nothing} was waiting.`;
+    reviewed: (figures: ReviewFigures): Message => {
+      const { added, changed, replaced, names = [], discarded, undo, usd, uncommitted, switchOff } = figures;
       const parts = [
         ...(added ? [`${added} ${added === 1 ? 'fact' : 'facts'} added`] : []),
         ...(replaced ? [`${replaced} replaced`] : []),
@@ -253,7 +291,7 @@ export const memoryEn = {
         mark: 'done',
         title: parts.length ? `rein reviewed the project's memory: ${parts.join(', ')}.` : "rein looked at the project's memory and changed nothing.",
         text: [
-          looked && !parts.length ? why : '',
+          parts.length ? '' : whyNothing(figures, READ_EN),
           names.length ? `Replaced: ${namesOf(names)}.` : '',
           uncommitted ? 'The changes are not committed.' : '',
           usd ? `It cost US$ ${usd.toFixed(2)} at list price.` : '',
@@ -497,7 +535,10 @@ export const memoryPt: typeof memoryEn = {
       none: (folder) => `Este projeto ainda não tem fato. Fatos e notas ficam em ${folder}.`,
       notYet: (folder) => `Este projeto ainda não tem fato: ${folder} aparece com a primeira nota ou o primeiro fato.`,
       add: (skill) => (skill ? 'Para incluir um, digite /remember numa sessão.' : 'Para incluir um, peça a uma sessão que se lembre dele.'),
-      preferences: (count, folder) => (count ? `Preferências, só nesta máquina: ${count} ${count === 1 ? 'aceita' : 'aceitas'}, em ${folder}.` : 'Preferências, só nesta máquina: nenhuma ainda.'),
+      preferences: (count, folder) => {
+        const accepted = count === 1 ? 'aceita' : 'aceitas';
+        return count ? `Preferências, só nesta máquina: ${count} ${accepted}, em ${folder}.` : 'Preferências, só nesta máquina: nenhuma ainda.';
+      },
     },
     none: (lines) => ({ title: 'Nenhuma preferência espera.', text: [...lines] }),
     facts: {
@@ -620,11 +661,9 @@ export const memoryPt: typeof memoryEn = {
         next: [{ say: 'Se não foi você, desfaça:', commands: undo.map((id) => `rein memory undo ${id}`) }],
       }),
     },
-    reviewed: ({ added, changed, replaced, names = [], discarded, left, undo, usd, uncommitted, switchOff, looked }) => {
+    reviewed: (figures) => {
+      const { added, changed, replaced, names = [], discarded, undo, usd, uncommitted, switchOff } = figures;
       const counted = (count: number, one: string, many: string): string[] => (count ? [`${count} ${count === 1 ? one : many}`] : []);
-      const read = looked ? [...counted(looked.notes, 'nota', 'notas'), ...counted(looked.messages ?? 0, 'mensagem sua', 'mensagens suas'), ...counted(looked.facts, 'fato', 'fatos')] : [];
-      const nothing = looked?.messages === undefined ? 'nenhuma nota ou fato' : 'nenhuma nota, fato ou mensagem sua';
-      const why = read.length ? `Leu ${listed(read, 'e')}${left ? '' : ', e não achou nada para guardar ou mudar'}.` : `Não havia o que olhar: ${nothing} à espera.`;
       const parts = [
         ...counted(added, 'fato novo', 'fatos novos'),
         ...counted(replaced, 'trocado', 'trocados'),
@@ -635,7 +674,7 @@ export const memoryPt: typeof memoryEn = {
         mark: 'done',
         title: parts.length ? `O rein revisou a memória do projeto: ${parts.join(', ')}.` : 'O rein olhou a memória do projeto e não mudou nada.',
         text: [
-          looked && !parts.length ? why : '',
+          parts.length ? '' : whyNothing(figures, READ_PT),
           names.length ? `Trocados: ${namesOf(names)}.` : '',
           uncommitted ? 'As mudanças estão sem commit.' : '',
           usd ? `Custou US$ ${usd.toFixed(2).replace('.', ',')} no preço de tabela.` : '',
