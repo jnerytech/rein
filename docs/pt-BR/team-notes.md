@@ -344,6 +344,9 @@ nem faz commit ou push.
 Os arquivos servem para o `claude` aberto sem o rein. As sessões do próprio rein recebem o mesmo pelo rein e não
 precisam de nenhum deles.
 
+Sem texto depois dele, o `/remember` mostra no máximo três coisas da conversa que vale a pena guardar e pergunta quais
+registrar; uma cópia que um rein antigo instalou passa a fazer isso depois que você roda `rein memory install`.
+
 | | `.rein/` escondida do git (o padrão) | `.rein/` vista pelo git |
 | --- | --- | --- |
 | Duas skills, `remember` e `memory-curate` | `.claude/skills/` | `.claude/skills/` |

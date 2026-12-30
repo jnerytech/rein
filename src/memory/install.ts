@@ -33,8 +33,8 @@ export const SCRIPT_NAME = 'rein-memory.mjs';
 export const PAST: Record<string, readonly string[]> = {
   // 0.57.0 to 0.59.0.
   [SCRIPT_SOURCE]: ['7faedef37944dee1e8efa176f89b15569e11d467e2f6c998c9d6ed4b072799fe'],
-  // 0.57.0 to 0.64.0.
-  'skills/remember/SKILL.md': ['57fb0d1ff55538561258ce7ca725fe711bc5fd59f97738da3ef55f72769593a4'],
+  // 0.57.0 to 0.64.0, then 0.65.0 to 0.66.2.
+  'skills/remember/SKILL.md': ['57fb0d1ff55538561258ce7ca725fe711bc5fd59f97738da3ef55f72769593a4', '74e0b694adce9b199a87f3c0fe279abc82ad7dbc6748de91a328118889dba4a4'],
   [OLD_SKILL_SOURCE]: ['a605a7d1dba57eacf1f0194dc48fa02eac68bd7b97d665178ab622daab675f99'],
 };
 /** In the project's private folder: the SHA-256 of each script the user went on with here. */

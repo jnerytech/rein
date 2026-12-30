@@ -333,6 +333,9 @@ does this once for each project on a machine. rein only writes files: it never s
 
 The files are for `claude` opened without rein. rein's own sessions have the same from rein and need none of them.
 
+With no text after it, `/remember` shows at most three things from the conversation that are worth keeping and asks which
+to record; a copy that an older rein installed does this after you run `rein memory install`.
+
 | | `.rein/` hidden from git (the default) | `.rein/` seen by git |
 | --- | --- | --- |
 | Two skills, `remember` and `memory-curate` | `.claude/skills/` | `.claude/skills/` |
