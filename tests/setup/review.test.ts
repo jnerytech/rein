@@ -109,7 +109,7 @@ describe('the review of a setup', () => {
     expect(all).toMatch(/Limit +none/);
     expect(all).toContain('> Tests: npm test');
     expect(all).toContain('>! Never run npm publish.');
-    expect(all).toContain('rein reads this persona as: model default');
+    expect(all).toContain('In a team, it works in a folder of its own (git worktree), the default.');
     const tail = lines.slice(lines.lastIndexOf('', lines.length - 3)).join('\n');
     expect(tail).toContain('! The team acts without asking you first.');
     expect(tail).toContain('! Nothing limits how much of your plan the team uses.');

@@ -15,13 +15,12 @@ import { plain, removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
 import { whyNotIsolated } from '../isolation.js';
 import { languageName, normalizeLang } from '../lang.js';
 import { nearCommand } from '../near-command.js';
-import { keyLine } from '../notes.js';
+import { heldKey } from '../notes.js';
 import { DEFAULT_LANG, EFFORT_LEVELS, isEffort, isPermissionMode, isTier, PERMISSION_MODES, type PermissionMode, TIERS } from '../options.js';
 import { ALL_COMPLEMENT, complementNames, CREATOR, hasHeader, LEAD_PERSONA, parsePersonaFile, type PersonaCatalog, privatePersonaDir, projectPersonaDir, withoutUserPersonas } from '../personas.js';
 import { contextFiles, isProject, lookupProject, projectKeyDir } from '../project.js';
 import { configPathProblem, reinPathProblem } from '../rein-path.js';
 import { refused } from '../say.js';
-import { clean } from '../shared/clean-text.js';
 import { QUOTA_WINDOWS } from '../shared/quota.js';
 import { inWorkTree, isStorageMode, REIN_DIR, type StorageMode } from '../storage.js';
 import { isValidName, RESERVED_TEAM_NAMES, type TeamDef, validateTeam } from '../team/definition.js';
@@ -66,6 +65,8 @@ export interface SetupPlan {
   conversation?: string;
   storage?: StorageMode;
   gitTracked?: boolean;
+  /** Whether git sees the specs; left out, they stay as they are. */
+  specs?: boolean;
   team?: { name: string; def: PlannedTeam };
   single?: PlannedSession;
   context?: PlannedContext[];
@@ -116,8 +117,6 @@ export const plannedPersonas = (catalog: PersonaCatalog): string[] => [...catalo
 /** What has a file of instructions. The file of a persona of the project's own is the persona itself (ADR 0017). */
 export const instructionNames = (): Set<string> => new Set([ALL_COMPLEMENT, ...complementNames()]);
 
-/** The first line that holds what looks like a key, also one that a character that does not show splits. */
-export const heldKey = (text: string): number | undefined => keyLine(text) ?? keyLine(clean(text));
 
 /**
  * The text at `path`, a file of instructions or the maintainer, never through a link, of the file or of a folder on its
@@ -312,10 +311,16 @@ function checkTeam(value: unknown, lang: unknown, world: PlanWorld, personas: Re
 }
 
 /** Where the files of the project go, and whether git sees them. */
-function checkFiles({ storage, gitTracked }: Fields, world: PlanWorld, say: Say): void {
+function checkFiles({ storage, gitTracked, specs }: Fields, world: PlanWorld, say: Say): void {
   if (storage !== undefined && !isStorageMode(storage)) say('files', oneOf(['repo', 'private']));
   if (storage === 'repo' && !isProject(world.cwd)) say('files', 'This folder has no git repository, so there is nowhere to keep them in one: files: private, or git init first.');
-  if (gitTracked === undefined) return;
+  if (specs !== undefined && typeof specs !== 'boolean') say('specs', YES_NO);
+  else if (specs !== undefined && gitTracked !== true) say('specs', 'It goes only with git: yes.');
+  if (gitTracked === undefined) {
+    // Left out, the files would be hidden from git with nobody told.
+    if (storage === 'repo' && inRepository(world)) say('git', 'With files: repo, say whether git sees them: git: yes or git: no.');
+    return;
+  }
   if (typeof gitTracked !== 'boolean') say('git', YES_NO);
   else if (storage !== 'repo') say('git', 'It goes only with files: repo.');
   else if (!inRepository(world)) say('git', 'This is not a git repository.');
@@ -332,7 +337,7 @@ function checkIsolated(team: unknown, layer: PlannedContext['layer'], world: Pla
 }
 
 const isLanguage = (lang: unknown): boolean => typeof lang === 'string' && normalizeLang(lang) === lang && languageName(lang) !== undefined;
-const PARTS = ['schemaVersion', 'lang', 'conversation', 'storage', 'gitTracked', 'team', 'single', 'context', 'maintainer', 'bring'];
+const PARTS = ['schemaVersion', 'lang', 'conversation', 'storage', 'gitTracked', 'specs', 'team', 'single', 'context', 'maintainer', 'bring'];
 
 /** The language of the sessions the plan opens, and the one the person spoke to the setup. */
 function checkLanguages({ lang, conversation, team, single }: Record<string, unknown>, say: ReturnType<typeof collector>): void {

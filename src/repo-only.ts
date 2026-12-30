@@ -602,13 +602,16 @@ export interface RepoOnlySession {
   lines: (t: MenuTexts, typed: readonly string[], flag?: Json, ofRein?: readonly string[]) => string[] | undefined;
 }
 
-/** What `claudeMdExcludes` keeps out of the folders above `checkout`, as a line names it. The person's own `.claude` is not one of these. */
-function textsAbove(checkout: string, claudeDir: string): string[] {
+/** What `claudeMdExcludes` keeps out of the folders above `checkout`: files, and folders of rules. The person's own `.claude` is not one of these. */
+export function textsAbovePaths(checkout: string, claudeDir: string): string[] {
   const own = physical(claudeDir);
   const inClaude = (folder: string): string[] => (physical(join(folder, '.claude')) === own ? [] : [join('.claude', 'CLAUDE.md'), join('.claude', 'rules')]);
   const paths = upFrom(physical(checkout)).slice(1).flatMap((folder) => [...TEXTS_ABOVE, ...inClaude(folder)].map((name) => join(folder, name)));
-  return paths.filter((path) => existsSync(path)).map((path) => tildePath(path, physical(homedir())));
+  return paths.filter((path) => existsSync(path));
 }
+
+/** The same, as a line names them. */
+export const textsAbove = (checkout: string, claudeDir: string): string[] => textsAbovePaths(checkout, claudeDir).map((path) => tildePath(path, physical(homedir())));
 
 /** What the person writes for Claude Code in folders of their own. */
 const OWN_FOLDERS = ['skills', 'commands', 'agents', 'rules', 'output-styles'];

@@ -53,12 +53,26 @@ export const setupEn = {
     limit: (window: QuotaWindow, percent: number): string => `${percent}% of the ${window === '5h' ? 'five hours' : 'week'} of your plan`,
     noLimit: 'none',
     and: 'and',
-    filesIn: {
-      repo: "in the repository's .rein folder",
-      external: "in rein's private folder",
+    /** Where the files of the project are once the plan is applied. */
+    place: {
+      git: 'In the repository, in git',
+      hidden: "In the project's folder, hidden from git",
+      private: 'Outside the project',
     },
-    tracked: ', tracked by git',
-    ignored: ', ignored by git',
+    specsIn: 'specs in git',
+    specsOut: 'specs out of git',
+    /** Right above the answers, for what git sees. */
+    namedAbove: (count: number): string => {
+      if (!count) return 'There are lines to look at, named above.';
+      const files = count === 1 ? 'file' : 'files';
+      return `Git will see ${count} ${files}; they are named above, with what else to look at.`;
+    },
+    exposes: 'Whoever can read the repository reads the team, instructions, decisions, specs and reviewed facts it has. Task boards, session notes and research reports stay out of git.',
+    personalAt: (path: string, line: number, what: string): string => `${path}, line ${line}: it has ${what}.`,
+    sameOutside: (name: string, lines: string, many: boolean, from: string): string => `${name}, ${many ? 'lines' : 'line'} ${lines}: the same as in ${from}, outside this project.`,
+    otherWords: 'Claude may also have put it in other words, which rein cannot see.',
+    outsideUnread: (path: string): string => `rein could not read ${path}, outside this project, so it did not compare with it.`,
+    teamStays: (path: string): string => `Your saved team ${path} stays where it is. A start by name takes the repository's.`,
     /** Above each text of the plan. */
     context: (name: string): string => (name === 'all' ? 'Instructions every session of this project will read' : `Instructions the ${name} of this project will read`),
     maintainer: 'The maintainer, a persona of this project',
@@ -165,12 +179,35 @@ export const setupPt: typeof setupEn = {
     limit: (window, percent) => `${percent}% ${window === '5h' ? 'das cinco horas' : 'da semana'} do seu plano`,
     noLimit: 'nenhum',
     and: 'e',
-    filesIn: {
-      repo: 'na pasta .rein do repositório',
-      external: 'na pasta privada do rein',
+    place: {
+      git: 'No repositório, no git',
+      hidden: 'Na pasta do projeto, escondido do git',
+      private: 'Fora do projeto',
     },
-    tracked: ', acompanhados pelo git',
-    ignored: ', ignorados pelo git',
+    specsIn: 'specs no git',
+    specsOut: 'specs fora do git',
+    namedAbove: (count) => {
+      if (!count) return 'Há linhas para olhar, nomeadas acima.';
+      const files = count === 1 ? 'arquivo' : 'arquivos';
+      return `O git vai ver ${count} ${files}; eles estão nomeados acima, com o que mais olhar.`;
+    },
+    exposes: 'Quem pode ler o repositório lê a equipe, as instruções, as decisões, as specs e os fatos revisados que ele tiver. Os quadros de tarefas, as notas das sessões e os relatórios de pesquisa ficam fora do git.',
+    personalAt: (path, line, what) => {
+      const named: Record<string, string> = {
+        'a home folder': 'uma pasta pessoal',
+        'the name of your account in a path': 'o nome da sua conta em um caminho',
+        'an e-mail address': 'um endereço de e-mail',
+        'your git e-mail': 'o seu e-mail do git',
+        'the name of this machine': 'o nome desta máquina',
+        'a private network address': 'um endereço de rede privada',
+        'a host name of a private network': 'um nome de máquina de rede privada',
+      };
+      return `${path}, linha ${line}: tem ${named[what] ?? what}.`;
+    },
+    sameOutside: (name, lines, many, from) => `${name}, ${many ? 'linhas' : 'linha'} ${lines}: o mesmo que em ${from}, fora deste projeto.`,
+    otherWords: 'O Claude também pode ter dito o mesmo com outras palavras, o que o rein não consegue ver.',
+    outsideUnread: (path) => `o rein não conseguiu ler ${path}, fora deste projeto, então não comparou com ele.`,
+    teamStays: (path) => `A sua equipe salva ${path} fica onde está. Um início pelo nome usa a do repositório.`,
     context: (name) => (name === 'all' ? 'Instruções que toda sessão deste projeto vai ler' : `Instruções que a persona ${name} deste projeto vai ler`),
     maintainer: 'O maintainer, uma persona deste projeto',
     newFile: (path) => `${path} (novo):`,

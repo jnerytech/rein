@@ -799,8 +799,8 @@ describe('a persona file in the review (ADR 0015, sections 4 and 7)', () => {
     writeFileSync(path, `${frontmatter('').replace('workspace: worktree\n', 'workspace: main\nworkspace: worktree\n')}Body.\n\n${ask}`);
     const { io, said } = fakeIo([true]);
     await reviewSession(snapshot, io, texts);
-    const fields = said.find((line) => line.startsWith('rein reads this persona as'));
-    expect(fields).toBe(texts.personaFields('model opus, effort medium, workspace main (changed)'));
+    const fields = said.find((line) => line.startsWith('In a team'));
+    expect(fields).toBe('In a team, it works in your folder. (changed) Alone, always in your folder. Model opus, effort medium.');
     expect(said).toContain(texts.workspaceToMain);
   });
 
@@ -835,7 +835,7 @@ describe('a persona file in the review (ADR 0015, sections 4 and 7)', () => {
     const { io, said } = fakeIo([false, false]);
     await reviewSession(snapshot, io, texts);
     expect(said).toContain(texts.title(2, 2, 'new', true, other));
-    expect(said.filter((line) => line.startsWith('rein reads this persona as'))).toHaveLength(1);
+    expect(said.filter((line) => line.startsWith('In a team'))).toHaveLength(1);
     expect(existsSync(other)).toBe(false);
   });
 

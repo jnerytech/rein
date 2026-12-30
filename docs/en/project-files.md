@@ -7,6 +7,7 @@
 - [What never moves](#what-never-moves)
 - [Ignored until you choose](#ignored-until-you-choose)
 - [Sharing `.rein/` through git](#sharing-rein-through-git)
+- [In a setup](#in-a-setup)
 - [Choosing the mode](#choosing-the-mode)
 - [Git and `.rein/`](#git-and-rein)
 - [Research reports](#research-reports)
@@ -65,14 +66,46 @@ and ask first; with no terminal, or from inside a session, they leave them and s
 the next time you run `rein project store repo`, also one that an earlier switch left there. Context and personas that
 are in `.rein/` already and that git does not track yet are named by `--no-gitignore`: the next commit takes them.
 
-The memory's facts, archived ones too, are asked about in the same question, with the line of anything personal. One
-that holds what looks like a key never moves. A fact that stays outside does not load until it is moved:
+**A key, or a value of your `.env`.** rein never makes git see a file that holds what looks like a key, or a value of
+the project's `.env` or `.env.local`: your next `git add` would take it. One kept outside stays outside, and is named
+with its line. One that is in `.rein/` already stops `rein project store repo`, `--no-gitignore` and `--specs tracked`,
+naming the file and the line, never the value; nothing changes until you take it out. What git sees already is not
+touched. A `rein project store` that a session runs looks for keys only.
+
+The memory's facts, archived ones too, are asked about in the same question, with the line of anything personal. A fact that stays outside does not load until it is moved:
 `rein memory status` says how many there are. Bring them with `rein project store repo` in a terminal, or read them
 where they are with `rein project store external`.
 
 **A repository that already tracks `.rein/`.** A clone has made no choice, so rein keeps your context and
 ADRs in `~/.config/rein/projects/<key>/`, prints one line saying so, and leaves the repository's files as
 they are. A repository cannot choose for you: run `rein project store --no-gitignore` to work in its `.rein/`.
+
+## In a setup
+
+A [setup with Claude](usage.md#interactive-mode) asks where rein's files live, one of three:
+
+| Choice | In the plan | What it means |
+|---|---|---|
+| In the repository, in git | `files: repo`, `git: yes`, `specs: yes` | The team, instructions, decisions, specs and reviewed facts go with the code: whoever can read the repository reads them |
+| In the project's folder, hidden from git | `files: repo`, `git: no` | Only on this machine, in `.rein/`; deleted with the folder, and not in a clone |
+| Outside the project | `files: private` | Only on this machine, in `~/.config/rein/projects/<key>/`; nothing in the project's folder shows it |
+
+The first is suggested. Outside a git repository there is only the third. Task boards, session notes and research
+reports stay out of git in all three.
+
+The screen of the plan always says which one holds and the folder, also when the plan changes nothing there. Before your
+yes it names every file git will see: what the plan writes, what it moves, and what is in `.rein/` already and becomes
+visible. It also says:
+
+- A file with a key or a value of your `.env`, as above: the setup cannot be applied while one is in `.rein/` or in a
+  text of the plan.
+- The lines with something personal, such as an e-mail address.
+- The lines of a text that are the same as in a text outside the project (a `CLAUDE.md`, `AGENTS.md` or rules in a
+  folder above, or your own), since those may belong to another client. Claude may have put them in other words, which
+  rein cannot see.
+- A saved team of yours with the same name, which stays where it is.
+
+Private files already left outside a project that is in git are asked about again.
 
 ## Choosing the mode
 
@@ -107,7 +140,8 @@ file that git already tracks stays tracked: `--gitignore` lists them and tells y
 `.rein/boards/`, the project's board in `.rein/board/`, the team notes in `.rein/memory/`, the research reports in `.rein/research/` and the specs in `.rein/specs/`
 ([unless you track them](#specs-in-git)) have their own `.gitignore`: git leaves them out, tracked
 `.rein/` or not. The one exception is the [reviewed facts of the memory](team-notes.md#facts-and-git), which git sees
-where it sees `.rein/`; `--no-gitignore` then names those that hold a key or something personal. If a repository ships a `.gitignore` there that lets files through, rein keeps those files in your private
+where it sees `.rein/`; `--no-gitignore` then names those that hold something personal. A folder of these that has no
+`.gitignore` gets rein's before `.rein/` is shown. If a repository ships a `.gitignore` there that lets files through, rein keeps those files in your private
 folders and says so.
 
 ## Research reports

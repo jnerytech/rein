@@ -99,8 +99,15 @@ export const contextEn = {
     gitMore: (n: number): string => `  ... and ${n} more.`,
     gitUnlisted: 'rein could not list what else the session changed in this repository, since git status failed: check it yourself.',
     changedMark: ' (changed)',
-    personaFields: (fields: string): string => `rein reads this persona as: ${fields}.`,
-    workspaceToMain: 'The workspace changed from worktree to main: this persona now works in your own checkout, not in a worktree of its own.',
+    /** How rein reads the front lines of a persona, in plain words. `own`: whether the file has it work in a folder of its own. */
+    personaInTeam: (own: boolean, isNamed: boolean): string => {
+      const place = own ? 'a folder of its own (git worktree)' : 'your folder';
+      return `In a team, it works in ${place}${isNamed ? '' : ', the default'}.`;
+    },
+    personaAlone: 'Alone, always in your folder.',
+    personaModel: (model: string | undefined, effort: string | undefined): string => `Model ${model ?? 'the default'}, effort ${effort ?? 'the default'}.`,
+    personaTier: (tier: string, model: string | undefined, effort: string | undefined): string => `At the ${tier} cost level: model ${model ?? 'the default'}, effort ${effort ?? 'the default'}.`,
+    workspaceToMain: 'This persona now works in your folder in a team, not in a folder of its own.',
     personaInvalid: (problem: string): string => `Error: ${problem}. rein does not use this field. Undo is the default.`,
     askBeforeTitle: 'This persona asks you before:',
     askBeforeNote: 'It does everything else without asking: whatever is not in this list.',
@@ -266,8 +273,14 @@ export const contextPt: typeof contextEn = {
     gitMore: (n: number): string => `  ... e mais ${n}.`,
     gitUnlisted: 'O rein não conseguiu listar o que mais a sessão mudou neste repositório, porque o git status falhou: confira você mesmo.',
     changedMark: ' (mudou)',
-    personaFields: (fields: string): string => `o rein lê esta persona assim: ${fields}.`,
-    workspaceToMain: 'O workspace mudou de worktree para main: esta persona agora trabalha no seu próprio checkout, não numa worktree só dela.',
+    personaInTeam: (own, isNamed) => {
+      const place = own ? 'numa pasta só dela (git worktree)' : 'na sua pasta';
+      return `Numa equipe, ela trabalha ${place}${isNamed ? '' : ', o padrão'}.`;
+    },
+    personaAlone: 'Sozinha, sempre na sua pasta.',
+    personaModel: (model, effort) => `Modelo ${model ?? 'padrão'}, esforço ${effort ?? 'padrão'}.`,
+    personaTier: (tier, model, effort) => `No nível de custo ${tier}: modelo ${model ?? 'padrão'}, esforço ${effort ?? 'padrão'}.`,
+    workspaceToMain: 'Numa equipe, esta persona agora trabalha na sua pasta, não numa pasta só dela.',
     personaInvalid: (problem: string): string => `Erro: ${problem}. O rein não usa este campo. Desfazer é o padrão.`,
     askBeforeTitle: 'Esta persona pergunta antes de:',
     askBeforeNote: 'Ela faz tudo o mais sem perguntar: o que não está nesta lista.',

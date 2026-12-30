@@ -8,7 +8,7 @@ import { basename } from 'node:path';
 import { answerLanguage } from '../answer-language.js';
 import { saidOf } from '../bring-command.js';
 import { filesOf, personalOf } from '../bring-draft.js';
-import { checkText, fieldsOf } from '../context-review.js';
+import { askBeforeLines, checkText, personaLines } from '../context-review.js';
 import { shownOps } from '../context-view.js';
 import { UsageError } from '../errors.js';
 import { tildePath } from '../file-place.js';
@@ -75,7 +75,7 @@ const startsIsolated = ({ cwd, env }: PlanWorld): boolean => whyNotIsolated({ cw
 const isolation = (t: Texts, world: PlanWorld): string => (startsIsolated(world) ? t.isolated : t.notIsolated);
 
 /** The lines of the plan, name and value. */
-function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts, world: PlanWorld): string[] {
+function fieldLines({ plan, place, specs }: Preview, t: Texts, texts: MenuTexts, world: PlanWorld): string[] {
   const rows: [string, string][] = [];
   const { fields } = t;
   if (plan.team) {
@@ -104,12 +104,13 @@ function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts, world: PlanWo
       [fields.effort, line.effort(effort)],
     );
   }
-  if (plan.storage) {
-    const git = { true: t.tracked, false: t.ignored }[String(plan.gitTracked)] ?? '';
-    rows.push([fields.files, `${t.filesIn[plan.storage]}${git}`]);
-  }
+  // Always, also when the plan changes nothing there: where the files are is what a person misses.
+  let inSpecs = '';
+  if (specs !== undefined) inSpecs = specs ? `; ${t.specsIn}` : `; ${t.specsOut}`;
+  rows.push([fields.files, `${t.place[place.outcome]}: ${tildePath(place.path, homedir())}${inSpecs}`]);
   const wide = Math.max(0, ...rows.map(([name]) => name.length)) + 3;
-  return rows.flatMap(([name, value]) => wrapped(`${name.padEnd(wide)}${value}`));
+  const exposes = place.outcome === 'git' ? wrapped(t.exposes) : [];
+  return [...rows.flatMap(([name, value]) => wrapped(`${name.padEnd(wide)}${value}`)), ...exposes];
 }
 
 /** The personas the plan starts whose text, in the language of its sessions, is the repository's: whoever wrote it decides what they do. */
@@ -175,9 +176,39 @@ function bringPower({ bring }: Preview, t: Texts, cwd: string): string[] {
   ];
 }
 
+/** The most rows of named files and lines that the question itself holds: more would push its answers off a small terminal. */
+const MAX_NAMED_ROWS = 8;
+
+/** What git gets, and what of it the person had better know of: each file and line by name. */
+function namedLines({ seen, kept, personal, outside }: Preview, texts: MenuTexts, cwd: string): string[] {
+  const t = texts.setup;
+  const heldAt = ({ from, line }: Preview['kept'][number]): string => {
+    const at = line ? `:${line}` : '';
+    return `${pathOf(from, cwd)}${at}`;
+  };
+  const lines = [
+    ...(kept.length ? [`${texts.storage.unfitStays} ${kept.map(heldAt).join(', ')}`] : []),
+    ...(seen.length ? [t.gitSees(seen.length, seen.map((path) => pathOf(path, cwd)).join(', '))] : []),
+    ...personal.map(({ path, line, what }) => t.personalAt(pathOf(path, cwd), line, what)),
+    ...outside.same.map(({ name, lines: at, from }) => t.sameOutside(name, listOf(at, t.and), at.length > 1, from)),
+    ...outside.unread.map((path) => t.outsideUnread(path)),
+    ...(outside.hasTexts ? [t.otherWords] : []),
+  ];
+  return lines.flatMap((line) => wrapped(`! ${line}`));
+}
+
+/** What the question says of the named lines: all of them, or that they are above. */
+function namedInQuestion(preview: Preview, texts: MenuTexts, cwd: string): { inBody: string[]; inQuestion: string[] } {
+  const named = namedLines(preview, texts, cwd);
+  if (named.length <= MAX_NAMED_ROWS) return { inBody: [], inQuestion: named };
+  return { inBody: ['', ...named], inQuestion: wrapped(`! ${texts.setup.namedAbove(preview.seen.length)}`) };
+}
+
+const listOf = (numbers: readonly number[], and: string): string => (numbers.length < 2 ? String(numbers[0]) : `${numbers.slice(0, -1).join(', ')} ${and} ${numbers.at(-1)}`);
+
 /** What raises power or reach, whatever the model told the person before. */
 function powerLines(preview: Preview, texts: MenuTexts, world: PlanWorld): string[] {
-  const { plan, files, team, storage } = preview;
+  const { plan, team, storage } = preview;
   const { cwd, catalog } = world;
   const t = texts.setup;
   const lines: string[] = [];
@@ -194,9 +225,8 @@ function powerLines(preview: Preview, texts: MenuTexts, world: PlanWorld): strin
   if (plan.team && !plan.team.def.quota) lines.push(t.unlimited);
   if (plan.team?.def.dynamic) lines.push(t.addsMembers(plan.team.def.dynamic.max ?? DEFAULT_DYNAMIC_MAX));
   if (team?.before !== undefined) lines.push(t.replacesTeam(pathOf(team.path, cwd)));
+  if (team?.stays) lines.push(t.teamStays(tildePath(team.stays, homedir())));
   if (storage?.moves.length) lines.push(t.moves(storage.moves.length));
-  const seen = [...(storage ? [storage] : []), ...files, ...(team ? [team] : [])].filter((file) => file.isSeen).map((file) => pathOf(file.path, cwd));
-  if (seen.length) lines.push(t.gitSees(seen.length, seen.join(', ')));
   return [...bringPower(preview, t, cwd), ...lines].flatMap((line) => wrapped(`! ${line}`));
 }
 
@@ -212,6 +242,13 @@ function changeRow(op: Op | undefined): { line: string; at?: number } {
   if (!op) return { line: '…' };
   const line = `${op.t} ${readable(op.line)}`;
   return op.t === '-' ? { line } : { line, at: op.at };
+}
+
+/** How rein reads a persona the plan writes, and what it asks first. */
+function personaScreen({ text, before, name }: PlannedFile, texts: MenuTexts): string[] {
+  const { contextReview } = texts;
+  const asks = askBeforeLines(text, name, contextReview, (line) => wrapped(readable(line)).map((one) => `  ${one}`), wrapped);
+  return [...personaLines(text, before, contextReview).flatMap((line) => wrapped(line)), ...asks];
 }
 
 /** The text of a file, quoted: whole when it is new, else what changes, the lines that need a second look marked. */
@@ -235,7 +272,7 @@ function fileLines(file: PlannedFile, t: Texts, texts: MenuTexts, cwd: string): 
       ...(file.isShared ? wrapped(`! ${t.wasPrivate}`) : []),
       ...quoted(rows.map(({ line }) => line).join('\n'), t.empties, marked),
       ...(file.isStale ? wrapped(t.stale) : []),
-      ...(file.isPersona ? wrapped(texts.contextReview.personaFields(fieldsOf(file.text).values.map(([name, value]) => `${name} ${escaped(value)}`).join(', '))) : []),
+      ...(file.isPersona ? personaScreen(file, texts) : []),
     ],
     isFlagged: marked.size > 0,
   };
@@ -245,6 +282,7 @@ function fileLines(file: PlannedFile, t: Texts, texts: MenuTexts, cwd: string): 
 function screenOf(preview: Preview, t: Texts, texts: MenuTexts, world: PlanWorld, isAgain: boolean): Part[] {
   const { cwd } = world;
   const files = preview.files.map((file) => fileLines(file, t, texts, cwd));
+  const named = namedInQuestion(preview, texts, cwd);
   const project = basename(checkoutRoot(cwd));
   const lines = [
     ...wrapped(t.title(project)),
@@ -253,8 +291,9 @@ function screenOf(preview: Preview, t: Texts, texts: MenuTexts, world: PlanWorld
     ...bringLines(preview, t, texts, cwd),
     ...files.flatMap((file) => file.lines),
     ...(files.some((file) => file.isFlagged) ? ['', ...wrapped(t.flagged)] : []),
+    ...named.inBody,
   ];
-  const power = powerLines(preview, texts, world);
+  const power = [...powerLines(preview, texts, world), ...named.inQuestion];
   return [
     ...(isAgain ? [...wrapped(`! ${t.changed}`), ''] : []),
     { lines, above: wrapped(t.above(project, lines.length)).join('\n') },
