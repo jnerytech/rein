@@ -35,6 +35,7 @@ import {
   specsIgnoreRule,
   trackedSpecs,
   trackedPersonas,
+  keptOutOfGit,
   trackedMemory,
   gitWouldSee,
   editedAttributes,
@@ -668,16 +669,17 @@ function dropOld(root: string, moves: readonly StorageMove[], to: StorageMode, k
 /** Looks at what is to be committed, then commits it. */
 const COMMIT = ['git status .rein', 'git add .rein', 'git commit'] as const;
 
-/** The files moved, each once, under the two folders they went between. */
-function movedRows(root: string, own: string, moves: readonly StorageMove[], told: Told, t: StorageTexts): void {
+/** The files moved, each once, under the two folders they went between; those git does not see in a list of their own. */
+function movedRows(root: string, own: string, moves: readonly StorageMove[], unseen: ReadonlySet<string>, told: Told, t: StorageTexts): void {
   const rein = join(root, REIN_DIR);
   const into = (move: StorageMove): boolean => isBelow(rein, move.to);
   const isMixed = moves.some(into) && !moves.every(into);
-  const rows = moves.map((move) => {
+  const row = (move: StorageMove): Row => {
     const file = plain(relative(into(move) ? rein : own, move.to));
     return { cells: isMixed ? [file, t.went[into(move) ? 'repo' : 'external']] : [file] };
-  });
-  told.rows.unshift(...rows);
+  };
+  told.rows.unshift(...moves.filter((move) => !unseen.has(move.to)).map(row));
+  if (unseen.size) told.warnings.push({ title: t.movedOutOfGit, rows: moves.filter((move) => unseen.has(move.to)).map(row) });
   const folders = [shown(root, own), `${REIN_DIR}/`] as const;
   // Before what git now sees, which the `.gitignore` change left first.
   told.text.unshift(...(moves.some(into) ? [t.fromTo(...folders)] : []), ...(moves.every(into) ? [] : [t.fromTo(folders[1], folders[0])]));
@@ -697,24 +699,45 @@ function stayingPrivate(root: string, { exposed, held, moves }: StoragePlan, t: 
   }
 }
 
+/** What the switch leaves to see once it is done. */
+interface After {
+  /** Whether git sees `.rein/`. */
+  isSeen: boolean;
+  /** The files moved into `.rein/` that git does not see all the same. */
+  unseen: ReadonlySet<string>;
+  /** How many files that were in `.rein/` already git sees now, listed before the moves. */
+  already: number;
+  /** The flag that takes back the choice about `.gitignore`, or ''. */
+  flag: ReturnType<typeof wayBack>;
+}
+
+/** The line that offers to take back a switch: exact where the mode changed or nothing moved. */
+function backStep({ from, mode, moves }: StoragePlan, flag: After['flag'], isCommit: boolean, t: StorageTexts): Step | undefined {
+  const was = from === mode ? '' : ` ${from}`;
+  if (!was && !flag) return undefined;
+  const command = `rein project store${was}${flag}`;
+  // The flag alone changes what git sees; the files that came stay where they are.
+  if (!was && moves.length) return step(flag === ' --gitignore' ? t.hideAgain : t.showAgain, command);
+  return step(isCommit ? t.undoBeforeCommit : t.undo, command);
+}
+
 /** What is left for git and the person to do once the files are where `plan` put them. */
-function afterSwitch(root: string, plan: StoragePlan, ignoreBefore: ReturnType<typeof ignoreState>, flag: string, told: Told, t: StorageTexts): void {
-  const { from, mode, place, moves, placed } = plan;
-  const isSeen = ignoreState(root) === 'tracked';
-  // Only context, ADRs and personas are files git may see: specs, boards and notes leave themselves out.
-  const came = placed > 0 && place.to === 'repo';
-  const left = placed > 0 && place.to === 'external' && ignoreBefore !== 'ignored';
-  // Rows beyond the moves are what was in `.rein/` already and git sees now.
-  const taken = isSeen && (came || told.rows.length > moves.length);
+function afterSwitch(root: string, plan: StoragePlan, { isSeen, unseen, already, flag }: After, told: Told, t: StorageTexts): void {
+  const { mode, moves } = plan;
+  const rein = join(root, REIN_DIR);
+  const came = moves.some((move) => isBelow(rein, move.to) && !unseen.has(move.to));
+  // Only what git had leaves a removal to commit.
+  const inGit = new Set(trackedReinFiles(root).map((file) => comparable(join(root, file))));
+  const left = moves.some((move) => !isBelow(rein, move.to) && inGit.has(comparable(move.from)));
+  const taken = isSeen && (came || already > 0);
   const isCommit = taken || left;
-  if (taken) told.text.push(t.gitSeesThem);
+  // Beside files that went out, "them" would take those in too.
+  if (taken) told.text.push(already > 0 && moves.some((move) => !isBelow(rein, move.to)) ? t.gitSeesThere : t.gitSeesThem);
   if (left) told.text.push(t.commitRemoval);
   if (isCommit) told.next.push(step(t.reviewAndCommit, ...COMMIT));
-  if (mode === 'external' && moves.some((move) => isBelow(join(root, REIN_DIR, 'specs'), move.from)) && trackedSpecs(root).length) stopTrackingSpecs(told, t);
-  // The way back: the mode there was, and this machine's choice where this changed it.
-  const was = from === mode ? '' : ` ${from}`;
-  const back = `${was}${flag}`;
-  if (back) told.next.push(step(isCommit ? t.undoBeforeCommit : t.undo, `rein project store${back}`));
+  if (mode === 'external' && moves.some((move) => isBelow(join(rein, 'specs'), move.from)) && trackedSpecs(root).length) stopTrackingSpecs(told, t);
+  const back = backStep(plan, flag, isCommit, t);
+  if (back) told.next.push(back);
 }
 
 /** The repository keeps `.rein/` in git and this machine did not choose that: what to do about it. */
@@ -725,11 +748,15 @@ export const keptOutsideMessage = (t: StorageTexts): Message => ({
 });
 
 /** What a switch that is done says, with what the `.gitignore` it wrote or deleted left in `told`. */
-function switched(root: string, plan: StoragePlan, own: string, ignoreBefore: ReturnType<typeof ignoreState>, flag: string, told: Told, t: StorageTexts): Message[] {
+function switched(root: string, plan: StoragePlan, own: string, flag: After['flag'], told: Told, t: StorageTexts): Message[] {
   const { from, mode, place, moves, placed, stays, attributes } = plan;
-  if (moves.length) movedRows(root, own, moves, told, t);
+  const isSeen = inWorkTree(root) && ignoreState(root) === 'tracked';
+  // Specs, boards and notes leave themselves out of git, wherever `.rein/` stands.
+  const unseen = isSeen ? keptOutOfGit(root, moves.map((move) => move.to).filter((to) => isBelow(join(root, REIN_DIR), to))) : new Set<string>();
+  const already = told.rows.length;
+  if (moves.length) movedRows(root, own, moves, unseen, told, t);
   if (mode === 'repo' && place.to === 'external') told.warnings.push(keptOutsideMessage(t));
-  afterSwitch(root, plan, ignoreBefore, flag, told, t);
+  afterSwitch(root, plan, { isSeen, unseen, already, flag }, told, t);
   if (stays.length) told.warnings.push({ mark: 'attention', title: t.staysWhileRunning(stays.join(', ')), next: [step(t.afterItStops, `rein project store ${mode}`)] });
   stayingPrivate(root, plan, t, told);
   if (attributes) told.warnings.push({ mark: 'attention', title: t.attributesStay(shown(root, attributes)) });
@@ -743,7 +770,6 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   // Checked again under the lock: what it saw may have changed while the lock was waited for.
   const plan = planStorage(root, mode, opts);
   const { place, moves } = plan;
-  const ignoreBefore = ignoreState(root);
   const flag = wayBack(choseToTrack(env, project.key), opts.gitignore);
   const changed = place.from !== place.to || moves.length > 0;
   // Asked before anything moves: only the note at the end depends on it.
@@ -772,7 +798,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   }
 
   dropOld(root, moves, place.to, project.key, env);
-  const said = switched(root, plan, projectKeyDir(project.key, env), ignoreBefore, flag, told, t);
+  const said = switched(root, plan, projectKeyDir(project.key, env), flag, told, t);
   if (members > 0 && own) said.push({ mark: 'attention', title: t.refresh(own), next: [step(t.updateThem, 'rein team refresh --all')] });
   return said;
 }

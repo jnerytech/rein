@@ -1575,6 +1575,40 @@ describe('setStorage', () => {
     expect(lines.some((l) => l.includes('git sees them'))).toBe(false);
   });
 
+  it('asks for no commit of a removal of files git never had, as after the undo it offers', () => {
+    const { set, seed } = storeSandbox();
+    seed();
+    set('external');
+    expect(set('repo', { gitignore: false })).toContain('    rein project store external --gitignore');
+    const undone = set('external', { gitignore: true });
+    expect(undone).not.toContain(`  ${textsFor('en').storage.commitRemoval}`);
+    expect(undone).not.toContain('    git commit');
+  });
+
+  it('lists apart, and says so, the files that moved into a .rein/ git sees and that git does not', () => {
+    const { keyDir, set, seed } = storeSandbox();
+    const EN = textsFor('en').storage;
+    seed();
+    set('external');
+    write(join(keyDir, 'specs', 'SP-01-a.md'), 'A.\n');
+    write(join(keyDir, 'research', '2026-01-01-b.md'), 'B.\n');
+    const lines = set('repo', { gitignore: false, share: [join(keyDir, 'personas', 'en', 'all.md')] });
+    const apart = lines.indexOf(EN.movedOutOfGit);
+    expect(apart).toBeGreaterThan(lines.indexOf(`  ${EN.gitSeesThem}`));
+    expect(lines.slice(apart, apart + 5)).toEqual([EN.movedOutOfGit, '', `    ${join('specs', 'SP-01-a.md')}`, `    ${join('research', '2026-01-01-b.md')}`, '']);
+    // And not among those the next commit takes.
+    expect(lines.slice(0, apart).join('\n')).not.toMatch(/SP-01|2026-01-01/);
+  });
+
+  it('says how to hide again, not how to undo, where only the flag can be taken back', () => {
+    const { set, seed } = storeSandbox();
+    const EN = textsFor('en').storage;
+    seed();
+    const lines = set('repo', { gitignore: false });
+    expect(lines).toContain(`  ${EN.hideAgain}`);
+    expect(lines).not.toContain(`  ${EN.undoBeforeCommit}`);
+  });
+
   const persona = (name: string) => `---\nname: ${name}\ndescription: ${name}\n---\nThe ${name} persona.\n`;
 
   it('moves the personas of the project with the context, in every language, and back', () => {
@@ -1618,10 +1652,12 @@ describe('setStorage', () => {
   });
 
   it('moves them back, keeping the other keys of config.json, and says to commit the removal', () => {
-    const { keyDir, repoDir, set, seed, mode } = storeSandbox();
+    const { root, keyDir, repoDir, set, seed, mode } = storeSandbox();
     seed();
     set('repo', { gitignore: false });
     write(join(repoDir, 'config.json'), JSON.stringify({ storage: 'repo', other: 1 }));
+    git(root, 'add', '.rein/adr');
+    git(root, 'commit', '--quiet', '-m', 'share');
     const lines = set('external');
     expect(readFileSync(join(keyDir, 'personas', 'en', 'all.md'), 'utf8')).toBe('All.\n');
     expect(readFileSync(join(keyDir, 'adr', 'sub', '0002-nested.md'), 'utf8')).toBe('ADR two.\n');

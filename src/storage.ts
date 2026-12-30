@@ -325,6 +325,15 @@ function listTracked(root: string, ...paths: string[]): string[] {
   return run.ok ? run.out.split('\0').filter(Boolean) : [];
 }
 
+/** Those of `files`, paths under `root`, that a rule keeps out of git. One git tracks is never among them. */
+export function keptOutOfGit(root: string, files: readonly string[]): Set<string> {
+  if (!files.length) return new Set();
+  const names = files.map((file) => relative(root, file).split(sep).join('/'));
+  const run = runGit(root, ['check-ignore', '-z', '--stdin'], { input: `${names.join('\0')}\0` });
+  const ignored = new Set(run.out.split('\0'));
+  return new Set(files.filter((_, at) => ignored.has(names[at]!)));
+}
+
 /** The files of `.rein/personas` that git tracks, from `root`. */
 export function trackedPersonas(root: string): string[] {
   return listTracked(root, `${process.platform === 'win32' ? ':(icase)' : ''}${REIN_DIR}/personas`);
