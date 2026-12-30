@@ -172,8 +172,9 @@ const leftRows = (left: readonly LeftFile[], texts: Texts['install']): [Words, s
 function install({ cwd, env, texts: { install: t } }: Context): Message[] {
   const done = installMemory(cwd, { env, asked: true });
   if ('skipped' in done) throw refused((t) => t.contextErrors.notInstalled((t.contextErrors.memorySkip as Partial<Record<MemorySkip, string>>)[done.skipped] ?? done.skipped));
-  const { hidden, written, left } = done;
-  return [...(written.length ? [t.written(written.map(asPath), hidden)] : []), ...(left.length ? [t.left(leftRows(left, t))] : []), ...(written.length || left.length ? [] : [t.there])];
+  const { hidden, written, tracked = [], left } = done;
+  const unseen = written.filter((path) => !tracked.includes(path));
+  return [...(unseen.length ? [t.written(unseen.map(asPath), hidden)] : []), ...(tracked.length ? [t.changed(tracked.map(asPath))] : []), ...(left.length ? [t.left(leftRows(left, t))] : []), ...(written.length || left.length ? [] : [t.there])];
 }
 
 function uninstall({ cwd, env, texts: { install: t } }: Context): Message[] {

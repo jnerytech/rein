@@ -377,6 +377,9 @@ script mais antigo que o rein escreveu, e deixa como está um que alguém mudou.
 rein, que as cópias no repositório são antigas, e o `rein memory` e o `rein memory status` dizem quais. O
 `rein memory install` grava as novas. Uma skill que alguém editou é dita como editada e fica como está.
 
+Quando o git acompanha um desses arquivos, como uma skill que alguém pôs num commit, o que o rein grava ali aparece no
+`git status`, mesmo com a `.rein/` escondida. O rein diz à parte quais são, para você fazer o commit.
+
 **Numa subpasta** do projeto, um `claude` aberto sem o rein não carrega o índice: ali o Claude Code não lê as
 configurações da raiz do projeto. Abra-o na raiz do projeto.
 

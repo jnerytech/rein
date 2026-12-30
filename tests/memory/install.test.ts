@@ -607,6 +607,20 @@ describe('the skills of an earlier rein, or edited ones', () => {
     expect(t.text(remember)).toBe(source('skills/remember/SKILL.md'));
   });
 
+  it('are said apart where git tracks them, since they show as changed', () => {
+    const t = installed();
+    write(join(t.root, remember), OLD);
+    sh(t.root, 'add', '-f', remember);
+    sh(t.root, 'commit', '-q', '-m', 'the skill of before');
+    const said = wordsOf(...runMemory(['install'], t.root, t.env));
+    expect(said).toContain(MENU_TEXTS.en.memory.install.changed([]).title);
+    expect(said).toContain(remember);
+    expect(said).not.toContain('git does not see these files');
+    expect(t.status()).toContain(`M ${remember}`);
+    // Once written, there is nothing more to say of it.
+    expect(wordsOf(...runMemory(['install'], t.root, t.env))).not.toContain('git tracks');
+  });
+
   it('are said to be edited, not old, and are left as they are', () => {
     const t = installed();
     write(join(t.root, curate), 'mine\n');

@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { claudeConfigDir } from '../claude-store.js';
@@ -415,7 +415,7 @@ function skippedByItself(root: string, own: string, hidden: boolean, source: str
 export function installMemory(
   cwd: string,
   { env = process.env, source = memorySource(), asked = false }: Options & { asked?: boolean } = {},
-): { skipped: MemorySkip } | { hidden: boolean; written: string[]; left: Left[] } {
+): { skipped: MemorySkip } | Done {
   // Nearly every start ends here. Whatever would write goes on to every check below.
   const done = asked ? undefined : nothingToInstall(projectKeyDir(lookupProject(cwd, env).key, env), env);
   if (done) return { skipped: done };
@@ -432,6 +432,14 @@ export function installMemory(
   return withProjectLock(key, env, () => write(root, own, hidden, { env, source, asked }));
 }
 
+/** What an install did; `tracked` are those of `written` that git tracks, which it shows as changed whatever its exclude file says. */
+export interface Done {
+  hidden: boolean;
+  written: string[];
+  tracked?: string[];
+  left: Left[];
+}
+
 /** Takes out `folder` of the repository when nothing is in it. */
 function removeEmptyFolder(root: string, folder: string): void {
   try {
@@ -443,7 +451,7 @@ function removeEmptyFolder(root: string, folder: string): void {
 }
 
 /** The writing itself, under the project's lock. */
-function write(root: string, own: string, hidden: boolean, { env, source, asked }: Required<Options> & { asked: boolean }): { hidden: boolean; written: string[]; left: Left[] } {
+function write(root: string, own: string, hidden: boolean, { env, source, asked }: Required<Options> & { asked: boolean }): Done {
   const report: Report = { written: [], left: [] };
   // Named before any is written, so none ever shows; the call at the end takes out what was not.
   const unhidden = hidden ? writeExclude(root, [...SKILL_FILES.map(([path]) => path), LOCAL]) : undefined;
@@ -462,7 +470,8 @@ function write(root: string, own: string, hidden: boolean, { env, source, asked 
     if (writeExclude(root, hidden ? ours : []) === 'failed') report.left.push({ path: excludeFile(root), why: 'failed' });
   }
   writeRecord(own, { installed: true });
-  return { hidden, ...report };
+  const tracked = report.written.filter((path) => !isAbsolute(path) && isTracked(root, path));
+  return { hidden, ...report, ...(tracked.length ? { tracked } : {}) };
 }
 
 /** rein's script where `hidden` says and the entry that runs it; then the script of the other choice goes. */

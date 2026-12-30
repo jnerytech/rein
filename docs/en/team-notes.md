@@ -366,6 +366,9 @@ an older one, and `rein memory install` writes the new one for you to commit.
 that the copies in the repository are older, and `rein memory` and `rein memory status` name them. `rein memory install`
 writes the new ones. A skill that someone edited is named as edited and left as it is.
 
+Where git tracks one of these files, as a skill that someone committed, what rein writes there shows in `git status`,
+also with `.rein/` hidden. rein names those files apart, for you to commit.
+
 **In a sub-folder** of the project, a `claude` opened without rein does not load the index: Claude Code does not read the
 settings of the project's root there. Open it at the root of the project.
 

@@ -406,6 +406,12 @@ export const memoryEn = {
         next: [{ say: 'To take them out:', commands: [UNINSTALL] }],
       }),
       there: { title: "rein's memory is in this repository already." } as Message,
+      /** Files written that git tracks: nothing hides them. */
+      changed: (files: readonly Words[]): Message => ({
+        mark: 'attention',
+        title: 'rein wrote its memory in files that git tracks: they show as changed until you commit them.',
+        rows: files.map((file) => ({ cells: [file] })),
+      }),
       /** Files that are not as rein leaves them, each with why. */
       left: (files: readonly (readonly [path: Words, why: string])[]): Message => ({
         mark: 'attention',
@@ -781,6 +787,11 @@ export const memoryPt: typeof memoryEn = {
         next: [{ say: 'Para tirar:', commands: [UNINSTALL] }],
       }),
       there: { title: 'A memória do rein já está neste repositório.' },
+      changed: (files) => ({
+        mark: 'attention',
+        title: 'O rein gravou a memória dele em arquivos que o git acompanha: eles aparecem como alterados até você fazer commit.',
+        rows: files.map((file) => ({ cells: [file] })),
+      }),
       left: (files) => ({
         mark: 'attention',
         title: 'O rein deixou alguns arquivos como estão, então a memória dele aqui não está completa.',
