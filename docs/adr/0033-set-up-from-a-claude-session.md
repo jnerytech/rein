@@ -347,10 +347,17 @@ The user, after using it in a project of theirs: "acho que tudo deveria ser feit
 
 **Everything git will see is named before the yes.** That is what the plan writes, what it moves, and what is in `.rein/` already and becomes visible. Two checks run on the content of all of it:
 
-- **A key, or a value of the project's `.env` or `.env.local`** (`heldKey`; `holdsEnvValue` over what `soughtIn` looks for, as for the facts). `save` refuses a planned text that has one, with the line and never the value. Private context that has one stays outside, as a fact does; this holds for `rein project store` too. Any other file is named above the answers with its line, and is never committed.
+- **A key, or a value of the project's `.env` or `.env.local`** (`heldKey`; `holdsEnvValue` over `envSecretValues`). The rule: rein never makes such a file visible to git, not only never commits it, because the person's next `git add` would take it (security-01). A file that is outside the repository stays outside, as a fact does today, and is named. One that is in `.rein/` already stops the change: the screen says the file and the line, never the value, and that the plan can be applied once it is taken out. The same holds for `rein project store`, for `--no-gitignore` and for `--specs tracked`. What git sees already is not touched.
+- **`save` looks for keys only, and the values of `.env` are looked for on the screen,** where a person answers. A session is kept from `.env` (ADR 0037), and a refusal by `save`, which runs with no prompt, would tell it whether a guess is right. A `rein project store` that a session runs looks for keys only too, for the same reason.
 - **Something personal** (`personalLines`): the file, the line and what it is, above the answers. Said, not refused.
 
-**Texts above the project.** An isolated session does not read a `CLAUDE.md`, an `AGENTS.md` or rules in a folder above (ADR 0036). `facts` names them in `isolation.above`, from the list that a start already says (`textsAbove`), names only. The skill reads them, for which Claude Code asks the person, and puts what holds for this project in `all`. In the conversation it says which lines came from which file. It leaves out what is about other projects or about the person. Nothing else is needed: the text is on the review like any other, with the two checks. rein does not copy such a file by itself, because what is above may belong to another client or employer.
+**Texts above the project.** An isolated session does not read a `CLAUDE.md`, an `AGENTS.md` or rules in a folder above (ADR 0036). `facts` names them in `isolation.above`, from the list that a start already says (`textsAbove`), names only. The skill reads them, for which Claude Code asks the person, and puts what holds for this project in `all`. In the conversation it says which lines came from which file. It leaves out what is about other projects or about the person. rein does not copy such a file by itself, because what is above may belong to another client or employer.
+
+**The screen says what came from outside the project,** in rein's words and not in the session's, since the session is what may be confused (security-01). For each planned text that git will see, rein reads the files above the project and the person's own `CLAUDE.md` and rules itself, isolated or not, through no link and up to 64 KB each. It compares lines without their list marks, capitals and repeated spaces, from 20 characters:
+
+- Above the answers: "! all.md, lines 3 and 5: the same as in ~/work/CLAUDE.md, outside this project."
+- When there is such a file, with or without equal lines: "Claude may also have put it in other words, which rein cannot see." A file rein could not read is named.
+- It is said and not refused: bringing them in is what the person asked for.
 
 **The commit is a choice on rein's screen, not a part of the plan.** So the model neither asks about it nor decides it:
 
@@ -366,10 +373,11 @@ The user, after using it in a project of theirs: "acho que tudo deveria ser feit
 ```
 
 - **What goes in:** the files named above it, by name (`git add -- <files>`, then `git commit --only -- <files>`, with `--literal-pathspecs` and no `-f`). What the person has staged stays staged and out of the commit (tried with git 2.43, also as the first commit of a repository).
-- **What stays out, and is said:** a file with a key or a value of `.env`; one that is a link, not plain text, or too long to check; one that git tracks and that had uncommitted changes before the plan, since those are not on this screen. With a `.env` that rein cannot read, there is no commit. The content is checked again right before `git add`.
+- **What stays out, and is said:** a file that got a key or a value of `.env` after the screen; one that is a link, not plain text, or too long to check; one that git tracks and that had uncommitted changes before the plan, since those are not on this screen. With a `.env` that rein cannot read, there is no commit. The content is checked again right before `git add`.
 - **A file of instructions that git does not have yet and that the plan rewrites is shown whole,** not as a difference.
 - **When the row is not there,** a line says why: no branch checked out, a merge or a rebase under way, no name or e-mail for git, or a session in a worktree, whose files are in two folders.
-- **It is an ordinary commit of the person's:** their hooks and their signature run, with `--no-verify` never passed, because a hook may be what looks for keys. Message: "Set up rein for this project". Two minutes at most. rein never pushes.
+- **It is an ordinary commit of the person's:** their hooks and their signature run, with `--no-verify` never passed, because a hook may be what looks for keys. Message: "Set up rein for this project". rein never pushes.
+- **Two minutes at most, then git is asked to end (SIGTERM), and killed only if it does not.** `runGit` kills at once, and tried here that leaves `.git/index.lock`, which stops every later git command of the person's; with SIGTERM git removes it. If a lock of this commit is still there, as may happen on Windows, the screen names the file.
 - A hook can add files to the commit (tried). So rein reads the names that went in, and says any that is not on its list.
 - It comes after everything is written and before the team starts, because the members' worktrees are made from the last commit. If git refuses, the files stay written, what rein added is taken out of the index, git's reason is shown, and the start goes on.
 - After a "no" to moving private files, only the others are committed.
@@ -379,7 +387,7 @@ The user, after using it in a project of theirs: "acho que tudo deveria ser feit
 - The private context does not go with that yes alone. The second question of section 4 stays, starting on "leave them private": it may be private on purpose, and the model may have misunderstood. It now comes also where the project is already in git and private files are left outside.
 - A saved team in the person's own folder does not move, because it may serve other projects. `facts` says where each team is saved and gives its lines for a plan, so the session drafts it again and it is saved in the repository. The old one stays, and the screen says so.
 - What the person brings for themselves alone (`for: me`), preferences and records never move.
-- **With a team running,** the screen shows the whole plan and says "Stops app-build first. Its conversations stay; to go on: rein team resume app-build". The team is stopped only after the yes, by the function of `rein team stop`. Then the plan is read again: if something changed meanwhile, the screen comes back. "Decide later" stops nothing. After a stop, a yes that starts no team says the line to resume.
+- **With a team running,** the screen shows the whole plan and says "Stops app-build first. Its conversations stay; to go on: rein team resume app-build". The team is stopped only after the yes, by the function of `rein team stop`. Then the plan is read again: if something changed meanwhile, the screen comes back. "Decide later" stops nothing. After a stop, the line to resume that team is always said: also when a step fails, when git refuses the commit or takes too long, and when the yes starts another team.
 - That is only for `rein` and `rein setup`. In a `/restart` and in `rein team resume`, a team that stands in the way is said, as today: a restart cannot stop the team it is about to open.
 
 **The maintainer's file says nothing the person was not told.** The user saw `worktree` in theirs, beside "commit straight on main", and had not chosen it.
@@ -439,14 +447,15 @@ Section 9, in three commits, after the change of `rein project store` that also 
    - each outcome on the screen, in both languages, also when nothing changes there; `files: repo` with no `git` refused; `specs` without `git: yes` refused
    - from outside to git, and from hidden to git: every file that git then sees was named (compare with `git status --porcelain --untracked-files=all`)
    - a project already in git with private context left outside: asked again; a plan that changes nothing there does not stop for a running team
-   - a key and a value of `.env` in a planned text, in private context, and in a spec: refused, left outside, named; the value in no output
+   - a key and a value of `.env` in a planned text, in private context, in a file of `.rein/` that is hidden and in a spec: afterwards `git status --untracked-files=all` shows none of them; the file and line named, the value in no output; `save` says nothing of a value of `.env`
+   - a text with a line of a file above, with its marks or capitals changed, and one with none: what the screen says; a file above that is a link
    - `isolation.above` has names and no text, and is empty when the project is not isolated
    - the maintainer (also `guides/en/maintainer-outline.md`, `src/context-review.ts`, `src/texts/context.ts`, `docs/{en,pt-BR}/personas.md`): both places of work, a file that names none, a tier of its own and a file with no list of what it asks first, on the setup's screen and in the other review, in both languages; the word `workspace` is on neither outside the quoted file
    - a team saved outside, drafted again from its lines in `facts`, passes `save`
 9. **The commit, and the team that runs.** New `src/setup/commit.ts`; `apply.ts`, `review.ts`, `src/setup-command.ts` (passes the stop), `src/texts/setup.ts`. Tests, on real repositories in a temporary folder:
    - the commit has the named files and no other, with something else staged, which stays staged; as the first commit; a name with a space, an accent and `*`
    - nothing pushed, with a remote that would take it; no `--no-verify`
-   - a hook that fails, that hangs and that adds a file; each reason why the row is not there
+   - a hook that fails, that hangs (no commit, no lock left, the index as before) and that adds a file; each reason why the row is not there
    - a tracked file with changes of the person's stays out; a file that gets a key between the screen and the commit stays out
    - "later" and "delete" stop no team; a yes stops it once; a team that does not stop leaves the draft whole; `/restart` offers no stop
 
