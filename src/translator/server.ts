@@ -308,32 +308,41 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     body: string;
   }
 
+  const sendsOff = (way: Way): boolean => options.thinking === false && !way.without;
+
+  /** The name the reasoning goes under in this try, if it goes: never together with `off`. */
+  const fieldOf = (model: string, way: Way): ReasoningField | undefined => way.field ?? (sendsOff(way) ? undefined : takesReasoning.get(model));
+
+  /** How to ask once more after a refusal with `body`: without the field that turns reasoning off, or with the reasoning. */
+  const nextWay = (parsed: unknown, model: string, way: Way, body: string): Way | undefined => {
+    if (sendsOff(way)) return THINKING_FIELD.test(body) ? { ...way, without: true } : undefined;
+    if (fieldOf(model, way) !== undefined) return undefined;
+    const field = reasoningWanted(parsed, model, body);
+    return field && { ...way, field };
+  };
+
+  /** Keeps what a retry that worked changed. */
+  const keep = (model: string, way: Way): void => {
+    if (way.without && options.thinking === false) offRefused = true;
+    if (way.field) takesReasoning.set(model, way.field);
+  };
+
   /**
    * The gateway's answer to `parsed`. A gateway that refuses, by its name, the field that turns reasoning off is asked once more without
-   * it; one that refuses a request for lacking the reasoning is asked once more with it, never while `off` is sent. What works is kept.
+   * it; one that refuses a request for lacking the reasoning is asked once more with it. What works is kept.
    */
-  const ask = async (parsed: unknown, signal: AbortSignal, way: Way = { without: offRefused }): Promise<Asked> => {
+  const ask = async (parsed: unknown, signal: AbortSignal, way: Way): Promise<Asked> => {
     const model = modelOf(parsed, options);
-    const off = options.thinking === false && !way.without;
-    const field = way.field ?? (off ? undefined : takesReasoning.get(model));
-    const asked = toOpenAI(parsed, options, field);
+    const asked = toOpenAI(parsed, options, fieldOf(model, way));
     if (options.thinking === false && way.without) delete asked.chat_template_kwargs;
     const text = JSON.stringify(asked);
     const response = await callGateway(text, signal);
     const body = REFUSES_FIELD.has(response.statusCode ?? 0) ? await prefixOf(response, 64 * 1024) : '';
-    let next: Way | undefined;
-    if (off) next = THINKING_FIELD.test(body) ? { without: true } : undefined;
-    else if (field === undefined) {
-      const wanted = reasoningWanted(parsed, model, body);
-      next = wanted && { ...way, field: wanted };
-    }
+    const next = nextWay(parsed, model, way, body);
     if (!next) return { response, model, sent: text.length, body };
     const again = await ask(parsed, signal, next);
     const status = again.response.statusCode ?? 0;
-    if (status >= 200 && status < 300) {
-      if (next.without && options.thinking === false) offRefused = true;
-      if (next.field) takesReasoning.set(model, next.field);
-    }
+    if (status >= 200 && status < 300) keep(model, next);
     return again;
   };
 
@@ -386,9 +395,9 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     };
     res.on('close', gone);
     try {
-      let asked: Awaited<ReturnType<typeof ask>>;
+      let asked: Asked;
       try {
-        asked = await ask(parsed, controller.signal);
+        asked = await ask(parsed, controller.signal, { without: offRefused });
       } catch {
         return send(res, slow ? LOCAL.slow : LOCAL.unreachable);
       } finally {
