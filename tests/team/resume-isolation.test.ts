@@ -246,6 +246,31 @@ describe('somebody of the team up', () => {
     expect(read(t.ports).options).toMatchObject({ repoOnly: true, isolatedLater: true });
   });
 
+  it('goes on as it began where a member was added while the resume was asking', () => {
+    const t = oldTeam();
+    const isolation = decideAtResume(read(t.ports), false, t.catalog, t.ports);
+    expect(isolation.converts).toBe(true);
+    // As from another terminal, while the screen is open.
+    addMember(read(t.ports), 'reviewer', {}, t.catalog, NOW, t.ports);
+    resumeTeam(isolation.run, t.catalog, { isolation, interactive: false }, t.ports);
+    expect(read(t.ports).options).not.toHaveProperty('repoOnly');
+    expect(read(t.ports).members).toHaveLength(3);
+    for (const member of read(t.ports).members) expect(t.ports.host.probe(member.host.id)).toBe('running');
+    expect(said(t.ports)).toContain(`rein team stop ${RUN}, then rein team resume ${RUN}.`);
+    expect(said(t.ports)).not.toContain(CONVERTED);
+    expect(said(t.ports)).not.toContain('Your own setup is left out');
+  });
+
+  it('does not take a converted team back where a member was added while the resume was asking', () => {
+    const t = oldTeam();
+    resume(t);
+    allDown(t.ports);
+    const isolation = decideAtResume(read(t.ports), true, t.catalog, t.ports);
+    addMember(read(t.ports), 'reviewer', {}, t.catalog, NOW, t.ports);
+    expect(() => resumeTeam(isolation.run, t.catalog, { isolation, interactive: false }, t.ports)).toThrow('cannot go back to your own setup now');
+    expect(read(t.ports).options).toMatchObject({ repoOnly: true, isolatedLater: true });
+  });
+
   it('is left as it is by add and refresh', () => {
     const t = oldTeam();
     addMember(read(t.ports), 'reviewer', {}, t.catalog, NOW, t.ports);

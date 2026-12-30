@@ -591,9 +591,10 @@ function sayModeNotFollowed({ options }: TeamRun, members: RunMember[], printCmd
  */
 export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOptions = {}, ports: TeamPorts = realPorts()): void {
   refuseOlder(run);
-  catalog = catalogFor(run, catalog);
+  const given = catalog;
+  catalog = catalogFor(run, given);
   checkPersonas(run, catalog);
-  const resume = prepareResume(askResume(run, opts.printCmd === true, ports), catalog, opts, ports);
+  let resume = prepareResume(askResume(run, opts.printCmd === true, ports), catalog, opts, ports);
   const { isolation, printCmd } = opts;
   // That a team becomes isolated is said once the record has it, and before any session starts.
   const converts = isolation?.converts === true && !printCmd;
@@ -608,10 +609,14 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     return;
   }
   const written = writeResume(resume, catalog, opts, ports);
-  // Not when another resume decided otherwise meanwhile.
   if (converts && written.options.repoOnly) {
     ports.out.show(attention(isolation!.say!));
     sayRepoOnlyTeam(written, catalog, ports);
+  } else if (converts) {
+    // Somebody came up while the resume was asking, or another resume decided otherwise: the team goes on as its record says.
+    if (written.options.repoOnly === undefined) ports.out.show(attention(textsFor(written.options.lang).isolation.teamStillUp(written.run)));
+    catalog = catalogFor(written, given);
+    resume = { ...resume, run: written, plan: planResumeSteps(written, resume.decision, catalog, resume.resumedAt, resume.resumeIds, ports) };
   }
   reopenLead(bringBack(written, resume, catalog, opts, ports), resume, catalog, opts, ports);
 }
