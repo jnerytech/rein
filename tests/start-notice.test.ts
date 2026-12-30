@@ -4,10 +4,11 @@ import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bringDir } from '../src/bring.js';
 import { openGuided } from '../src/context-session.js';
-import { prepare } from '../src/launch.js';
+import { prepare, repoOnlyTeamMessages } from '../src/launch.js';
 import { textsFor } from '../src/menu-texts.js';
 import type { LaunchOptions } from '../src/options.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
+import { isolatedPersonas, repoOnlySession } from '../src/repo-only.js';
 import { started } from '../src/start-notice.js';
 import { POSIX_MODES, stubHome } from './fakes/machine.js';
 import { sh, write } from './fakes/repo.js';
@@ -117,6 +118,35 @@ describe('a start at a terminal', () => {
     // A hook is named by its program, never by its arguments, where a key can be.
     expect(start()).toContain(t.guardsGone('PreToolUse (Bash): echo'));
     expect(start()).toBe(LINE);
+  });
+
+  it('has no news when only the persona changes, or a team starts between two sessions', () => {
+    vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'));
+    for (const name of ['all', 'developer']) write(join(home, '.config', 'rein', 'personas', 'en', `${name}.md`), `${name}\n`);
+    user({ hooks: WORKS });
+    expect(start()).toContain(t.reinOwn(t.contextFiles(2)));
+    const reviewer = 'rein: reviewer, no project context, isolated; what stays out: rein bring.';
+    expect(start({ persona: 'reviewer' })).toBe(reviewer);
+    const team = { personas: ['lead', 'reviewer'], catalog };
+    expect(repoOnlyTeamMessages(repoOnlySession(repo, process.env), { cwd: repo, env: process.env, lang: 'en', quiet: true }, team)).toEqual([]);
+    started();
+    expect(start()).toBe(LINE);
+  });
+
+  it('counts a persona of the person’s that runs as it counts one that does not', () => {
+    const mine = join(home, 'mine');
+    write(join(mine, 'en', 'scribe.md'), '---\nname: scribe\ndescription: Scribe\n---\nWrite.\n');
+    const all = loadPersonas(builtinPersonaDir(), mine);
+    const run = (persona: string): string => {
+      said = [];
+      prepare(isolatedPersonas(all, persona), options({ persona }), { cwd: repo });
+      started();
+      return flat();
+    };
+    user({ hooks: WORKS });
+    expect(run('developer')).toContain(t.reinOwn(t.personas(1)));
+    expect(run('scribe')).not.toContain(t.newSinceLast);
+    expect(run('developer')).toBe(LINE);
   });
 
   it('says one line of a resumed conversation too, after the first start', () => {

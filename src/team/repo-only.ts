@@ -125,7 +125,7 @@ export function sayRepoOnlyTeam(run: TeamRun, catalog: PersonaCatalog, ports: Te
   if (!run.options.repoOnly) return;
   const profile = run.options.profile ?? teamFolder(ports.env);
   const [session] = sessionsIn(ports, profile, [run.cwd]);
-  const team = { personas: personasOf(run), userPersonas: catalog.userLeftOut ?? 0 };
+  const team = { personas: personasOf(run), catalog };
   const start = { cwd: run.cwd, env: folderEnv(ports.env, profile), lang: run.options.lang, quiet: atTerminal([], printCmd) };
   for (const said of repoOnlyTeamMessages(session!, start, team)) ports.out.show(said);
 }

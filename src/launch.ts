@@ -393,7 +393,7 @@ function withProjectContext(
   key: string,
   extras: PrepareExtras,
   tail = '',
-): { prompt: string; files: string[]; own?: ReinOwn } {
+): { prompt: string; files: string[] } {
   const env = extras.env ?? process.env;
   const preferences = preferencesBlock(key, env);
   const cwd = extras.cwd ?? process.cwd();
@@ -418,7 +418,7 @@ function withProjectContext(
         `nothing is cut, but consider trimming it (rein context status ${persona})`,
     );
   }
-  return { prompt: compose(taken), files: taken.map((file) => file.path), ...(repoOnly ? { own: reinOwn(project, key, [persona], env) } : {}) };
+  return { prompt: compose(taken), files: taken.map((file) => file.path) };
 }
 
 export interface PrepareExtras {
@@ -487,7 +487,6 @@ export function withPersonaTuning(catalog: PersonaCatalog, options: LaunchOption
 interface PersonaPrompt {
   prompt: string | undefined;
   files: string[];
-  own?: ReinOwn;
   fromProject: boolean;
 }
 
@@ -555,6 +554,25 @@ function typedAdditions(typed: string[]): string[] {
 
 const ADDING_FLAGS = new Set(['--mcp-config', '--plugin-dir', '--plugin-url', '--add-dir', '--settings', '--agents', '--chrome']);
 
+/**
+ * What of the person's own in rein stays out, as a start says it. A quiet one is compared with the last of the project,
+ * whatever persona or team that was of, so it counts over all of them, as `rein bring` does.
+ */
+function leftOfRein(catalog: PersonaCatalog, cwd: string, personas: readonly string[], quiet: boolean, env: NodeJS.ProcessEnv): ReinOwn & { personas: number } {
+  const { key } = lookupProject(cwd, env);
+  const left = catalog.userLeftOut ?? 0;
+  if (!quiet) return { ...reinOwn(cwd, key, personas, env), personas: left };
+  // One of theirs that a session here runs is still in the catalog.
+  const running = [...catalog.values()].filter(({ variants }) => [...variants.values()].some((variant) => variant.source === 'user')).length;
+  return { ...reinOwn(cwd, key, [...complementNames()], env), personas: left + running };
+}
+
+/** `leftOfRein` of an isolated session of a persona; a team's command says its own. */
+function sessionLeftOfRein(catalog: PersonaCatalog, { persona, repoOnly }: LaunchOptions, { quiet, teamFolder, cwd = process.cwd(), env = process.env }: PrepareExtras): (ReinOwn & { personas: number }) | undefined {
+  if (!persona || !repoOnly) return undefined;
+  return leftOfRein(catalog, teamFolder ?? cwd, [persona], quiet === true, env);
+}
+
 /** The line of what is left out of the user's own in rein; none when there is nothing. */
 function reinOwnLines(texts: MenuTexts, own: (ReinOwn & { personas: number }) | undefined): string[] {
   if (!own) return [];
@@ -614,9 +632,9 @@ function isolationMessages(session: RepoOnlySession, { cwd, env, lang, quiet, ty
 export function repoOnlyTeamMessages(
   session: RepoOnlySession,
   { cwd, env, lang, quiet }: Pick<Isolation, 'cwd' | 'env' | 'lang' | 'quiet'>,
-  team: { personas: readonly string[]; userPersonas: number },
+  { personas, catalog }: { personas: readonly string[]; catalog: PersonaCatalog },
 ): Message[] {
-  const own = { ...reinOwn(cwd, lookupProject(cwd, env).key, team.personas, env), personas: team.userPersonas };
+  const own = leftOfRein(catalog, cwd, personas, quiet === true, env);
   return isolationMessages(session, { cwd, env, lang, quiet, typed: [], own, resumed: false });
 }
 
@@ -837,7 +855,6 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
 export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras: PrepareExtras = {}): string[] {
   let prompt: string | undefined;
   let files: string[] = [];
-  let own: ReinOwn | undefined;
   let startLine: string | undefined;
   extras = { ...extras, quiet: atTerminal(options.passthrough, extras.printCmd) };
   if (extras.personaTuning !== false) {
@@ -847,7 +864,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   }
   if (options.persona) {
     let fromProject: boolean;
-    ({ prompt, files, own, fromProject } = personaPrompt(catalog, options.persona, options, extras));
+    ({ prompt, files, fromProject } = personaPrompt(catalog, options.persona, options, extras));
     startLine = quietLine(extras, options, files, fromProject);
   } else {
     // `rein --plain` has no text of rein's to add to, but a language chosen is said to it. A session with an appendix
@@ -858,7 +875,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   if (extras.passthrough) options = { ...options, passthrough: extras.passthrough(files) };
   const name =
     !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!)) : undefined;
-  const { value, passthrough, mcpConfig } = sessionSettings(options, extras, own && { ...own, personas: catalog.userLeftOut ?? 0 }, startLine);
+  const { value, passthrough, mcpConfig } = sessionSettings(options, extras, sessionLeftOfRein(catalog, options, extras), startLine);
   const { debugLog } = extras;
   // The person's own --debug or --debug-file wins.
   const ownDebug = forwardsFlag(passthrough, '--debug', '-d', '--debug-file');
