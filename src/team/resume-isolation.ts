@@ -37,6 +37,15 @@ export function decideAtResume(run: TeamRun, withMySetup: boolean, catalog: Pers
   return run.options.repoOnly === undefined ? firstDecision(run, withMySetup, catalog, ports) : onRecord(run, withMySetup, ports);
 }
 
+/** Whether the resume of a team with no decision on record would isolate it, for what a screen says before it. */
+export function becomesIsolated(run: TeamRun, ports: TeamPorts): boolean {
+  return run.options.repoOnly === undefined && whyNotIsolatedTeam(run, ports) === undefined && !isAnyoneUp(run, ports);
+}
+
+/** Why the team would not be isolated, asked of its own folder and Claude Code folder, not the terminal's. */
+const whyNotIsolatedTeam = (run: TeamRun, ports: TeamPorts) =>
+  whyNotIsolated({ cwd: run.cwd, env: folderEnv(ports.env, run.options.profile ?? teamFolder(ports.env)) });
+
 /** A decision on record stands. Only a team that became isolated at a resume may take it back, with nobody of it up. */
 function onRecord(run: TeamRun, withMySetup: boolean, ports: TeamPorts): IsolationAtResume {
   if (!withMySetup || !run.options.repoOnly) return { run };
@@ -54,8 +63,7 @@ function firstDecision(run: TeamRun, withMySetup: boolean, catalog: PersonaCatal
   const t = textsFor(run.options.lang).isolation;
   const keep = { ...decided(run, keepOwnSetup), would: t.wouldKeepOwn };
   if (withMySetup) return keep;
-  const profile = run.options.profile ?? teamFolder(ports.env);
-  const why = whyNotIsolated({ cwd: run.cwd, env: folderEnv(ports.env, profile) });
+  const why = whyNotIsolatedTeam(run, ports);
   // With somebody up nothing changes: never half a team.
   if (isAnyoneUp(run, ports)) return why === undefined ? { run, say: t.teamStillUp(run.run) } : { run };
   if (why !== undefined) return why === 'own-folder' ? { ...keep, say: t.ownFolder } : keep;
@@ -67,7 +75,7 @@ function firstDecision(run: TeamRun, withMySetup: boolean, catalog: PersonaCatal
   // A member may have been added while the resume was asking: never half a team.
   const isolation = decided(run, isolate, (latest) => !isAnyoneUp(latest, ports));
   // Before anything is asked or written: what a session could not be given stops here, naming this run's way on.
-  sessionsIn(ports, profile, [run.cwd, ...claudeFolders(run, activeMembers(run), ports)], (all) => all.repoOnly.resumeWithSetup(run.run));
+  sessionsIn(ports, run.options.profile ?? teamFolder(ports.env), [run.cwd, ...claudeFolders(run, activeMembers(run), ports)], (all) => all.repoOnly.resumeWithSetup(run.run));
   return { ...isolation, say: t.teamConverted(run.run), would: t.wouldConvert, converts: true };
 }
 

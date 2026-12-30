@@ -64,13 +64,13 @@ import { copyStart } from './workspace.js';
 import { copyFolder, copyLines, deleteCopies, deleteLines } from './copy.js';
 import { textFromInput } from './note-command.js';
 import { tell } from './tell.js';
-import { dropTypedInput } from '../typed-input.js';
+import { atTerminal, dropTypedInput } from '../typed-input.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
 import { refused, usage } from '../say.js';
 import { offerPlan, projectCatalog, toldLang } from '../setup/offer.js';
 import { sayHooksOff } from './hooks-check.js';
 import { isolatedDef, sayLeftOutServers, teamCatalog } from './repo-only.js';
-import { decideAtResume } from './resume-isolation.js';
+import { decideAtResume, type IsolationAtResume } from './resume-isolation.js';
 import { askRepositoryServers } from '../repo-only.js';
 import { restartLead, restartWaits } from './restart.js';
 
@@ -308,6 +308,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
       if (ended) return endLike(ended);
     }
     const programs = await checkOpencodeResume(run, catalog, realPorts());
+    await dropKeysBeforeNotice(isolation);
     resumeTeam(run, catalog, { programs, isolation, ...(result.tier ? { change: { tier: result.tier } } : {}) });
   } else if (result.kind === 'start' && result.confirmed) {
     const all = catalog;
@@ -355,6 +356,11 @@ async function showMenu(args: ArgsOf<'menu'>, catalog: PersonaCatalog): Promise<
   await carryOutChoice(await runTeamMenu(catalog, process.cwd(), { language }), catalog, language.lang);
 }
 
+/** Before the notice of a conversion that waits for Enter: a key typed earlier would answer it. */
+async function dropKeysBeforeNotice(isolation: IsolationAtResume): Promise<void> {
+  if (isolation.converts && atTerminal()) await dropTypedInput();
+}
+
 async function resumeCommand(args: ArgsOf<'resume'>): Promise<void> {
   const recorded = await pickResumable(args.run);
   let catalog = projectCatalog(recorded.cwd);
@@ -377,6 +383,7 @@ async function resumeCommand(args: ArgsOf<'resume'>): Promise<void> {
     if (ended) return endLike(ended);
   }
   const programs = await checkOpencodeResume(run, catalog, realPorts(), { printCmd: args.printCmd });
+  if (!args.printCmd) await dropKeysBeforeNotice(isolation);
   resumeTeam(run, catalog, { isolation, printCmd: args.printCmd, programs, change: { tier: args.tier, worktrees: args.worktrees } });
 }
 

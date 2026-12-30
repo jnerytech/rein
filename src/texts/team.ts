@@ -182,6 +182,7 @@ export const teamEn = {
     worktreesOffHint: 'they share its files and its branch',
     /** After the heading of a team that was started with it. */
     ownSetup: 'with your own setup',
+    becomesIsolated: 'becomes isolated at this resume',
     worktreesNeeded: (members: string): string => `Worktrees stay on. On opencode: ${members}. What a member there does comes back by a branch: change the program first.`,
     programFor: (who: string): string => `Program for ${who}`,
     opencodeHint: 'a model of another company; rein asks before it starts',
@@ -403,6 +404,7 @@ export const teamPt: typeof teamEn = {
     worktreesOff: 'Todos nesta pasta',
     worktreesOffHint: 'dividem os arquivos e a branch',
     ownSetup: 'com a sua configuração pessoal',
+    becomesIsolated: 'passa a ser isolada nesta retomada',
     worktreesNeeded: (members) => `As worktrees continuam ligadas. No opencode: ${members}. O que um membro ali faz volta por uma branch: mude o programa antes.`,
     programFor: (who) => `Programa para ${who}`,
     opencodeHint: 'um modelo de outra empresa; o rein pergunta antes de iniciar',

@@ -48,6 +48,7 @@ import { usesOtherProgram } from './opencode/consent.js';
 import { needsClaudeCode } from './program.js';
 import { resumableHere, resumeHint, runLabels, runningHere, stoppedHere } from './commands.js';
 import { isLeadUp } from './run-state.js';
+import { becomesIsolated } from './resume-isolation.js';
 import { changedTeam } from './edit.js';
 import { describeTeamAccount } from './account.js';
 import { startNotice } from './auto-check.js';
@@ -182,10 +183,11 @@ function resumed(t: MenuTexts, run: TeamRun, { tier, context }: { tier: Tier | u
   return { kind: 'resume', run, ...(tier !== undefined ? { tier } : {}), ...(context ? { context: true as const } : {}) };
 }
 
-/** The question's heading on the screen of a run to resume, which says when it has the person's own setup. */
+/** The question's heading on the screen of a run to resume, which says when it has the person's own setup, or stops having it. */
 function resumeHeading(t: MenuTexts, run: TeamRun, tier: string): string {
   const heading = t.team.resumeWith(run.run, tier);
-  return run.options.repoOnly ? heading : `${heading} (${t.team.ownSetup})`;
+  if (run.options.repoOnly) return heading;
+  return `${heading} (${becomesIsolated(run, realPorts()) ? t.team.becomesIsolated : t.team.ownSetup})`;
 }
 
 /**

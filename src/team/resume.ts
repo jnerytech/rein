@@ -486,7 +486,7 @@ function bringBack(written: TeamRun, resume: Resume, catalog: PersonaCatalog, op
     for (const { name, why } of result.unentered) ports.out.show(attention(`${name}: ${why}`));
     if (result.stopped) throw refused((t) => t.teamErrors.stoppedWhileResuming(written.run, result.started.join(', ')));
     const run = result.run!;
-    const brought = whoIsBack(run, resume, result);
+    const brought = whoIsBack(run, resume, result, ports);
     // With no terminal the lead is not opened (`reopenLead`).
     const hasLead = decision.lead.action !== 'open' || isInteractive(opts);
     ports.out.show(resumedMessage(run, { ...brought, swept, hasLead, quota: quotaNote(run) }, ports));
@@ -504,14 +504,17 @@ function bringBack(written: TeamRun, resume: Resume, catalog: PersonaCatalog, op
 }
 
 /** Who was up, and who came back with a conversation or without one. */
-function whoIsBack(run: TeamRun, { decision, revive, resumeIds }: Resume, result: ReturnType<typeof runPlan>): Pick<Resumed, 'kept'> & Omit<Brought, 'run'> {
+function whoIsBack(run: TeamRun, { decision, revive, resumeIds }: Resume, result: ReturnType<typeof runPlan>, ports: TeamPorts): Pick<Resumed, 'kept'> & Omit<Brought, 'run'> {
   const started = new Set(result.started);
   // Up already: kept from the start, or brought up by another rein since the plan was made.
   const upMeanwhile = new Set([...result.running, ...result.existed]);
   const names = (plans: ResumePlan['members']): string[] => plans.map((p) => p.member.name);
+  // One added while the resume was asking is in no plan: its `add` started it.
+  const planned = new Set(names(decision.members));
+  const added = activeMembers(run).filter((m) => !planned.has(m.name) && !isDown(memberState(m, ports))).map((m) => m.name);
   const back = names(revive).filter((name) => started.has(name));
   return {
-    kept: [...names(decision.members.filter((p) => p.action === 'keep')), ...names(revive).filter((name) => upMeanwhile.has(name))],
+    kept: [...names(decision.members.filter((p) => p.action === 'keep')), ...names(revive).filter((name) => upMeanwhile.has(name)), ...added],
     resumed: back.filter((name) => resumeIds.get(name)),
     fresh: back.filter((name) => !resumeIds.get(name)),
   };
@@ -611,12 +614,17 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const written = writeResume(resume, catalog, opts, ports);
   if (converts && written.options.repoOnly) {
     ports.out.show(attention(isolation!.say!));
+    // Said once, and the lead may take the whole terminal next: with a person there, rein waits until they read it.
+    ports.ask?.(textsFor(written.options.lang).isolation.readNotice, 'Enter', []);
     sayRepoOnlyTeam(written, catalog, ports);
   } else if (converts) {
     // Somebody came up while the resume was asking, or another resume decided otherwise: the team goes on as its record says.
     if (written.options.repoOnly === undefined) ports.out.show(attention(textsFor(written.options.lang).isolation.teamStillUp(written.run)));
     catalog = catalogFor(written, given);
-    resume = { ...resume, run: written, plan: planResumeSteps(written, resume.decision, catalog, resume.resumedAt, resume.resumeIds, ports) };
+    // The specs folder and the board stay where this resume found them (`followMoves`): the plan writes them.
+    const { specs, board } = resume.run.options;
+    const asRecorded = { ...written, options: { ...written.options, specs, board } };
+    resume = { ...resume, run: asRecorded, plan: planResumeSteps(asRecorded, resume.decision, catalog, resume.resumedAt, resume.resumeIds, ports) };
   }
   reopenLead(bringBack(written, resume, catalog, opts, ports), resume, catalog, opts, ports);
 }

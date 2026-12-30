@@ -199,7 +199,7 @@ continuam as suas conversas:
 
 | Na retomada | O que acontece |
 |---|---|
-| Ninguém da equipe está de pé | A equipe inteira passa a ser isolada, e o rein avisa |
+| Ninguém da equipe está de pé | A equipe inteira passa a ser isolada. O rein avisa e, num terminal, espera um Enter |
 | Alguém dela está de pé | Nada muda. O rein nomeia os dois comandos que a isolam |
 | Com `--with-my-setup` | A equipe fica com a sua configuração, e o rein registra |
 | O projeto está em **Isolado da sua configuração pessoal: não** | A equipe fica com a sua configuração, e o rein registra |

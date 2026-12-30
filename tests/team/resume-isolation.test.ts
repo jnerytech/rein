@@ -9,7 +9,7 @@ import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
 import type { TeamRun } from '../../src/team/registry.js';
 import { catalogFor, catalogForAdd } from '../../src/team/repo-only.js';
-import { decideAtResume } from '../../src/team/resume-isolation.js';
+import { becomesIsolated, decideAtResume } from '../../src/team/resume-isolation.js';
 import { isAnyoneUp } from '../../src/team/run-state.js';
 import { FILE_LINKS, stubHome } from '../fakes/machine.js';
 import { fakePorts, linesOf, type FakePorts } from '../fakes/ports.js';
@@ -88,6 +88,40 @@ describe('a record with no decision, and nobody of the team up', () => {
     resume(t);
     expect(read(t.ports).options.repoOnly).toBe(true);
     expect(read(t.ports).members[0]!.program).toEqual(OPENCODE);
+  });
+
+  it('waits for Enter after the notice, once and before any session starts, only where a person can answer', () => {
+    const t = oldTeam();
+    const asked: [string, string, number][] = [];
+    const started = t.ports.host.starts.length;
+    t.ports.ask = (question, hint) => {
+      asked.push([question, hint, t.ports.host.starts.length]);
+      return false;
+    };
+    resume(t);
+    expect(asked).toEqual([['Press Enter when you have read this.', 'Enter', started]]);
+    allDown(t.ports);
+    resume(t);
+    allDown(t.ports);
+    resume(t, true);
+    expect(asked).toHaveLength(1);
+    const shown = oldTeam();
+    shown.ports.ask = () => {
+      throw new Error('--print-cmd asks nothing');
+    };
+    resume(shown, false, shown.ports, true);
+  });
+
+  it('is said to become isolated before the resume, unless it goes on with the person\'s setup', () => {
+    const t = oldTeam();
+    expect(becomesIsolated(read(t.ports), t.ports)).toBe(true);
+    t.ports.claude.live.set(read(t.ports).lead.session, 'idle');
+    expect(becomesIsolated(read(t.ports), t.ports)).toBe(false);
+    t.ports.claude.live.clear();
+    expect(setProjectIsolated(t.cwd, t.env, false)).toBe(true);
+    expect(becomesIsolated(read(t.ports), t.ports)).toBe(false);
+    change(t.ports, (run) => void (run.options.repoOnly = false));
+    expect(becomesIsolated(read(t.ports), t.ports)).toBe(false);
   });
 
   it('writes nothing until the resume does, so a screen that is left and a refusal leave the team as it was', () => {
@@ -248,6 +282,9 @@ describe('somebody of the team up', () => {
 
   it('goes on as it began where a member was added while the resume was asking', () => {
     const t = oldTeam();
+    // A project that moved its storage: the record's specs folder holds nothing, and the resume follows the move.
+    const before = join(t.base, 'specs-before');
+    change(t.ports, (run) => void (run.options.specs = before));
     const isolation = decideAtResume(read(t.ports), false, t.catalog, t.ports);
     expect(isolation.converts).toBe(true);
     // As from another terminal, while the screen is open.
@@ -259,6 +296,9 @@ describe('somebody of the team up', () => {
     expect(said(t.ports)).toContain(`rein team stop ${RUN}, then rein team resume ${RUN}.`);
     expect(said(t.ports)).not.toContain(CONVERTED);
     expect(said(t.ports)).not.toContain('Your own setup is left out');
+    // The one added is up, and the summary does not say otherwise.
+    expect(said(t.ports)).not.toContain('Not running');
+    expect(read(t.ports).options.specs).not.toBe(before);
   });
 
   it('does not take a converted team back where a member was added while the resume was asking', () => {

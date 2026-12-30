@@ -189,6 +189,21 @@ describe('team menu: the first screen', () => {
     expect(realPorts().runs.read(run.run).quotaState?.wakeAt).toBeTypeOf('number');
   });
 
+  it('titles a team with no isolation on record by what the resume will do with it (ADR 0036)', async () => {
+    const run = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    const titleFor = async (repoOnly: boolean | undefined) => {
+      realPorts().runs.update(run.run, (r) => void (r.options.repoOnly = repoOnly));
+      answers = ['resume', run.run, 'resume'];
+      await runTeamMenu(catalog, cwd);
+      return asked.at(-1)!.message;
+    };
+    expect(await titleFor(undefined)).toBe(`Team ${run.run}, cost tier medium (becomes isolated at this resume)`);
+    expect(await titleFor(false)).toBe(`Team ${run.run}, cost tier medium (with your own setup)`);
+    // It really goes on with the person's setup where the project says so.
+    expect(setProjectIsolated(cwd, process.env, false)).toBe(true);
+    expect(await titleFor(undefined)).toBe(`Team ${run.run}, cost tier medium (with your own setup)`);
+  });
+
   it('returns the context flag when the user picks to update the context first', async () => {
     const run = claimNewRun({ ...teamFromPersonas(['developer']), repoOnly: true }, 'team', cwd, {}, realPorts());
     answers = ['resume', run.run, 'context'];

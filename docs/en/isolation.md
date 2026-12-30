@@ -193,7 +193,7 @@ A team that rein 0.66.0 or older started with your own setup has no answer about
 
 | At the resume | What happens |
 |---|---|
-| Nobody of the team is up | The whole team becomes isolated, and rein says so |
+| Nobody of the team is up | The whole team becomes isolated. rein says so and, at a terminal, waits for Enter |
 | Somebody of it is up | Nothing changes. rein names the two commands that make it isolated |
 | With `--with-my-setup` | The team keeps your setup, and rein records it |
 | The project is **Isolated from your own setup: no** | The team keeps your setup, and rein records it |
