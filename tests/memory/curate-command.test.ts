@@ -70,8 +70,25 @@ describe('rein memory curate', () => {
   it('starts nothing when there is nothing to send', async () => {
     const r = project([]);
     expect(await r.review(['--auto'])).toBe('Nothing was done: fewer than 10 notes wait, and none is older than 14 days.');
-    expect(await r.review()).toBe("rein looked at the project's memory and changed nothing.");
+    expect((await r.review()).split('\n')).toEqual([
+      "rein looked at the project's memory and changed nothing.",
+      '',
+      '  There was nothing to look at: no note or fact was waiting.',
+      // A pipe gets the whole path; a terminal `.rein/memory/`.
+      `  This project has no fact yet. Facts and notes go in ${join(r.root, '.rein', 'memory')}/.`,
+      '  To add one, ask a session to remember it.',
+    ]);
     expect(r.calls()).toEqual([0, 0]);
+  });
+
+  it('says what it read when the review changes nothing, and what the memory holds', async () => {
+    const r = project([{ id: 'other', outcome: 'leave', reason: 'ask the team' }]);
+    r.put('inbox', 'other', 'something');
+    const said = await r.review();
+    // What was left for the person was worth keeping, so it is not said to be nothing.
+    expect(said).toContain('  It read 1 note.\n');
+    expect(said).toContain('1 note in the inbox, not yet a fact.');
+    expect(said).not.toContain('To add one');
   });
 
   it('sends no personal line, also when a person starts it', async () => {

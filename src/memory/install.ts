@@ -16,6 +16,7 @@ import { checkoutRoot, git, type GitResult, home, realRoot, reinConfigDir, runGi
 import { lookupProject, projectKeyDir, projectStorage } from '../project.js';
 import { withProjectLock } from '../project-storage.js';
 import { ignoreFileOf, ignoreState, inWorkTree, REIN_DIR, writeNew } from '../storage.js';
+import { version as reinVersion } from '../version.js';
 
 export const SCRIPT_PATH = '.claude/hooks/rein-memory.mjs';
 export const SCRIPT_SOURCE = 'repo/rein-memory.mjs';
@@ -275,7 +276,14 @@ function writeExclude(root: string, paths: readonly string[]): LeftWhy | undefin
   }
 }
 
-const readRecord = (folder: string): { installed?: boolean; off?: boolean } => {
+/** `told`: the version of rein whose start last said that the skills are old. */
+interface Installed {
+  installed?: boolean;
+  off?: boolean;
+  told?: string;
+}
+
+const readRecord = (folder: string): Installed => {
   try {
     const data: unknown = JSON.parse(read(join(folder, RECORD)) ?? '{}');
     return isObject(data) ? data : {};
@@ -283,7 +291,7 @@ const readRecord = (folder: string): { installed?: boolean; off?: boolean } => {
     return {};
   }
 };
-const writeRecord = (folder: string, record: { installed?: boolean; off?: boolean }): void => writeFileAtomic(join(folder, RECORD), `${JSON.stringify(record)}\n`);
+const writeRecord = (folder: string, record: Installed): void => writeFileAtomic(join(folder, RECORD), `${JSON.stringify(record)}\n`);
 
 /** `rein memory install` and `uninstall` with `--all-projects`: whether rein installs in a repository by itself at all. */
 export function setMemoryEverywhere(on: boolean, env: NodeJS.ProcessEnv = process.env): void {
@@ -342,6 +350,33 @@ function updateScript(own: string, source: string): void {
 export function olderScript(cwd: string, source = memorySource()): string | undefined {
   const root = checkoutRoot(cwd);
   return fileState(root, SCRIPT_PATH, ownText(source, SCRIPT_SOURCE), SCRIPT_SOURCE) === 'old' ? join(root, SCRIPT_PATH) : undefined;
+}
+
+/**
+ * The memory skills in the checkout of `cwd` that are not this rein's, by their path: `old` as an earlier rein wrote them,
+ * which `rein memory install` writes anew, and `edited` by someone since rein installed them here. None where rein would
+ * write none.
+ */
+export function otherSkills(cwd: string, { env = process.env, source = memorySource() }: Options = {}): { old: string[]; edited: string[] } {
+  const root = checkoutRoot(cwd);
+  const states = SKILL_FILES.map(([path, from]) => ({ path, state: fileState(root, path, ownText(source, from), from) }));
+  const old = states.filter((one) => one.state === 'old').map((one) => one.path);
+  // The one rein renamed: `install` takes it out, unless git has it.
+  if (fileState(root, OLD_SKILL, '', OLD_SKILL_SOURCE) === 'old' && !isTracked(root, OLD_SKILL)) old.push(OLD_SKILL);
+  const changed = states.filter((one) => one.state === 'changed').map((one) => one.path);
+  if (!old.length && !changed.length) return { old, edited: [] };
+  if (holdsUserSettings(root, env) || projectStorage(cwd, env).mode === 'external') return { old: [], edited: [] };
+  // A skill of that name that rein never wrote here is the project's own.
+  return { old, edited: installedHere(cwd, env) ? changed : [] };
+}
+
+/** Whether a start is to say that the skills are old: once for each version of rein, on this machine. */
+export function tellOldSkills(cwd: string, env: NodeJS.ProcessEnv = process.env, version: string = reinVersion()): boolean {
+  const own = projectKeyDir(lookupProject(cwd, env).key, env);
+  const record = readRecord(own);
+  if (record.told === version || !otherSkills(cwd, { env }).old.length) return false;
+  writeRecord(own, { ...record, told: version });
+  return true;
 }
 
 /** Whether `.claude/` under `root` is the user's own, for every project: a home folder under git, or Claude Code's folder. */

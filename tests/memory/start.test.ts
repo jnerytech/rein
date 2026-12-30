@@ -280,11 +280,16 @@ describe("a preference of the user's", () => {
     expect(listPreferences(p.dir, 'accepted').map((one) => one.rule)).toEqual(['Be brief. ## Not a heading']);
   });
 
-  it('says where the accepted ones are when none waits', async () => {
+  it('says of an empty memory where it will be and how to add to it, when no preference waits', async () => {
     const p = project();
     const t = p.terminal('yes');
     await reviewPreferences(p.cwd, p.env, TEXTS, t.io);
-    expect(t.said).toEqual(wordsOf(TEXTS.none(0, p.dir)).split('\n').filter(Boolean));
+    const said = t.said.join('\n');
+    expect(said).toContain(TEXTS.none([]).title);
+    // A pipe gets the whole path; a terminal `.rein/memory/`.
+    expect(said).toContain(TEXTS.holds.notYet(`${join(p.cwd, '.rein', 'memory')}/`));
+    expect(said).toContain(TEXTS.holds.add(false));
+    expect(said).toContain(TEXTS.holds.preferences(0, ''));
   });
 });
 

@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shellQuote } from '../../src/fs-util.js';
 import { runMemory } from '../../src/memory/command.js';
-import { installMemory, memorySource, PAST, setMemoryEverywhere, SKILL_FILES, SCRIPT_PATH, SCRIPT_SOURCE, uninstallMemory, versionOf } from '../../src/memory/install.js';
-import { type MemoryIo, reviewPreferences } from '../../src/memory/start.js';
+import { installMemory, memorySource, otherSkills, PAST, setMemoryEverywhere, SKILL_FILES, SCRIPT_PATH, SCRIPT_SOURCE, tellOldSkills, uninstallMemory, versionOf } from '../../src/memory/install.js';
+import { type MemoryIo, reviewPreferences, startMemory } from '../../src/memory/start.js';
 import type { Message } from '../../src/message.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { lookupProject, projectKeyDir } from '../../src/project.js';
@@ -19,6 +19,7 @@ import { writeStorage } from '../../src/storage.js';
 import { FILE_LINKS } from '../fakes/machine.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { wordsOf } from '../fakes/memory.js';
 
 const fsMock = vi.hoisted(() => ({ beforeChmod: undefined as ((file: string) => void) | undefined }));
 vi.mock('node:fs', async (original) => {
@@ -570,3 +571,82 @@ describe('two at once', () => {
   });
 });
 
+
+describe('the skills of an earlier rein, or edited ones', () => {
+  const OLD = '---\nname: remember\n---\nthe skill of before\n';
+  const [remember, curate] = SKILLS as [string, string];
+  const SHIPPED = PAST['skills/remember/SKILL.md']!;
+  beforeEach(() => {
+    PAST['skills/remember/SKILL.md'] = [...SHIPPED, versionOf(OLD)];
+  });
+  afterEach(() => {
+    PAST['skills/remember/SKILL.md'] = SHIPPED;
+  });
+
+  function installed() {
+    const t = sandbox();
+    t.install();
+    const status = (): string => wordsOf(...runMemory(['status'], t.root, t.env));
+    return { ...t, said: status };
+  }
+
+  it('are not named while they are today’s', () => {
+    const t = installed();
+    expect(otherSkills(t.root, { env: t.env })).toEqual({ old: [], edited: [] });
+    expect(tellOldSkills(t.root, t.env, '1.0.0')).toBe(false);
+    expect(t.said()).not.toContain('skills');
+  });
+
+  it('are named old by `rein memory status`, which replaces nothing, and `install` writes them anew', () => {
+    const t = installed();
+    write(join(t.root, remember), OLD);
+    expect(otherSkills(t.root, { env: t.env })).toEqual({ old: [remember], edited: [] });
+    expect(t.said()).toContain(wordsOf(MENU_TEXTS.en.memory.skills.older([remember])));
+    expect(t.text(remember)).toBe(OLD);
+    t.install(true);
+    expect(t.text(remember)).toBe(source('skills/remember/SKILL.md'));
+  });
+
+  it('are said to be edited, not old, and are left as they are', () => {
+    const t = installed();
+    write(join(t.root, curate), 'mine\n');
+    expect(otherSkills(t.root, { env: t.env })).toEqual({ old: [], edited: [curate] });
+    expect(t.said()).toContain(MENU_TEXTS.en.memory.skills.edited([curate]).title);
+    expect(tellOldSkills(t.root, t.env, '1.0.0')).toBe(false);
+    t.install(true);
+    expect(t.text(curate)).toBe('mine\n');
+  });
+
+  it('are the project’s own, and not named, where rein never installed', () => {
+    const t = sandbox();
+    write(join(t.root, curate), 'mine\n');
+    expect(otherSkills(t.root, { env: t.env })).toEqual({ old: [], edited: [] });
+  });
+
+  it('are said by a start at a terminal, in one line, and not twice', async () => {
+    const t = installed();
+    write(join(t.root, remember), OLD);
+    const said: string[] = [];
+    const io: MemoryIo = {
+      interactive: true,
+      out: (line) => said.push(line),
+      ask: async () => 'later',
+      askPreference: async () => 'later',
+      askFacts: async () => 'later',
+      askAgain: async () => 'later',
+      askJudge: async () => 'later',
+      show: () => {},
+    };
+    await startMemory(t.root, t.env, MENU_TEXTS.en.memory, [], io);
+    await startMemory(t.root, t.env, MENU_TEXTS.en.memory, [], io);
+    expect(said.filter((line) => line.includes('memory skills'))).toEqual([`rein: ${MENU_TEXTS.en.memory.skills.start}`]);
+  });
+
+  it('are said at a start once for each version of rein', () => {
+    const t = installed();
+    write(join(t.root, remember), OLD);
+    expect([tellOldSkills(t.root, t.env, '1.0.0'), tellOldSkills(t.root, t.env, '1.0.0'), tellOldSkills(t.root, t.env, '1.1.0')]).toEqual([true, false, true]);
+    // What the record held before stays.
+    expect(t.install()).toEqual({ skipped: 'installed-before' });
+  });
+});

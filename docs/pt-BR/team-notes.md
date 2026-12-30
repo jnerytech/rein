@@ -245,6 +245,9 @@ mudança num fato espera por você, e tirar um fato também. Uma execução que 
 precisa de gatilho nem de dia. De dentro de uma sessão ela pode ser iniciada no máximo três vezes por dia; ali o [`/curate`](hub.md#a-memória-e-o-curate) a
 inicia, e uma linha do hub diz em que ponto ela está. O `rein memory status` soma o que as execuções custaram, por mês.
 
+Uma execução que não muda nada diz o que leu: notas, fatos e, onde as conversas são lidas, mensagens suas. Diz também
+quantos fatos o projeto tem e onde, ou onde o primeiro vai aparecer.
+
 **Ninguém confere o que ela acrescenta a partir do código:** uma candidata falsa pode virar um fato sem nenhuma pessoa no meio. O revisor não
 tem ferramentas, um fato não aprova nada, e cada revisão pode ser desfeita. Para desligar ou religar:
 
@@ -315,7 +318,7 @@ avisar" cobre. Para o que espera, uma linha diz quantos fatos são.
 
 | Comando | O que faz |
 | --- | --- |
-| `rein memory` | Pergunta sobre as preferências, o que uma revisão deixou para você e os fatos que esperam |
+| `rein memory` | Pergunta sobre as preferências, o que uma revisão deixou para você e os fatos que esperam. Sem preferência esperando, diz quantos fatos o projeto tem e onde, e quantas preferências esta máquina guarda |
 | `rein memory status` | Lista os fatos para conferir, as candidatas, o que não carrega e o que as revisões fizeram |
 | `rein memory curate` | Cuida da memória agora: o curador, depois a revisão |
 | `rein memory curate --off` ou `--on` | Se isso também roda sozinho; `--all-projects` para todos os projetos. Só você liga, fora de qualquer sessão. O seu `--off` apaga o que foi guardado das suas conversas |
@@ -369,6 +372,10 @@ não é encontrado, uma linha na sessão avisa que os fatos não foram carregado
 script mais antigo que o rein escreveu, e deixa como está um que alguém mudou. Depois de
 `rein memory uninstall --all-projects`, não troca nenhum. Um script que o git vê nunca é trocado sozinho: `rein memory` e
 `rein memory status` avisam quando ele é antigo, e `rein memory install` grava o novo para você fazer o commit.
+
+**Uma versão nova das skills:** nenhuma é substituída sozinha. Um início no seu terminal diz, uma vez por versão do
+rein, que as cópias no repositório são antigas, e o `rein memory` e o `rein memory status` dizem quais. O
+`rein memory install` grava as novas. Uma skill que alguém editou é dita como editada e fica como está.
 
 **Numa subpasta** do projeto, um `claude` aberto sem o rein não carrega o índice: ali o Claude Code não lê as
 configurações da raiz do projeto. Abra-o na raiz do projeto.

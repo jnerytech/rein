@@ -25,7 +25,12 @@ export interface ReviewFigures {
   uncommitted: boolean;
   /** The user took reviews back, so the line names the switch. */
   switchOff: boolean;
+  /** What it read, to say why it changed nothing. `messages` is absent where no conversation is read. */
+  looked?: { notes: number; facts: number; messages?: number };
 }
+
+/** "a, b and c", with the word of the language. */
+const listed = (items: readonly string[], and: string): string => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${and} ${items.at(-1)}`);
 
 /** The first five of `names`. */
 const namesOf = (names: readonly string[]): string => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}`;
@@ -104,7 +109,16 @@ export const memoryEn = {
         `Preferences: kept ${kept}, discarded ${discarded}, waiting ${waiting}.${waiting ? ' rein asks about those again in 14 days, or at once with `rein memory`.' : ''}`,
     },
     full: (name: string, folder: string) => `The preference ${name} waits: the accepted ones are at their limit. Delete a file in ${folder} to make room.`,
-    none: (accepted: number, folder: string): Message => ({ title: 'No preference waits.', text: [`${accepted} accepted, in ${folder}.`] }),
+    /** What the memory of the project holds, and where (`memory/holds.ts`). */
+    holds: {
+      facts: (count: number, folder: string) => `Facts of this project: ${count}, in ${folder}.`,
+      candidates: (count: number) => `${count} ${count === 1 ? 'note' : 'notes'} in the inbox, not yet a fact.`,
+      none: (folder: string) => `This project has no fact yet. Facts and notes go in ${folder}.`,
+      notYet: (folder: string) => `This project has no fact yet: ${folder} appears with the first note or fact.`,
+      add: (skill: boolean): string => (skill ? 'To add one, type /remember in a session.' : 'To add one, ask a session to remember it.'),
+      preferences: (count: number, folder: string) => (count ? `Preferences, only on this machine: ${count} accepted, in ${folder}.` : 'Preferences, only on this machine: none yet.'),
+    },
+    none: (lines: readonly Words[]): Message => ({ title: 'No preference waits.', text: [...lines] }),
     facts: {
       waiting: (count: number): Message => ({ mark: 'attention', title: `${count} ${count === 1 ? 'fact of this project waits' : 'facts of this project wait'} for your yes.`, next: [{ say: 'To answer, in a terminal:', commands: [MEMORY] }] }),
       committed: (who: string) => `In git, by ${who}`,
@@ -223,7 +237,12 @@ export const memoryEn = {
       }),
     },
     /** What a run did, as it ends or at the next start. What waits for the person is `toDecide`. */
-    reviewed: ({ added, changed, replaced, names = [], discarded, undo, usd, uncommitted, switchOff }: ReviewFigures): Message => {
+    reviewed: ({ added, changed, replaced, names = [], discarded, left, undo, usd, uncommitted, switchOff, looked }: ReviewFigures): Message => {
+      const counted = (count: number, one: string, many: string): string[] => (count ? [`${count} ${count === 1 ? one : many}`] : []);
+      const read = looked ? [...counted(looked.notes, 'note', 'notes'), ...counted(looked.messages ?? 0, 'message of yours', 'messages of yours'), ...counted(looked.facts, 'fact', 'facts')] : [];
+      const nothing = looked?.messages === undefined ? 'no note or fact' : 'no note, fact or message of yours';
+      // What waits for the person was worth keeping, so it is not said to be nothing.
+      const why = read.length ? `It read ${listed(read, 'and')}${left ? '' : ', and found nothing to keep or change'}.` : `There was nothing to look at: ${nothing} was waiting.`;
       const parts = [
         ...(added ? [`${added} ${added === 1 ? 'fact' : 'facts'} added`] : []),
         ...(replaced ? [`${replaced} replaced`] : []),
@@ -234,6 +253,7 @@ export const memoryEn = {
         mark: 'done',
         title: parts.length ? `rein reviewed the project's memory: ${parts.join(', ')}.` : "rein looked at the project's memory and changed nothing.",
         text: [
+          looked && !parts.length ? why : '',
           names.length ? `Replaced: ${namesOf(names)}.` : '',
           uncommitted ? 'The changes are not committed.' : '',
           usd ? `It cost US$ ${usd.toFixed(2)} at list price.` : '',
@@ -373,6 +393,17 @@ export const memoryEn = {
       why: { changed: 'not a version rein wrote', link: 'a link', unreadable: 'rein cannot read it', tracked: 'git tracks it', failed: 'rein could not write it' },
       failed: (problem: string): Message => ({ mark: 'attention', title: 'rein could not install its memory in this repository. The start goes on.', text: [problem] }),
     },
+    /** The memory skills in a repository that are not this rein's. */
+    skills: {
+      start: 'the memory skills here are from an older rein. To update them: rein memory install',
+      older: (paths: readonly string[]): Message => ({
+        mark: 'attention',
+        title: "This repository has older copies of rein's memory skills.",
+        rows: paths.map((path) => ({ cells: [path] })),
+        next: [{ say: "To write today's:", commands: [INSTALL] }],
+      }),
+      edited: (paths: readonly string[]): Message => ({ title: 'These memory skills were edited, so rein leaves them as they are.', rows: paths.map((path) => ({ cells: [path] })) }),
+    },
     /** A script of the repository that this machine does not know (ADR 0026, section 5). */
     script: {
       unknown: (path: string) => `${path} is not a script rein wrote, and it runs at each start of a session here.`,
@@ -460,7 +491,15 @@ export const memoryPt: typeof memoryEn = {
         `Preferências: guardadas ${kept}, descartadas ${discarded}, esperando ${waiting}.${waiting ? ' O rein pergunta de novo sobre as que esperam em 14 dias, ou na hora com `rein memory`.' : ''}`,
     },
     full: (name: string, folder: string) => `A preferência ${name} continua esperando: as aceitas chegaram ao limite. Apague um arquivo em ${folder} para abrir espaço.`,
-    none: (accepted, folder) => ({ title: 'Nenhuma preferência espera.', text: [`${accepted} ${accepted === 1 ? 'aceita' : 'aceitas'}, em ${folder}.`] }),
+    holds: {
+      facts: (count, folder) => `Fatos deste projeto: ${count}, em ${folder}.`,
+      candidates: (count) => `${count} ${count === 1 ? 'nota' : 'notas'} na caixa de entrada, ainda sem virar fato.`,
+      none: (folder) => `Este projeto ainda não tem fato. Fatos e notas ficam em ${folder}.`,
+      notYet: (folder) => `Este projeto ainda não tem fato: ${folder} aparece com a primeira nota ou o primeiro fato.`,
+      add: (skill) => (skill ? 'Para incluir um, digite /remember numa sessão.' : 'Para incluir um, peça a uma sessão que se lembre dele.'),
+      preferences: (count, folder) => (count ? `Preferências, só nesta máquina: ${count} ${count === 1 ? 'aceita' : 'aceitas'}, em ${folder}.` : 'Preferências, só nesta máquina: nenhuma ainda.'),
+    },
+    none: (lines) => ({ title: 'Nenhuma preferência espera.', text: [...lines] }),
     facts: {
       waiting: (count) => ({ mark: 'attention', title: `${count} ${count === 1 ? 'fato deste projeto espera' : 'fatos deste projeto esperam'} o seu sim.`, next: [{ say: 'Para responder, num terminal:', commands: [MEMORY] }] }),
       committed: (who) => `No git, por ${who}`,
@@ -581,8 +620,11 @@ export const memoryPt: typeof memoryEn = {
         next: [{ say: 'Se não foi você, desfaça:', commands: undo.map((id) => `rein memory undo ${id}`) }],
       }),
     },
-    reviewed: ({ added, changed, replaced, names = [], discarded, undo, usd, uncommitted, switchOff }) => {
+    reviewed: ({ added, changed, replaced, names = [], discarded, left, undo, usd, uncommitted, switchOff, looked }) => {
       const counted = (count: number, one: string, many: string): string[] => (count ? [`${count} ${count === 1 ? one : many}`] : []);
+      const read = looked ? [...counted(looked.notes, 'nota', 'notas'), ...counted(looked.messages ?? 0, 'mensagem sua', 'mensagens suas'), ...counted(looked.facts, 'fato', 'fatos')] : [];
+      const nothing = looked?.messages === undefined ? 'nenhuma nota ou fato' : 'nenhuma nota, fato ou mensagem sua';
+      const why = read.length ? `Leu ${listed(read, 'e')}${left ? '' : ', e não achou nada para guardar ou mudar'}.` : `Não havia o que olhar: ${nothing} à espera.`;
       const parts = [
         ...counted(added, 'fato novo', 'fatos novos'),
         ...counted(replaced, 'trocado', 'trocados'),
@@ -593,6 +635,7 @@ export const memoryPt: typeof memoryEn = {
         mark: 'done',
         title: parts.length ? `O rein revisou a memória do projeto: ${parts.join(', ')}.` : 'O rein olhou a memória do projeto e não mudou nada.',
         text: [
+          looked && !parts.length ? why : '',
           names.length ? `Trocados: ${namesOf(names)}.` : '',
           uncommitted ? 'As mudanças estão sem commit.' : '',
           usd ? `Custou US$ ${usd.toFixed(2).replace('.', ',')} no preço de tabela.` : '',
@@ -721,6 +764,16 @@ export const memoryPt: typeof memoryEn = {
       }),
       why: { changed: 'não é uma versão que o rein escreveu', link: 'é um link', unreadable: 'o rein não consegue ler', tracked: 'o git o rastreia', failed: 'o rein não conseguiu escrever' },
       failed: (problem) => ({ mark: 'attention', title: 'O rein não conseguiu instalar a memória dele neste repositório. O início continua.', text: [problem] }),
+    },
+    skills: {
+      start: 'as skills de memória daqui são de um rein antigo. Para atualizar: rein memory install',
+      older: (paths) => ({
+        mark: 'attention',
+        title: 'Este repositório tem cópias antigas das skills de memória do rein.',
+        rows: paths.map((path) => ({ cells: [path] })),
+        next: [{ say: 'Para gravar as de hoje:', commands: [INSTALL] }],
+      }),
+      edited: (paths) => ({ title: 'Estas skills de memória foram editadas, então o rein as deixa como estão.', rows: paths.map((path) => ({ cells: [path] })) }),
     },
     script: {
       unknown: (path: string) => `${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui.`,

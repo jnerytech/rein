@@ -238,6 +238,9 @@ By itself it only adds a fact, discards a candidate or marks one as already know
 fact's own check no longer finds its text, the new one's does, and you did not keep the old one yourself. Any other change to a fact waits for you, and so does
 dropping one. A run you start follows the same rules: it only needs no trigger and no day. From inside a session it can be started three times a day at most; there [`/curate`](hub.md#the-memory-and-curate) starts it, and a line of the hub says how far it is. `rein memory status` adds up what the runs cost, by month.
 
+A run that changes nothing says what it read: notes, facts and, where conversations are read, messages of yours. It also
+says how many facts the project has and where, or where the first one will appear.
+
 **Nobody checks what it adds from the code:** a false candidate can become a fact with no person in between. The reviewer has no
 tools, a fact approves nothing, and each review can be taken back. To switch it off or on again:
 
@@ -307,7 +310,7 @@ waits, one line says how many facts there are.
 
 | Command | What it does |
 | --- | --- |
-| `rein memory` | Asks about the preferences, what a review left for you and the facts that wait |
+| `rein memory` | Asks about the preferences, what a review left for you and the facts that wait. With no preference waiting, it says how many facts the project has and where, and how many preferences this machine keeps |
 | `rein memory status` | Lists the facts to check, the candidates, what is not loaded and what the reviews did |
 | `rein memory curate` | Looks after the memory now: the curator, then the review |
 | `rein memory curate --off` or `--on` | Whether that also runs by itself; `--all-projects` for every project. Only you turn it on, outside any session. Your `--off` deletes what was kept of your conversations |
@@ -358,6 +361,10 @@ not found, one line in the session says that the facts were not loaded.
 older script that rein wrote, and leaves one that somebody changed. After `rein memory uninstall --all-projects` it
 replaces none. A script that git sees is never replaced by itself: `rein memory` and `rein memory status` say when it is
 an older one, and `rein memory install` writes the new one for you to commit.
+
+**A new version of the skills:** none is replaced by itself. A start at your terminal says once for each version of rein
+that the copies in the repository are older, and `rein memory` and `rein memory status` name them. `rein memory install`
+writes the new ones. A skill that someone edited is named as edited and left as it is.
 
 **In a sub-folder** of the project, a `claude` opened without rein does not load the index: Claude Code does not read the
 settings of the project's root there. Open it at the root of the project.

@@ -25,7 +25,7 @@ import { FACTS, filesOfFacts, type FactFile } from './facts.js';
 import { planReview, writePlan, type Decision, type Plan, type Why } from './apply.js';
 import { committedCheck, personalLine, thisMachine, toCheck, type Personal } from './checks.js';
 import type { askCurator } from './curator.js';
-import { factItems, leftItems, MAX_PROPOSALS, type Memory } from './curator-items.js';
+import { factItems, leftItems, MAX_PROPOSALS, type Item, type Memory } from './curator-items.js';
 import type { Pass } from './curator-pass.js';
 import { historyState, isRead, writeHistoryState } from './history-record.js';
 import { dropOldWords, forgetHistory, heardOf, isFromWords, newWords, TRIGGER_CHARS, wordsForRun, type RunWords } from './history-run.js';
@@ -528,7 +528,13 @@ async function words({ key, env, repository }: Memory, who: Personal, { asks, en
   }
 }
 
-async function lookFirst(memory: Memory, who: Personal, first: FirstLook): Promise<{ looks: Pass['looks']; failed?: string; usd?: number }> {
+/** What the curator read in a run: its items, and how many messages of the person where conversations are read. */
+interface Had {
+  items: readonly Item[];
+  messages?: number;
+}
+
+async function lookFirst(memory: Memory, who: Personal, first: FirstLook): Promise<{ looks: Pass['looks']; failed?: string; usd?: number; had?: Had }> {
   const { caller, progress, now, ask, envValues } = first;
   const { folder, key, env, repository } = memory;
   const file = stateFile(key, env);
@@ -549,7 +555,7 @@ async function lookFirst(memory: Memory, who: Personal, first: FirstLook): Promi
   const said = heard?.said ?? [];
   if (repository === undefined || (!items.length && !said.length)) {
     heard?.done();
-    if (noCall === undefined) return { looks: new Map() };
+    if (noCall === undefined) return { looks: new Map(), had: { items: [], ...(heard ? { messages: 0 } : {}) } };
     progress.noLook();
     writeJsonAtomic(file, { ...readState(file), noLook: { day: now.toISOString().slice(0, 10), why: noCall } });
     return { looks: new Map(), failed: noCall };
@@ -581,7 +587,14 @@ async function lookFirst(memory: Memory, who: Personal, first: FirstLook): Promi
   keepWhy(pass.failed);
   const state = readState(file);
   writeJsonAtomic(file, { ...state, looked: [...(state.looked ?? []), ...pass.looked].slice(-MAX_LOOKED), drops: { ...state.drops, ...pass.drops } });
-  return { looks: pass.looks, failed: pass.failed, usd: pass.usd };
+  return { looks: pass.looks, failed: pass.failed, usd: pass.usd, ...(!pass.failed || pass.looked.length ? { had: { items, ...(heard ? { messages: said.length } : {}) } } : {}) };
+}
+
+/** How much a run read, each note once: the curator may look at one that the review reads too. */
+function lookedAt(candidates: readonly FactFile[], had: Had | undefined): NonNullable<ReviewFigures['looked']> {
+  const items = had?.items ?? [];
+  const notes = new Set([...candidates.map(({ name }) => name), ...items.filter((item) => item.kind === 'candidate').map((item) => item.file.name)]);
+  return { notes: notes.size, facts: items.filter((item) => item.kind === 'fact').length, ...(had?.messages === undefined ? {} : { messages: had.messages }) };
 }
 
 /** Runs the curator and then one review of the project of `cwd`, or says why not. */
@@ -631,7 +644,7 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
       return (options.ask ?? askReviewer)(await callerOnce(), prompt);
     };
     const day = now.toISOString().slice(0, 10);
-    const { looks, failed: noLook, usd: lookUsd = 0 } = await lookFirst(memory, who, { caller: callerOnce, asks, progress, now, ask: options.askCurator, envValues });
+    const { looks, failed: noLook, usd: lookUsd = 0, had } = await lookFirst(memory, who, { caller: callerOnce, asks, progress, now, ask: options.askCurator, envValues });
     keepReplaces(file, folder, looks);
     const state = readState(file);
     const left: Plan['left'] = [];
@@ -691,7 +704,7 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     writePlan(folder, plan, key, who, env);
     purgeDone(folder, now);
     // After two reviews taken back, the line names the switch too.
-    const said = figures(plan, id, usd, ignoreState(root) === 'tracked', (state.undone ?? 0) >= 2);
+    const said: ReviewFigures = { ...figures(plan, id, usd, ignoreState(root) === 'tracked', (state.undone ?? 0) >= 2), looked: lookedAt(candidates, had) };
     const judged = new Map(plan.left.filter((one) => !still.changed.has(one.id)).map((one) => [one.id, one.code]));
     const byProgram = new Set(others.map((candidate) => candidate.name));
     const entry = (candidate: FactFile): string | Left | undefined => {

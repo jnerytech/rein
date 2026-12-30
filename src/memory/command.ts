@@ -17,7 +17,8 @@ import { FACTS, filesOfFacts } from './facts.js';
 import { startAsked } from './background.js';
 import { costByMonth, countUndone, curatorFailure, leftFacts, MAX_ASKED, type NotRun, reviewCounts, runReview, setAutoReview, TRIGGER_COUNT, TRIGGER_DAYS, waitingFacts, wording, type ReviewOptions, consent, memoryChoice, turnedOff } from './auto.js';
 import type { Plan } from './apply.js';
-import { installMemory, type Left as LeftFile, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
+import { factsHeld, oldFiles } from './holds.js';
+import { installMemory, type Left as LeftFile, type MemorySkip, setMemoryEverywhere, uninstallMemory } from './install.js';
 import { staleFacts, staleWords, thisMachine, type Stale } from './checks.js';
 import { historyState, isRead } from './history-record.js';
 import { historyFigures } from './history-run.js';
@@ -292,9 +293,13 @@ async function curate(flags: readonly string[], context: Context, ports: CurateP
     // Its folder was looked at above.
     if (!result.ran) return texts.curate.notRun(result.why === 'notes' ? '' : notRunWhy(result.why, texts.curate.why));
     const message = wording(result.said, texts);
+    // With nothing changed: whether the memory has anything, and where it goes.
+    const unchanged = 'added' in result.said && !(result.said.added + result.said.replaced + result.said.changed + result.said.discarded);
+    const held = unchanged ? factsHeld(cwd, env, texts.holds) : [];
     const waits = waitingFacts(folder, lookupProject(cwd, env).key, env);
     return {
       ...message,
+      text: [...(message.text ?? []), ...held],
       rows: (result.plan?.left ?? []).map((one) => ({ cells: [one.id, leftWhy(one, texts)] })),
       next: [...(message.next ?? []), ...(waits ? [{ say: texts.toDecide(waits), commands: ['rein memory'] }] : [])],
     };
@@ -307,10 +312,7 @@ async function curate(flags: readonly string[], context: Context, ports: CurateP
 export function runMemory(argv: readonly string[], cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date(), { memory: texts }: MenuTexts = MENU_TEXTS.en): Message[] {
   const [command, ...rest] = argv;
   const context: Context = { cwd, env, now, texts };
-  if (command === 'status' && !rest.length) {
-    const older = olderScript(cwd);
-    return [status(context), ...(older ? [texts.script.older(older)] : [])];
-  }
+  if (command === 'status' && !rest.length) return [status(context), ...oldFiles(cwd, env, texts)];
   if (command === 'undo' && rest.length <= 1 && !rest[0]?.startsWith('-')) return [undo(rest[0], context)];
   if (command === 'install' || command === 'uninstall') return inRepository(command, rest, context);
   throw badLine(USAGE);

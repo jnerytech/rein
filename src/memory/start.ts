@@ -22,7 +22,7 @@ import { FACTS } from './facts.js';
 import { askFacts, type FactsAnswer, type FactsAsked, offerAsking } from './fact-question.js';
 import { INBOX, moveSubjects } from './inbox.js';
 import type { JudgeAnswer, JudgeAsked } from './judge-question.js';
-import { installMemory, olderScript, unknownScript } from './install.js';
+import { installMemory, tellOldSkills, unknownScript } from './install.js';
 import { sayNativeMemory } from './native.js';
 import { type Answer, askPreferences, duePreferences, listPreferences, type PreferenceAnswer, type PreferenceAsked, preferencesBlock, preferencesDir, takeKept } from './preferences.js';
 import { noteStillWaiting } from './progress.js';
@@ -229,6 +229,7 @@ export async function startMemory(
     // Its own line, also where the first was shown long ago: until it was, no conversation is read.
     if (consent(cwd, env, new Date())) ask.show(texts.readsToo());
     sayReviewed(cwd, env, texts, ask.show);
+    if (tellOldSkills(cwd, env)) say(texts.skills.start);
   }
   if ((await askPreferences(cwd, env, ask.preferences)) || (await askFacts(cwd, env, ask.facts))) return true;
   // Not for a run that only prints, nor from inside a session.
@@ -245,11 +246,15 @@ export async function startMemory(
 export async function reviewPreferences(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo = terminalMemoryIo(texts)): Promise<boolean> {
   const dir = preferencesDir(lookupProject(cwd, env).key, env);
   const ask = asking(env, texts, io, []);
-  const older = olderScript(cwd);
-  if (older) ask.show(texts.script.older(older));
+  // Loaded by this command alone.
+  const { factsHeld, oldFiles } = await import('./holds.js');
+  oldFiles(cwd, env, texts).forEach(ask.show);
   let cancelled = false;
   if (listPreferences(dir, 'waiting').length) cancelled = await askPreferences(cwd, env, { ...ask.preferences, all: true });
-  else ask.show(texts.none(listPreferences(dir, 'accepted').length, dir));
+  else {
+    const preferences = listPreferences(dir, 'accepted').length;
+    ask.show(texts.none([...factsHeld(cwd, env, texts.holds), withPath((path) => texts.holds.preferences(preferences, path), dir)]));
+  }
   // Loaded by this command alone: no start asks of what a review left.
   const { judgeLeft } = await import('./judge.js');
   cancelled ||= await judgeLeft(cwd, env, ask.judge);
