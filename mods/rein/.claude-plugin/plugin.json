@@ -1,6 +1,6 @@
 {
   "name": "rein",
-  "version": "0.66.0",
+  "version": "0.66.1",
   "description": "rein: the guided setup of a project, for one session or a team.",
   "author": {
     "name": "rein"

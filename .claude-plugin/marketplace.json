@@ -12,8 +12,7 @@
         "source": "git-subdir",
         "url": "https://github.com/jnerytech/rein.git",
         "path": "mods/rein",
-        "ref": "v0.66.0",
-        "sha": "c5489e471270112a97d54f7ed3becfc630ee42f6"
+        "ref": "v0.66.1"
       }
     }
   ]
