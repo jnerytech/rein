@@ -327,6 +327,7 @@ The user, after using it in a project of theirs: "acho que tudo deveria ser feit
 | Files already in `.rein/` that a `git: yes` makes visible are named only after they are visible; ADRs that move are counted, not named | `src/project-storage.ts`, `showReinDir`; `src/setup/review.ts`, `powerLines` |
 | Private context is not checked for a key before it moves where git sees it. A fact is | `src/project-storage.ts`, `placedMoves` |
 | rein's next command speaks English after a setup in Portuguese: the language of the conversation goes with the draft | `src/menu-language.ts` |
+| The maintainer always gets `workspace: worktree`, `model: opus` and `effort: medium`, unasked. The screen says it in the words of the file, which tell a person nothing | the skill, section 4; `guides/en/maintainer-outline.md`; `personaFields` in `src/texts/context.ts` |
 | Specs in git, texts above the project, a commit, and a team that runs: not in the setup at all | |
 
 **Where the files live: three outcomes, in rein's words.** `facts` gives them in `choices.files`, each with what it means and the exact lines for the plan, so the skill copies and does not explain. The first is the suggestion:
@@ -381,6 +382,15 @@ The user, after using it in a project of theirs: "acho que tudo deveria ser feit
 - **With a team running,** the screen shows the whole plan and says "Stops app-build first. Its conversations stay; to go on: rein team resume app-build". The team is stopped only after the yes, by the function of `rein team stop`. Then the plan is read again: if something changed meanwhile, the screen comes back. "Decide later" stops nothing. After a stop, a yes that starts no team says the line to resume.
 - That is only for `rein` and `rein setup`. In a `/restart` and in `rein team resume`, a team that stands in the way is said, as today: a restart cannot stop the team it is about to open.
 
+**The maintainer's file says nothing the person was not told.** The user saw `worktree` in theirs, beside "commit straight on main", and had not chosen it.
+
+- **Where it works in a team follows how the project uses git,** as its text does: `workspace: main` where it commits on the main branch, `worktree` where it works by branch and pull request. With `main` it shares the person's folder with whoever else works there; that is what committing on main means. Alone it is always in the person's folder.
+- **The question about a maintainer says it in half a line,** with the model and the effort, for example: "In a team it would work in your folder; it uses opus at medium effort". No question more: the person can answer with another value.
+- **The screen says it in plain words,** in place of the list of fields: "In a team, it works in your folder. Alone, always there. Model opus, effort medium." or "in a folder of its own (git worktree)". A cost level of its own (`tier-…`) is said too. The review of `rein context new` and `rein persona new` uses the same text for every persona file, with "the default" where the file names none.
+- **The screen also says what it asks first,** as that review does (`askBeforeSection`): a file with no `## Ask the user before` gets the same warning. The setup's screen lacks it today.
+- `rein context new` and `rein persona new` follow the guide, so the rule and the half line go there, and "write `workspace: worktree` without asking" and "do not present it" leave it. ADR 0015, section 7, has a note.
+- A maintainer that exists is not changed by an update of rein. A setup that rewrites it applies the rule.
+
 **rein goes on in the language of the setup.** When a plan is applied, rein keeps its `conversation` as the language of its own screens for this person. ADR 0009, note of 2026-12-30, has the rule and how to change it.
 
 **Not done:** a file by file choice of what to commit; a commit of files that a plan did not touch; a push; moving out of git with a commit of the removal.
@@ -431,6 +441,7 @@ Section 9, in three commits, after the change of `rein project store` that also 
    - a project already in git with private context left outside: asked again; a plan that changes nothing there does not stop for a running team
    - a key and a value of `.env` in a planned text, in private context, and in a spec: refused, left outside, named; the value in no output
    - `isolation.above` has names and no text, and is empty when the project is not isolated
+   - the maintainer (also `guides/en/maintainer-outline.md`, `src/context-review.ts`, `src/texts/context.ts`, `docs/{en,pt-BR}/personas.md`): both places of work, a file that names none, a tier of its own and a file with no list of what it asks first, on the setup's screen and in the other review, in both languages; the word `workspace` is on neither outside the quoted file
    - a team saved outside, drafted again from its lines in `facts`, passes `save`
 9. **The commit, and the team that runs.** New `src/setup/commit.ts`; `apply.ts`, `review.ts`, `src/setup-command.ts` (passes the stop), `src/texts/setup.ts`. Tests, on real repositories in a temporary folder:
    - the commit has the named files and no other, with something else staged, which stays staged; as the first commit; a name with a space, an accent and `*`

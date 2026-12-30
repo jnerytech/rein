@@ -308,6 +308,9 @@ workflow and the release. It suits a small project, or a user who does not want 
   would put a code writer in the main checkout next to the lead and the devops, against the rule that
   only readers, reviewers and integrators work there. `main` is the user's choice, as it is for rein's own
   maintainer. `model: opus` and `effort: medium` are offered as the default.
+  (Note, 2026-12-30: the value now follows how the project uses git, `main` where the maintainer commits on
+  the main branch, and the question says it with the model and the effort. The user found `worktree` in a
+  file that says to commit on main, and nobody had told them. See ADR 0033, section 9.)
 - **Where it is written.** `.rein/personas/en/maintainer.md` in the project (by ADR 0016, English only; the
   creator offers the reading copy as it does for context). `rein persona new` already chooses the place
   from the flag or the folder; here the project is the default. Git ignores `.rein/` unless the user
