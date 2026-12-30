@@ -1303,7 +1303,7 @@ describe('team menu: a member on opencode', () => {
     expect(messages().filter((m) => m.includes('reviewer-01'))).toEqual([
       'Program for reviewer-01',
       'Model for reviewer-01, written as provider/model',
-      'Variant of the model for reviewer-01, such as low or high (empty for none)',
+      'Variant of the model for reviewer-01, such as low or high (empty: the provider\'s default, which may be the costliest)',
     ]);
     const review = notes.find((n) => n.includes('Sessions: '))!;
     expect(review).toMatch(/^developer-01 +developer +haiku·max +500k$/m);

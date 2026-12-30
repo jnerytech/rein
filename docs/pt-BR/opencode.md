@@ -36,7 +36,8 @@ rein team add reviewer --program opencode --model nvidia/nvidia/nemotron-3-ultra
 ```
 
 - `--model` é obrigatório, no formato `provedor/modelo`. `--effort <variant>` escolhe uma variante do modelo. O
-  modelo da persona e o tier de custo são do Claude e não se aplicam.
+  modelo da persona e o tier de custo são do Claude e não se aplicam. Sem `--effort`, o rein não escolhe variante:
+  vale o padrão do provedor, que em alguns modelos é o nível mais alto, o mais caro.
 - Qualquer persona menos `lead` e `persona-creator`. É sempre um membro novo.
 - **Na primeira vez de um provedor num projeto, uma pessoa diz sim.** O rein mostra o provedor e o endereço
   para onde ele envia, e pergunta. Rode o comando você mesmo, num terminal fora de qualquer sessão: a líder não
