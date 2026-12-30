@@ -190,7 +190,7 @@ export const teamEn = {
     opencodeModelForm: 'provider/model',
     opencodeModelFor: (who: string): string => `Model for ${who}, written as provider/model`,
     opencodeModelMissing: 'A member on opencode needs a model.',
-    opencodeEffortFor: (who: string): string => `Variant of the model for ${who}, such as low or high (empty for none)`,
+    opencodeEffortFor: (who: string): string => `Variant of the model for ${who}, such as low or high (empty: the provider's default, which may be the costliest)`,
     opencodeBadEffort: 'Write a variant of the model, in lowercase letters.',
 
     name: 'Team name (used in session names)',
@@ -412,7 +412,7 @@ export const teamPt: typeof teamEn = {
     opencodeModelForm: 'provedor/modelo',
     opencodeModelFor: (who) => `Modelo para ${who}, escrito como provedor/modelo`,
     opencodeModelMissing: 'Um membro no opencode precisa de um modelo.',
-    opencodeEffortFor: (who) => `Variante do modelo para ${who}, como low ou high (vazio para nenhuma)`,
+    opencodeEffortFor: (who) => `Variante do modelo para ${who}, como low ou high (vazio: o padrão do provedor, que pode ser o mais caro)`,
     opencodeBadEffort: 'Escreva uma variante do modelo, em letras minúsculas.',
 
     name: 'Nome da equipe (entra no nome das sessões)',
