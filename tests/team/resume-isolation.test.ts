@@ -94,12 +94,20 @@ describe('a record with no decision, and nobody of the team up', () => {
     const t = oldTeam();
     const asked: [string, string, number][] = [];
     const started = t.ports.host.starts.length;
+    const leftOut = () => said(t.ports).split('Your own setup is left out').length - 1;
+    let readBeforeEnter = 0;
     t.ports.ask = (question, hint) => {
       asked.push([question, hint, t.ports.host.starts.length]);
+      // The notice is the last thing said, under what stays out, so a long list cannot push it off the screen.
+      const [list, notice] = ['Your own setup is left out', CONVERTED].map((text) => said(t.ports).indexOf(text));
+      readBeforeEnter = list! >= 0 && notice! > list! ? leftOut() : 0;
       return false;
     };
     resume(t);
     expect(asked).toEqual([['Press Enter when you have read this.', 'Enter', started]]);
+    // What stays out is read with the notice, and is not said again after the wait.
+    expect(readBeforeEnter).toBe(1);
+    expect(leftOut()).toBe(1);
     allDown(t.ports);
     resume(t);
     allDown(t.ports);

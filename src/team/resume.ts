@@ -613,10 +613,11 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   }
   const written = writeResume(resume, catalog, opts, ports);
   if (converts && written.options.repoOnly) {
-    ports.out.show(attention(isolation!.say!));
-    // Said once, and the lead may take the whole terminal next: with a person there, rein waits until they read it.
-    ports.ask?.(textsFor(written.options.lang).isolation.readNotice, 'Enter', []);
+    // The notice comes last: what stays out grows with the person's setup, and would push the way back off the screen.
     sayRepoOnlyTeam(written, catalog, ports);
+    ports.out.show(attention(isolation!.say!));
+    // Both are said once, and the lead may take the whole terminal next: with a person there, rein waits until they read them.
+    ports.ask?.(textsFor(written.options.lang).isolation.readNotice, 'Enter', []);
   } else if (converts) {
     // Somebody came up while the resume was asking, or another resume decided otherwise: the team goes on as its record says.
     if (written.options.repoOnly === undefined) ports.out.show(attention(textsFor(written.options.lang).isolation.teamStillUp(written.run)));
