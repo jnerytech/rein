@@ -186,3 +186,19 @@ What is built, and where it differs from the text above:
 
 **Left:** most `UsageError` and `RefusedError` still carry an English sentence only, about 180 of them written in place; the
 test of decision 6; one place that chooses the language. It holds no release.
+
+## Note (2026-12-30): the language of rein's screens is kept after a setup
+
+A person did the setup in Portuguese, with rein's screens in Portuguese, and the next command they typed answered in English. The lead decided that rein keeps the language.
+
+**Before this note rein remembered none, on purpose.** The menu's last language was kept until 2026-12-16 (433061ba) and then dropped. That one was also the language of personas, teams and answers, so one choice in a menu changed later sessions in silence. This one changes rein's own words and nothing else.
+
+1. **The order, for what rein itself prints to a person:** `--lang` or `--pt`, then `REIN_LANG`, then the kept language, then English. The system's locale is not read.
+2. **What it never changes:** the language sessions answer in, a persona's text, a team's `lang`, `langChosen`, and anything in a prompt or in a launch argument. So `menuLanguage` uses it for `texts` alone. `given` and `lang` stay as if it were not there.
+3. **Where it counts:** in a terminal and outside a session. With the output in a pipe or a file, with `--json`, or run by a session, rein speaks as before. For an error, the terminal looked at is that of the error output.
+4. **Where it is kept:** `"screens": { "lang": "pt-BR" }` in `~/.config/rein/config.json`, which holds rein's other choices for all projects. Never in a repository, and one that a repository brings is not read. A value the menus have no words for is taken as none.
+5. **When it is written:** after a plan of a setup is applied (ADR 0033), with the plan's `conversation`, when the person saw the screen in that language. With `--lang` or `REIN_LANG` the screen was in the one they gave, so nothing is kept. The line that says the setup is in place adds: "rein's screens stay in Portuguese. To change it: rein, Project settings".
+6. **How to change it:** a row in **Project settings**, "Language of rein's screens", with the languages the menus have. A choice made there is marked (`"chosen": true`), and a later setup does not replace it.
+7. **A team that named no language** is recorded with `en`, and its screens use that. They take the kept language instead when the record has neither `langChosen` nor another language (`toldLang` in `src/setup/offer.ts` is that test). What a team prints with no terminal stays as it is.
+
+What it costs: a rule more on where a language comes from. What the docs say today, "to be sure of English, leave `REIN_LANG` unset", becomes `--lang en`, or the row of the menu.

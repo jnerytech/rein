@@ -2,9 +2,9 @@
 id: "0033"
 title: Claude asks and drafts the setup, and one screen in the person's terminal applies it
 status: proposed
-implementation: not-started
+implementation: partial
 date: 2026-12-28
-related: ["0003", "0007", "0015", "0017", "0025", "0026", "0027"]
+related: ["0003", "0007", "0011", "0015", "0017", "0025", "0026", "0027", "0036", "0037"]
 supersedes: []
 superseded-by: null
 refs: [src/context-session.ts, src/context-review.ts, src/team/context-offer.ts, src/team/lead-open.ts, src/memory/start.ts, mods/rein-hub, .rein/specs/lead-background.md]
@@ -250,7 +250,7 @@ For the person: one command, one screen, and the same conversation again.
 
 - **Raising members, quota or calls (row 7).** `/leave`, the command, `rein team attach`: the same terminal. A question in the panel would ask the session that wants more.
 - **Profiles, logins, accounts, gateways (row 9).** Rare, and a key must never be near a conversation.
-- **Moving the files of a project whose team is running (row 8).** It changes folders under open sessions, and the deny rules of a session that is open do not cover the new ones (security-01 ran it: `projects/<key>/memory`, after a move out of the repository).
+- **Moving the files of a project whose team is running (row 8).** The review stops the team first, on the person's yes (section 9); a session never does. It changes folders under open sessions, and the deny rules of a session that is open do not cover the new ones (security-01 ran it: `projects/<key>/memory`, after a move out of the repository).
 
 What each protects from, said plainly: they stop an agent that is confused or follows a hostile file by the documented way. None stops a shell that sets out to imitate the person.
 
@@ -262,7 +262,7 @@ From this user's own projects. Each is tried by hand at the end, and has a test 
 |---|---|
 | A repository where the team works on `main`, with no worktrees | Asked in one question. The plan says "all members in the project's folder, on main", the saved team has `worktrees: false`, and the instructions agree with it |
 | Instructions for the lead | They never give the lead work that rein's own lead persona refuses, such as committing. The skill gets that list from `rein setup facts`, which reads it from the persona. The person is told who does it instead |
-| `.rein/personas` and the instructions shared with a colleague by git | Asked as "share with who clones this repository?". The plan names each file git will see. rein commits nothing, and says which files to commit. The colleague's first `rein` finds the project set up |
+| `.rein/personas` and the instructions shared with a colleague by git | Asked as "share with who clones this repository?". The plan names each file git will see. rein commits only on a choice of its own on that screen (section 9). The colleague's first `rein` finds the project set up |
 | A team already running | The plan holds only what changes. The lead is told to type `/restart`; what needs a stopped team is said apart, with its command |
 | The same, on native Windows with the lead in a plain terminal | `/restart`, one screen, the same conversation. `/exit` alone with a draft that waits does the same |
 | A machine with only Claude Code | In a clean container: from the two lines to a team at work, counting what is typed. The aim is four things besides the answers: the two lines, `/exit` and `rein` |
@@ -313,6 +313,78 @@ The skill's first step needs no rein. It runs one script of its own, `check.sh`,
 
 What this protects from, said plainly: rows called by name make it less likely that the model makes up a command, or takes one from a page. In `default` mode the person's prompt stops another command. In bypass mode nothing does, as in any other session.
 
+### 9. The session does the whole setup (2026-12-30)
+
+The user, after using it in a project of theirs: "acho que tudo deveria ser feito por uma sessão se eu quisesse ao digitar rein" (a session should do all of it, if I want, when I type rein) and "eu queria que tudo ficasse salvo no repo" (I wanted everything saved in the repository). Their files went to `~/.config/rein/projects/<key>/`, they did not notice, and they had to be given two `rein project store` commands to type.
+
+**What the code does today:**
+
+| Gap | Where |
+|---|---|
+| The Files line is on the screen only when the plan names a place, and says "in rein's private folder" with no path | `src/setup/review.ts`, `fieldLines` |
+| `files: repo` without `git` passes, and leaves the files hidden from git; nobody is told | `src/setup/plan.ts`, `checkFiles` |
+| A project already "in the repository, in git" counts as no change, so private context that stayed outside is never offered again | `src/setup/apply.ts`, `storageOf` |
+| Files already in `.rein/` that a `git: yes` makes visible are named only after they are visible; ADRs that move are counted, not named | `src/project-storage.ts`, `showReinDir`; `src/setup/review.ts`, `powerLines` |
+| Private context is not checked for a key before it moves where git sees it. A fact is | `src/project-storage.ts`, `placedMoves` |
+| rein's next command speaks English after a setup in Portuguese: the language of the conversation goes with the draft | `src/menu-language.ts` |
+| Specs in git, texts above the project, a commit, and a team that runs: not in the setup at all | |
+
+**Where the files live: three outcomes, in rein's words.** `facts` gives them in `choices.files`, each with what it means and the exact lines for the plan, so the skill copies and does not explain. The first is the suggestion:
+
+| Outcome | Lines | What it says |
+|---|---|---|
+| In the repository, in git | `files: repo`, `git: yes`, `specs: yes` | the team, instructions, decisions, specs and reviewed facts go with the code: whoever can read the repository reads them |
+| In the project's folder, hidden from git | `files: repo`, `git: no` | only on this machine, in `.rein/`; deleted with the folder, and not in a clone |
+| Outside the project | `files: private` | only on this machine, in `~/.config/rein/projects/<key>/`; nothing in the project's folder shows it |
+
+- The first is suggested because it is the one that cannot be lost from sight or with the disk. What it exposes is said in the question and again on the screen.
+- Outside a git repository only the third is given.
+- `git` becomes required with `files: repo` in a git repository. `specs` (`yes` or `no`) goes only with `git: yes`; left out, it changes nothing. It is written by `setSpecsMode`, after the storage.
+- **The Files line is always on the screen,** also when the plan changes nothing there, with the outcome in those words and the real path.
+- Task boards, session notes and research reports stay out of git in all three, and the first one says so.
+- No new contract number: a skill offers only what `choices` has, so an older rein is never sent `specs`.
+
+**Everything git will see is named before the yes.** That is what the plan writes, what it moves, and what is in `.rein/` already and becomes visible. Two checks run on the content of all of it:
+
+- **A key, or a value of the project's `.env` or `.env.local`** (`heldKey`; `holdsEnvValue` over what `soughtIn` looks for, as for the facts). `save` refuses a planned text that has one, with the line and never the value. Private context that has one stays outside, as a fact does; this holds for `rein project store` too. Any other file is named above the answers with its line, and is never committed.
+- **Something personal** (`personalLines`): the file, the line and what it is, above the answers. Said, not refused.
+
+**Texts above the project.** An isolated session does not read a `CLAUDE.md`, an `AGENTS.md` or rules in a folder above (ADR 0036). `facts` names them in `isolation.above`, from the list that a start already says (`textsAbove`), names only. The skill reads them, for which Claude Code asks the person, and puts what holds for this project in `all`. In the conversation it says which lines came from which file. It leaves out what is about other projects or about the person. Nothing else is needed: the text is on the review like any other, with the two checks. rein does not copy such a file by itself, because what is above may belong to another client or employer.
+
+**The commit is a choice on rein's screen, not a part of the plan.** So the model neither asks about it nor decides it:
+
+```text
+  ! Git will see 4 files: .rein/config.json, .rein/personas/en/all.md, ...
+
+  What do you want to do?
+    Apply it and start the team
+    Apply it, commit these 4 files on main, and start the team
+    Change it with Claude
+    Delete it
+  > Decide later
+```
+
+- **What goes in:** the files named above it, by name (`git add -- <files>`, then `git commit --only -- <files>`, with `--literal-pathspecs` and no `-f`). What the person has staged stays staged and out of the commit (tried with git 2.43, also as the first commit of a repository).
+- **What stays out, and is said:** a file with a key or a value of `.env`; one that is a link, not plain text, or too long to check; one that git tracks and that had uncommitted changes before the plan, since those are not on this screen. With a `.env` that rein cannot read, there is no commit. The content is checked again right before `git add`.
+- **A file of instructions that git does not have yet and that the plan rewrites is shown whole,** not as a difference.
+- **When the row is not there,** a line says why: no branch checked out, a merge or a rebase under way, no name or e-mail for git, or a session in a worktree, whose files are in two folders.
+- **It is an ordinary commit of the person's:** their hooks and their signature run, with `--no-verify` never passed, because a hook may be what looks for keys. Message: "Set up rein for this project". Two minutes at most. rein never pushes.
+- A hook can add files to the commit (tried). So rein reads the names that went in, and says any that is not on its list.
+- It comes after everything is written and before the team starts, because the members' worktrees are made from the last commit. If git refuses, the files stay written, what rein added is taken out of the index, git's reason is shown, and the start goes on.
+- After a "no" to moving private files, only the others are committed.
+
+**Changing a project that is set up.** "Move everything into the repository" is the three lines of the first outcome, saved by the session, and one screen.
+
+- The private context does not go with that yes alone. The second question of section 4 stays, starting on "leave them private": it may be private on purpose, and the model may have misunderstood. It now comes also where the project is already in git and private files are left outside.
+- A saved team in the person's own folder does not move, because it may serve other projects. `facts` says where each team is saved and gives its lines for a plan, so the session drafts it again and it is saved in the repository. The old one stays, and the screen says so.
+- What the person brings for themselves alone (`for: me`), preferences and records never move.
+- **With a team running,** the screen shows the whole plan and says "Stops app-build first. Its conversations stay; to go on: rein team resume app-build". The team is stopped only after the yes, by the function of `rein team stop`. Then the plan is read again: if something changed meanwhile, the screen comes back. "Decide later" stops nothing. After a stop, a yes that starts no team says the line to resume.
+- That is only for `rein` and `rein setup`. In a `/restart` and in `rein team resume`, a team that stands in the way is said, as today: a restart cannot stop the team it is about to open.
+
+**rein goes on in the language of the setup.** When a plan is applied, rein keeps its `conversation` as the language of its own screens for this person. ADR 0009, note of 2026-12-30, has the rule and how to change it.
+
+**Not done:** a file by file choice of what to commit; a commit of files that a plan did not touch; a push; moving out of git with a commit of the removal.
+
 ## Alternatives considered
 
 - **A panel for the yes (option A):** worth about as much as a question in the terminal, but with a running writer and more to attack. It can be added later for preferences and facts, where little is lost, if `/restart` proves too much for one line.
@@ -321,6 +393,9 @@ What this protects from, said plainly: rows called by name make it less likely t
 - **`rein setup apply --yes` for the skill:** a documented way for any shell to approve its own instructions.
 - **Extend the persona-creator session instead of a skill:** it needs rein to open it, so it does not serve a plain `claude`. Its instructions on how to write context are reused in the skill.
 - **The plan as a tool of a server in the plugin** (tried, and it runs with no prompt): it needs rein installed before the session opens, which is not so for a first install.
+- **`commit: yes` as a line of the plan** (section 9): the model would ask, and could write it unasked. A row on the screen is the person's own key press, and adds nothing to the skill.
+- **rein asks where the files live on its own screen, and the skill does not:** the answer changes what the session drafts and where, so it would come too late.
+- **A temporary index and `git commit-tree`:** never touches the person's index, but skips their hooks and signature.
 - **`curl … | sh` for Node or a version manager:** runs text nobody read, and changes the person's shell files.
 - **Install a version manager for the person:** one more thing in their shell for every project, to install one program.
 - **Skill files copied to `~/.claude/skills`:** they go stale at each release of rein, and rein would write in the person's own folder.
@@ -330,6 +405,7 @@ What this protects from, said plainly: rows called by name make it less likely t
 - Easier: one path from install to a team at work; context changes without a second terminal; nothing unreviewed is ever in place.
 - Harder: two ways to write context for a while. When this one has proved itself, `rein context new` can become a door to it.
 - **Lost:** the setup session of a plain `claude` has none of the isolation of ADR 0015 (default mode, no project settings, a guard on edits). A plain `claude` also loads the hooks and settings of the project, and they can change the draft. It is acceptable because it only drafts: the review is what stands. When rein opens it, it keeps `default` mode and `--setting-sources user`.
+- **One-way door:** a commit that is pushed later cannot be taken back from who read it. That is why the names, the keys and what looks personal come before the yes, and rein does not push.
 - The plan's format is between two parts of the same version of rein, so it is not a one-way door: another version is refused and drafted again. The names people type and the number of the contract are harder to take back: `/rein:setup`, `/restart`, `rein setup`.
 - The repository becomes a place people install from. The entry on `main` says which tag they get, so whoever can push to `main` decides what they run. This is weaker than the npm package, which needs a tag, a commit on `main` and the checks of the release workflow: the entry works at the push, with no check. So the entry pins the commit (`sha`) as well as the tag, since a tag can be moved.
 
@@ -345,7 +421,27 @@ Each step ships alone, with both languages and the docs. Tests use a stand-in `c
 6. **`/restart`.** After steps 2 and 3 of lead-background. New `mods/rein-hub/hooks/restart.ts`; `src/team/lead-open.ts`; the lead's prompt in `personas/*/lead.md` and `blocks/*/team-context.md`. Tests: a lead in its own tmux session and one in a plain terminal, the whole way each; `/exit` alone with a draft; no rein waiting; two terminals; a request with nothing to ask, an old one and one through a link; a context file edited outside a review; a lead that is answering. The plain terminal runs on the Windows job too. **security-01 verifies.**
 7. **The marketplace file, the offer after npm, and the docs.** `.claude-plugin/marketplace.json`; `.github/workflows/release.yml` and a test keep the plugin's version and `ref` equal to the release's. The `sha` of a release exists only after its commit, so a second commit on `main`, after the tag, moves the entry (devops-01 says how); the offer in `src/interactive.ts`. README and "Get started", both languages, open with the two lines; npm comes second. Last, the whole path in a clean container with a stand-in model, and once with a real one. **security-01 verifies the offer.**
 
-All seven go in one release (the lead, 2026-12-28).
+The first seven go in one release (the lead, 2026-12-28).
+
+Section 9, in three commits, after the change of `rein project store` that also moves the project's own personas and returns parts of a message in place of lines (developer-02's; the personas come into the second question as private context does). Each with both languages, `docs/{en,pt-BR}/usage.md` and `project-files.md`:
+
+8. **Where the files live, said and complete.** `src/setup/{plan,plan-text,facts,apply,review}.ts`, `src/project-storage.ts` (the key check on private context; the names of what becomes visible), `src/repo-only.ts` (`textsAbove` exported), `src/texts/setup.ts`, `mods/rein/skills/setup/SKILL.md`. The skill does not grow: `choices.files` takes the place of its text on `files`, `git` and the place question. Tests, in `tests/setup/` and the storage's:
+   - each outcome on the screen, in both languages, also when nothing changes there; `files: repo` with no `git` refused; `specs` without `git: yes` refused
+   - from outside to git, and from hidden to git: every file that git then sees was named (compare with `git status --porcelain --untracked-files=all`)
+   - a project already in git with private context left outside: asked again; a plan that changes nothing there does not stop for a running team
+   - a key and a value of `.env` in a planned text, in private context, and in a spec: refused, left outside, named; the value in no output
+   - `isolation.above` has names and no text, and is empty when the project is not isolated
+   - a team saved outside, drafted again from its lines in `facts`, passes `save`
+9. **The commit, and the team that runs.** New `src/setup/commit.ts`; `apply.ts`, `review.ts`, `src/setup-command.ts` (passes the stop), `src/texts/setup.ts`. Tests, on real repositories in a temporary folder:
+   - the commit has the named files and no other, with something else staged, which stays staged; as the first commit; a name with a space, an accent and `*`
+   - nothing pushed, with a remote that would take it; no `--no-verify`
+   - a hook that fails, that hangs and that adds a file; each reason why the row is not there
+   - a tracked file with changes of the person's stays out; a file that gets a key between the screen and the commit stays out
+   - "later" and "delete" stop no team; a yes stops it once; a team that does not stop leaves the draft whole; `/restart` offers no stop
+
+10. **The language of rein's screens** (ADR 0009, note of 2026-12-30). `src/menu-language.ts`, `src/worktrees-choice.ts` (rein's `config.json`), `src/setup/review.ts` (keeps it after the yes), `src/interactive.ts` (the row in **Project settings**), the team screens that take `run.options.lang`, and the lines of `usage.md` that say rein does not remember a language. Tests: the order; kept only after a yes, and only when the screen was shown in it; not used inside a session, with no terminal, or with `--json`; the first message, the prompt and the launch arguments of a session and of a member are the same with it and without it; a choice in the menu is not replaced by a later setup; nothing in the repository changes.
+
+**security-01 verifies 8 and 9** (what goes into git, the checks, the commit). reviewer-01 reads the code. tester-01 does the user's case by hand on step 9, in an empty home and a scratch project: files outside, a team saved outside and one running, a `CLAUDE.md` above, then `rein`, one session and one screen, with no other command typed.
 
 ## Open questions
 
@@ -355,3 +451,5 @@ All seven go in one release (the lead, 2026-12-28).
 - Does the skill also load in single sessions with a persona? Proposed answer: yes, it costs one line of the context window. (Yes, by the lead.)
 - Which Node for a person with none that serves? Answer: the official archive, for rein alone. Distributions are usually behind the version rein needs, it asks no password, and nobody's Node changes, Homebrew's included.
 - Which rules on GitHub protect `main` and the `v*` tags, now that a push reaches people? For the user, through devops-01, who looks at what exists. Proposed answer: no force push on `main`, and nobody moves or deletes a `v*` tag.
+- Do the specs go into git with the first outcome? For the user. Proposed answer: yes, it is what "everything" means to who asks for it, and the question says so. In a public repository everybody then reads them.
+- Do session notes, research reports and task boards go into git too? For the user. Proposed answer: no. They change all the time, hold drafts and names nobody reviewed, and rein stops using notes that a repository tracks (ADR 0026). What a review kept does go.
