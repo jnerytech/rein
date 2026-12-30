@@ -19,10 +19,14 @@ export const IMAGE_OMITTED = '[an image was omitted]';
 /** The text of a `tool_result` that has none: many commands print nothing, and a gateway may refuse an empty `content`. */
 export const NO_OUTPUT = '[no output]';
 
+/** The names OpenAI gateways give the model's reasoning, in their answers and in the messages they take back. */
+export type ReasoningField = 'reasoning_content' | 'reasoning';
+
 /** One message of the OpenAI chat format, as rein sends it. */
 export type OpenAIMessage =
   | { role: 'system' | 'user'; content: string }
-  | { role: 'assistant'; content: string | null; tool_calls?: OpenAIToolCall[] }
+  // The reasoning goes back only to a gateway that refused a request without it (`server.ts`).
+  | { role: 'assistant'; content: string | null; tool_calls?: OpenAIToolCall[]; reasoning_content?: string; reasoning?: string }
   | { role: 'tool'; tool_call_id: string; content: string };
 
 export interface OpenAIToolCall {

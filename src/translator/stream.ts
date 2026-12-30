@@ -7,6 +7,7 @@
  */
 
 import { TranslatorLimit } from './sse.js';
+import type { ReasoningField } from './types.js';
 
 export type StopReason = 'end_turn' | 'max_tokens' | 'tool_use' | 'refusal';
 export type ErrorType = 'api_error' | 'invalid_request_error';
@@ -39,6 +40,8 @@ export interface StreamOptions {
   maxCalls?: number;
   /** A made-up id: `msg_` or `toolu_` and then this. For tests; the default is random. */
   newId?: () => string;
+  /** Told the name the gateway gives the reasoning, as its pieces come. */
+  onReasoning?: (field: ReasoningField) => void;
 }
 
 const MESSAGES = {
@@ -182,8 +185,10 @@ class Turn {
   private bytes = 0;
   private readonly maxCallBytes: number;
   private readonly maxAnswerBytes: number;
+  private readonly onReasoning: StreamOptions['onReasoning'];
 
   constructor(options: StreamOptions) {
+    this.onReasoning = options.onReasoning;
     this.calls = new Calls(options.maxCalls ?? MAX_CALLS);
     this.maxCallBytes = options.maxCallBytes ?? Infinity;
     this.maxAnswerBytes = options.maxAnswerBytes ?? Infinity;
@@ -223,6 +228,7 @@ class Turn {
       this.count(piece);
       if (this.bytes > this.maxAnswerBytes) return 'answer';
       this.produced = true;
+      if (kind === 'thinking') this.onReasoning?.(typeof delta.reasoning_content === 'string' ? 'reasoning_content' : 'reasoning');
       yield* this.blocks.write(kind, piece);
     }
     return Array.isArray(delta.tool_calls) ? this.takeCalls(delta.tool_calls) : undefined;

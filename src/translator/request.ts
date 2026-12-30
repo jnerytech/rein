@@ -3,7 +3,7 @@
  * A pure function with an allow-list: it reads only the fields below, so a field that Claude Code adds later is dropped and the
  * gateway never sees one that rein did not choose. It fetches nothing and opens no connection.
  */
-import { IMAGE_OMITTED, NO_OUTPUT, type OpenAIMessage, type OpenAIRequest, type OpenAITool, type OpenAIToolCall, type OpenAIToolChoice, type TranslatorOptions } from './types.js';
+import { IMAGE_OMITTED, NO_OUTPUT, type OpenAIMessage, type OpenAIRequest, type OpenAITool, type OpenAIToolCall, type OpenAIToolChoice, type ReasoningField, type TranslatorOptions } from './types.js';
 
 type Json = Record<string, unknown>;
 
@@ -52,14 +52,28 @@ function pushUser(out: OpenAIMessage[], text: string): void {
   else out.push({ role: 'user', content: text });
 }
 
-function convertAssistant(out: OpenAIMessage[], content: unknown): void {
+/**
+ * The reasoning of an assistant message: the text of its `thinking` blocks that are not signed. A signature is Claude's, over
+ * reasoning of its own, which no other gateway gets; what came from an OpenAI gateway has none (`stream.ts`).
+ */
+function reasoningOf(blocks: unknown[]): string {
+  const parts: string[] = [];
+  for (const block of blocks) {
+    if (!isRecord(block) || block.type !== 'thinking' || (block.signature ?? '') !== '') continue;
+    if (typeof block.thinking === 'string' && block.thinking !== '') parts.push(block.thinking);
+  }
+  return parts.join(JOIN);
+}
+
+function convertAssistant(out: OpenAIMessage[], content: unknown, field: ReasoningField | undefined): void {
   const written = typeof content === 'string' ? [{ type: 'text', text: content }] : [];
   const blocks = Array.isArray(content) ? content : written;
   const text = textOf(blocks.filter((block) => isRecord(block) && block.type === 'text'));
   const calls = toolCalls(blocks);
   // An assistant message that only thought has nothing to send.
   if (text === '' && calls.length === 0) return;
-  out.push({ role: 'assistant', content: text === '' ? null : text, ...(calls.length ? { tool_calls: calls } : {}) });
+  const reasoning = field === undefined ? '' : reasoningOf(blocks);
+  out.push({ role: 'assistant', content: text === '' ? null : text, ...(calls.length ? { tool_calls: calls } : {}), ...(reasoning === '' ? {} : { [field as ReasoningField]: reasoning }) });
 }
 
 function convertUser(out: OpenAIMessage[], content: unknown): void {
@@ -74,9 +88,9 @@ function convertUser(out: OpenAIMessage[], content: unknown): void {
   if (text !== '') pushUser(out, text);
 }
 
-function convertMessage(out: OpenAIMessage[], message: Json): void {
+function convertMessage(out: OpenAIMessage[], message: Json, field: ReasoningField | undefined): void {
   // `user`, and a `system` in the middle (Claude Code sends some for a model it does not know): both are a user message.
-  if (message.role === 'assistant') convertAssistant(out, message.content);
+  if (message.role === 'assistant') convertAssistant(out, message.content, field);
   else convertUser(out, message.content);
 }
 
@@ -124,17 +138,25 @@ function samplingFields(source: Json): Pick<OpenAIRequest, 'max_tokens' | 'tempe
   };
 }
 
-/** The OpenAI request for a request of Claude Code. Anything that is not a request gives an empty conversation: the gateway answers. */
-export function toOpenAI(request: unknown, options: TranslatorOptions): OpenAIRequest {
+/** The model a request goes to: its own name when the profile has it, else the profile's default. */
+export function modelOf(request: unknown, options: TranslatorOptions): string {
+  const model = isRecord(request) ? request.model : undefined;
+  return typeof model === 'string' && options.models.includes(model) ? model : options.model;
+}
+
+/**
+ * The OpenAI request for a request of Claude Code. Anything that is not a request gives an empty conversation: the gateway answers.
+ * With `reasoning`, each assistant message takes its reasoning back under that name; without it, none does.
+ */
+export function toOpenAI(request: unknown, options: TranslatorOptions, reasoning?: ReasoningField): OpenAIRequest {
   const source: Json = isRecord(request) ? request : {};
   const messages: OpenAIMessage[] = [];
   const system = textOf(source.system);
   if (system !== '') messages.push({ role: 'system', content: system });
-  if (Array.isArray(source.messages)) for (const message of source.messages) if (isRecord(message)) convertMessage(messages, message);
+  if (Array.isArray(source.messages)) for (const message of source.messages) if (isRecord(message)) convertMessage(messages, message, reasoning);
 
-  const named = typeof source.model === 'string' && options.models.includes(source.model);
   return {
-    model: named ? (source.model as string) : options.model,
+    model: modelOf(source, options),
     messages,
     ...toolFields(source),
     ...samplingFields(source),

@@ -70,6 +70,22 @@ export async function startFakeGateway(): Promise<FakeGateway> {
         res.writeHead(mode('NOFIELD422') ? 422 : 400, { 'content-type': 'application/json' });
         return void res.end('{"error":{"message":"SECRET-ECHO Unrecognized request argument supplied: chat_template_kwargs"}}');
       }
+      // A gateway that takes no tool call whose reasoning was left out, under the name the marker asks for.
+      const lacks = (field: string): boolean => mode('"tool_calls"') && !mode(`"${field}":"`);
+      const refuse = (status: number, error: Record<string, string>): void => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'SECRET-ECHO', ...error } }));
+      };
+      if (mode('NEEDSCONTENT') && lacks('reasoning_content')) return refuse(mode('NEEDSCONTENT422') ? 422 : 400, { message: 'SECRET-ECHO The `reasoning_content` in the thinking mode must be passed back to the API.' });
+      if (mode('NEEDSPLAIN') && lacks('reasoning')) return refuse(400, { message: 'SECRET-ECHO reasoning is missing in an assistant message' });
+      // Wants `reasoning_content`, and names it only as the reasoning.
+      if (mode('VAGUE') && lacks('reasoning_content')) return refuse(400, { message: 'SECRET-ECHO send the reasoning back' });
+      if (mode('NEVERENOUGH') && mode('"tool_calls"')) return refuse(400, { message: 'SECRET-ECHO reasoning_content' });
+      if (mode('EFFORT')) return refuse(400, { message: 'SECRET-ECHO reasoning_effort is not a field' });
+      if (mode('CTXREASON')) return refuse(400, { message: 'SECRET-ECHO reasoning_content', code: 'context_length_exceeded' });
+      if (mode('SPEAKSCONTENT')) return stream(res, [chunk({ role: 'assistant', reasoning_content: 'hm' }), chunk({ content: 'ok' }, 'stop'), USAGE, '[DONE]']);
+      if (mode('SPEAKSPLAIN')) return stream(res, [chunk({ role: 'assistant', reasoning: 'hm' }), chunk({ content: 'ok' }, 'stop'), USAGE, '[DONE]']);
+      if (mode('NOUSAGE')) return stream(res, [chunk({ role: 'assistant', content: 'ok' }, 'stop'), '[DONE]']);
       // A model that reasons until the answer reaches its limit.
       if (mode('THINKLONG')) return stream(res, [chunk({ role: 'assistant', reasoning_content: 'Let me see.' }), chunk({}, 'length'), USAGE, '[DONE]']);
       if (mode('R429DATE')) {

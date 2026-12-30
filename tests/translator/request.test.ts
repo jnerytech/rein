@@ -108,6 +108,25 @@ describe('messages', () => {
     expect(JSON.stringify(out)).not.toMatch(/thinking|signature/);
   });
 
+  it('gives the reasoning back under the name asked for, only that of blocks with text and no signature', () => {
+    const content = [
+      { type: 'thinking', thinking: 'first', signature: '' },
+      { type: 'thinking', thinking: 'CLAUDE', signature: 's' },
+      { type: 'redacted_thinking', data: 'd' },
+      { type: 'thinking', thinking: '' },
+      { type: 'thinking', thinking: 'second' },
+      { type: 'text', text: 'ok' },
+    ];
+    const request = turn({ role: 'assistant', content }, { role: 'assistant', content: [{ type: 'thinking', thinking: 'alone' }] }, { role: 'assistant', content: 'plain' });
+    for (const name of ['reasoning_content', 'reasoning'] as const) {
+      expect(toOpenAI(request, options, name).messages).toEqual([
+        { role: 'assistant', content: 'ok', [name]: 'first\n\nsecond' },
+        { role: 'assistant', content: 'plain' },
+      ]);
+    }
+    expect(JSON.stringify(toOpenAI(request, options))).not.toMatch(/first|second|reasoning/);
+  });
+
   it('an image of any source becomes the marker, in a user message and in a tool_result, and nothing is fetched', () => {
     const sources = [{ type: 'base64', media_type: 'image/png', data: 'AAAA' }, { type: 'url', url: 'http://10.0.0.1/secret.png' }, { type: 'file', file_id: 'f1' }];
     for (const source of sources) {

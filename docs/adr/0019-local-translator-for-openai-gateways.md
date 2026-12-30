@@ -285,7 +285,7 @@ Code adds later is dropped, not forwarded: the gateway never sees a field rein d
 | `messages[].content` text | `content` text |
 | assistant `tool_use` | `tool_calls[{ id, type: "function", function: { name, arguments: <JSON text> } }]` |
 | user `tool_result` | A `tool` message with `tool_call_id` and the text (a list of text blocks is joined; an image inside it follows the `image` row), placed **right after** the assistant message, before the user's own text of that turn; `is_error: true` puts `Error: ` before the text (the engine loses it); a result with no text at all (`content: []`, or blocks that are not text) gets the text `[no output]` (many commands print nothing, and some gateways refuse an empty `content`) |
-| assistant `thinking`, `redacted_thinking` | Dropped (never sent back to the gateway) |
+| assistant `thinking`, `redacted_thinking` | Dropped, unless the gateway refuses the request without the reasoning (note of 2026-12-30, below). A signed or redacted block is never sent |
 | user `image` (a `source` of any kind), also inside a `tool_result` (a `Read` of a picture gives one) | The text `[an image was omitted]` in its place, and the model is not told more. Nothing is refused and nothing is fetched (a source by URL would make the gateway fetch inside the company's network). The request goes on, so a session never gets stuck by a picture in its history (decision of the lead, 2026-12-16) |
 | `tools[]` | `tools[{ type: "function", function: { name, description, parameters: input_schema } }]`; only these three fields (`strict`, `cache_control`, `defer_loading` are dropped); a tool with a `type` other than a custom tool is dropped |
 | `tool_choice` | `auto` → `auto`; `any` → `required`; `{tool, name}` → the named function; `none` → `none`; `disable_parallel_tool_use` → `parallel_tool_calls: false` |
@@ -293,6 +293,22 @@ Code adds later is dropped, not forwarded: the gateway never sees a field rein d
 | `stream` | Always `stream: true` upstream, with `stream_options: { include_usage: true }` (the gateway of step 0 takes it only with `stream: true`, and refuses it with `400` otherwise; a request with `stream: false` is also sent as a stream, section 6) |
 | `thinking`, `metadata`, `context_management`, `output_config`, `service_tier`, `top_k`, `mcp_servers`, `safeguards`, any other | Dropped. The document says Claude Code retries by itself, with fewer fields, when a gateway refuses one; dropping them avoids the retry |
 | `REIN_THINKING` | `on` adds `chat_template_kwargs: { enable_thinking: true }` and `off` adds `enable_thinking: false` (the form that vLLM and NIM gateways take). No line adds nothing: the server decides. A `400` or `422` that names the field, for `off`, is asked again once without it, and the translator stops sending it |
+
+**Note (2026-12-30): the reasoning goes back to a gateway that asks for it.** Some models that reason,
+DeepSeek's among them, refuse a request with tools whose earlier reasoning was left out, and a session
+breaks there. Claude Code does send it back (tried with a fake gateway and Claude Code 2.1.358), so only the
+translator dropped it.
+
+- A `400` or `422` whose body names `reasoning_content` or `reasoning` is asked once more with the reasoning
+  in the assistant messages. A "too long" refusal is not.
+- The name is `reasoning_content` when the body says it, else the one that model's answers used, else
+  `reasoning`.
+- Only when the retry works is it kept, for that model, until the translator ends.
+- Only the text of blocks with no signature goes. A signed or redacted block is Claude's, and is never sent.
+- Not while `off` is sent. After a gateway refused the field `off` is sent in, the model reasons anyway, so
+  the reasoning can go: one request may then be asked three times, once for each retry.
+- A gateway that never refuses gets the same requests as before. Sending the reasoning always, as some
+  vendors ask, waits for a run against a real gateway that reasons.
 
 ### 6. The answer: OpenAI to Anthropic
 

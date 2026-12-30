@@ -11,10 +11,10 @@ import type { AddressInfo } from 'node:net';
 import { finished } from 'node:stream';
 import { ownAgent, postText } from '../gateway-call.js';
 import { errorBody, failureOf, LOCAL, retryAfterOf, saysTooLong, type Failure } from './errors.js';
-import { toOpenAI } from './request.js';
+import { modelOf, toOpenAI } from './request.js';
 import { readSse, writeEvent } from './sse.js';
 import { collectMessage, toAnthropicEvents, type AnthropicEvent } from './stream.js';
-import type { TranslatorOptions } from './types.js';
+import type { ReasoningField, TranslatorOptions } from './types.js';
 
 const MB = 1024 * 1024;
 
@@ -133,6 +133,9 @@ function discard(req: IncomingMessage, ms: number): Promise<void> {
 
 /** The field that asks for reasoning or not, by either of its names, in the body of a refusal. */
 const THINKING_FIELD = /chat_template_kwargs|enable_thinking/;
+
+/** The model's reasoning named in the body of a refusal, by either of its names; `reasoning_effort` is another field. */
+const REASONING_FIELD = /\breasoning(_content)?\b/;
 
 /** The statuses that refuse a field: `400`, and the `422` of a server that validates the body against its own schema. */
 const REFUSES_FIELD = new Set([400, 422]);
@@ -276,22 +279,61 @@ export async function startTranslator(options: StartOptions): Promise<Translator
   };
 
   let offRefused = false;
+  /** Under which name each model takes its reasoning back: only one whose gateway refused a request without it, and then took it. */
+  const takesReasoning = new Map<string, ReasoningField>();
+  /** The name each model's answers gave the reasoning. */
+  const gaveReasoning = new Map<string, ReasoningField>();
 
   /**
-   * The gateway's answer to `parsed`, the characters sent, and the start of the body of a `400` or a `422`. A gateway that refuses, by its
-   * name, the field that turns reasoning off is asked once more without it; when that works, the field is not sent again.
+   * The name to give the reasoning back under, when `body` asks for it and `parsed` has some to give. A name the refusal says is the one
+   * the gateway wants; else the one its answers used, which after a resume there may be none of.
    */
-  const ask = async (parsed: unknown, signal: AbortSignal, without = offRefused): Promise<{ response: IncomingMessage; sent: number; body: string }> => {
-    const asked = toOpenAI(parsed, options);
-    const off = asked.chat_template_kwargs?.enable_thinking === false;
-    if (off && without) delete asked.chat_template_kwargs;
+  const reasoningWanted = (parsed: unknown, model: string, body: string): ReasoningField | undefined => {
+    if (!REASONING_FIELD.test(body) || saysTooLong(body)) return undefined;
+    const field = body.includes('reasoning_content') ? 'reasoning_content' : (gaveReasoning.get(model) ?? 'reasoning');
+    return toOpenAI(parsed, options, field).messages.some((message) => field in message) ? field : undefined;
+  };
+
+  /** What a request is asked without, or with: the field that turns reasoning off, and the reasoning. */
+  interface Way {
+    without: boolean;
+    field?: ReasoningField;
+  }
+
+  /** The gateway's answer: the model asked, the characters sent, and the start of the body of a `400` or a `422`. */
+  interface Asked {
+    response: IncomingMessage;
+    model: string;
+    sent: number;
+    body: string;
+  }
+
+  /**
+   * The gateway's answer to `parsed`. A gateway that refuses, by its name, the field that turns reasoning off is asked once more without
+   * it; one that refuses a request for lacking the reasoning is asked once more with it, never while `off` is sent. What works is kept.
+   */
+  const ask = async (parsed: unknown, signal: AbortSignal, way: Way = { without: offRefused }): Promise<Asked> => {
+    const model = modelOf(parsed, options);
+    const off = options.thinking === false && !way.without;
+    const field = way.field ?? (off ? undefined : takesReasoning.get(model));
+    const asked = toOpenAI(parsed, options, field);
+    if (options.thinking === false && way.without) delete asked.chat_template_kwargs;
     const text = JSON.stringify(asked);
     const response = await callGateway(text, signal);
     const body = REFUSES_FIELD.has(response.statusCode ?? 0) ? await prefixOf(response, 64 * 1024) : '';
-    if (!off || without || !THINKING_FIELD.test(body)) return { response, sent: text.length, body };
-    const again = await ask(parsed, signal, true);
+    let next: Way | undefined;
+    if (off) next = THINKING_FIELD.test(body) ? { without: true } : undefined;
+    else if (field === undefined) {
+      const wanted = reasoningWanted(parsed, model, body);
+      next = wanted && { ...way, field: wanted };
+    }
+    if (!next) return { response, model, sent: text.length, body };
+    const again = await ask(parsed, signal, next);
     const status = again.response.statusCode ?? 0;
-    if (status >= 200 && status < 300) offRefused = true;
+    if (status >= 200 && status < 300) {
+      if (next.without && options.thinking === false) offRefused = true;
+      if (next.field) takesReasoning.set(model, next.field);
+    }
     return again;
   };
 
@@ -353,7 +395,7 @@ export async function startTranslator(options: StartOptions): Promise<Translator
         clearTimeout(headersTimer);
       }
       idle.touch();
-      const { response, sent, body } = asked;
+      const { response, model, sent, body } = asked;
       const status = response.statusCode ?? 0;
       if (status < 200 || status >= 300) return send(res, refusalOf(response, status, body));
       if (!isStream(response)) {
@@ -369,6 +411,7 @@ export async function startTranslator(options: StartOptions): Promise<Translator
         requestChars: sent,
         maxCallBytes: limits.callBytes,
         maxAnswerBytes: limits.answerBytes,
+        onReasoning: (field) => gaveReasoning.set(model, field),
       });
       if (!wantsStream) {
         const collected = await collectMessage(events);

@@ -3,6 +3,7 @@ import { connect, createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startTranslator, TranslatorRefused, type StartOptions, type Translator } from '../../src/translator/index.js';
+import { toOpenAI } from '../../src/translator/request.js';
 import { startFakeGateway, type FakeGateway } from '../fakes/openai-gateway.js';
 
 // ADR 0019, step 3: the local server. A fake OpenAI gateway on loopback, a fake key, no network outside this machine.
@@ -226,6 +227,128 @@ describe('the request it sends to the gateway', () => {
     expect(res.status).toBe(502);
     expect(await errorOf(res)).toMatchObject({ type: 'api_error' });
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('the reasoning, sent back to a gateway that asks for it (ADR 0019, section 5)', () => {
+  const THOUGHT = 'I need the file.';
+  /** A second turn: the model reasoned, called a tool, and has its result. The signed blocks are Claude's. */
+  const history = (marker: string, { thinking = THOUGHT, model = 'nemo' } = {}) =>
+    JSON.stringify({
+      model,
+      stream: true,
+      messages: [
+        { role: 'user', content: marker },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'thinking', thinking: 'SIGNED-BY-CLAUDE', signature: 'sig' },
+            { type: 'redacted_thinking', data: 'REDACTED' },
+            { type: 'thinking', thinking, signature: '' },
+            { type: 'tool_use', id: 't1', name: 'Bash', input: {} },
+          ],
+        },
+        { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'done' }] },
+      ],
+    });
+  /** What the reasoning went as in each request the gateway got: the name and the text, or nothing. */
+  const sentAs = () =>
+    gateway.requests.map((seen) => {
+      const messages = (JSON.parse(seen.body) as { messages: Record<string, unknown>[] }).messages;
+      return messages.flatMap((message) => ['reasoning_content', 'reasoning'].filter((name) => name in message).map((name) => `${name}: ${String(message[name])}`)).join();
+    });
+  const offSent = () => gateway.requests.map((seen) => seen.body.includes('"enable_thinking":false'));
+  const done = async (res: Response) => expect([res.status, (await events(res)).at(-1)?.type]).toEqual([200, 'message_stop']);
+
+  it.each([
+    ['NEEDSCONTENT', 'reasoning_content'],
+    ['NEEDSCONTENT422', 'reasoning_content'],
+    ['NEEDSPLAIN', 'reasoning'],
+  ])('is asked once more with it after a refusal that names it, and then sends it at once (%s)', async (marker, name) => {
+    const t = await start({ thinking: undefined });
+    await done(await post(t, history(marker)));
+    await done(await post(t, history(marker)));
+    expect(sentAs()).toEqual(['', `${name}: ${THOUGHT}`, `${name}: ${THOUGHT}`]);
+    for (const seen of gateway.requests) expect(seen.body).not.toMatch(/SIGNED-BY-CLAUDE|REDACTED|signature/);
+  });
+
+  it('takes the name the refusal says, before the one the answers gave', async () => {
+    const t = await start({ thinking: undefined });
+    await done(await post(t, bodyOf('SPEAKSPLAIN')));
+    await done(await post(t, history('NEEDSCONTENT')));
+    expect(sentAs().at(-1)).toBe(`reasoning_content: ${THOUGHT}`);
+  });
+
+  it('takes the name the answers gave, when the refusal says neither', async () => {
+    const t = await start({ thinking: undefined });
+    await done(await post(t, bodyOf('SPEAKSCONTENT')));
+    await done(await post(t, history('VAGUE')));
+    expect(sentAs().at(-1)).toBe(`reasoning_content: ${THOUGHT}`);
+  });
+
+  it('keeps it for the model that asked, and no other', async () => {
+    const t = await start({ thinking: undefined, models: ['nemo', 'fast'] });
+    await done(await post(t, history('NEEDSCONTENT')));
+    await done(await post(t, history('OKAY', { model: 'fast' })));
+    await done(await post(t, history('OKAY')));
+    expect(sentAs()).toEqual(['', `reasoning_content: ${THOUGHT}`, '', `reasoning_content: ${THOUGHT}`]);
+  });
+
+  it('sends a gateway that never refuses the same bytes as with no reasoning in the history', async () => {
+    const t = await start({ thinking: undefined });
+    await done(await post(t, history('SPEAKSCONTENT')));
+    await done(await post(t, history('SPEAKSCONTENT')));
+    const plain = JSON.stringify(toOpenAI(JSON.parse(history('SPEAKSCONTENT')), { model: 'nemo', models: ['nemo'] }));
+    expect(gateway.requests.map((seen) => seen.body)).toEqual([plain, plain]);
+    expect(plain).not.toContain(THOUGHT);
+  });
+
+  it.each([
+    ['does not name it', 'R400', THOUGHT],
+    ['names another field that begins the same', 'EFFORT', THOUGHT],
+    ['finds none to send', 'NEEDSCONTENT', ''],
+  ])('asks only once when the refusal %s', async (_what, marker, thinking) => {
+    const t = await start({ thinking: undefined });
+    expect((await post(t, history(marker, { thinking }))).status).toBe(400);
+    expect(gateway.requests).toHaveLength(1);
+  });
+
+  it('takes a context that is too long as that, whatever the body names', async () => {
+    const res = await post(await start({ thinking: undefined }), history('CTXREASON'));
+    expect(await errorOf(res)).toMatchObject({ message: 'Prompt is too long' });
+    expect(gateway.requests).toHaveLength(1);
+  });
+
+  it('reports a second refusal as the first would have been, and keeps nothing', async () => {
+    const t = await start({ thinking: undefined });
+    for (let turn = 0; turn < 2; turn++) {
+      const res = await post(t, history('NEVERENOUGH'));
+      expect(res.status).toBe(400);
+      expect(await errorOf(res)).toMatchObject({ type: 'invalid_request_error', message: 'The gateway refused the request.' });
+    }
+    expect(sentAs()).toEqual(['', `reasoning_content: ${THOUGHT}`, '', `reasoning_content: ${THOUGHT}`]);
+  });
+
+  it('is never sent while the field that turns reasoning off is', async () => {
+    const t = await start({ thinking: false });
+    expect((await post(t, history('NEEDSCONTENT'))).status).toBe(400);
+    expect(sentAs()).toEqual(['']);
+    expect(offSent()).toEqual([true]);
+  });
+
+  it('is sent once the gateway refused the field that turns reasoning off: the model reasons anyway', async () => {
+    const t = await start({ thinking: false });
+    await done(await post(t, history('NOFIELD NEEDSCONTENT')));
+    await done(await post(t, history('NOFIELD NEEDSCONTENT')));
+    expect(offSent()).toEqual([true, false, false, false]);
+    expect(sentAs()).toEqual(['', '', `reasoning_content: ${THOUGHT}`, `reasoning_content: ${THOUGHT}`]);
+    expect(t.offRefused()).toBe(true);
+  });
+
+  it('estimates the input from the request that was answered', async () => {
+    const res = await post(await start({ thinking: undefined }), history('NEEDSCONTENT NOUSAGE'));
+    const delta = (await events(res)).find((event) => event.type === 'message_delta') as { usage: { input_tokens: number } } | undefined;
+    expect(delta?.usage.input_tokens).toBe(Math.ceil(gateway.requests.at(-1)!.body.length / 4));
   });
 });
 

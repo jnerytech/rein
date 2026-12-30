@@ -140,6 +140,12 @@ describe('text and thinking', () => {
     expect(events.find((e) => e.type === 'content_block_delta')).toMatchObject({ delta: { type: 'thinking_delta', thinking: 'let me ' } });
   });
 
+  it('tells the name the gateway gives the reasoning', async () => {
+    const names: string[] = [];
+    await ok([chunk({ reasoning_content: 'a' }), chunk({ reasoning: 'b' }), chunk({ content: 'c' }), chunk({ reasoning_content: '' }), chunk({}, 'stop'), '[DONE]'], { onReasoning: (name) => names.push(name) });
+    expect(names).toEqual(['reasoning_content', 'reasoning']);
+  });
+
   it('allows reasoning with no text', async () => {
     const events = await ok([chunk({ reasoning_content: 'hmm' }), chunk({}, 'stop'), '[DONE]']);
     expect(types(events)).toEqual(['message_start', 'start:thinking', 'content_block_delta', 'content_block_stop', 'message_delta', 'message_stop']);
