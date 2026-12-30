@@ -310,13 +310,13 @@ export async function startTranslator(options: StartOptions): Promise<Translator
 
   const sendsOff = (way: Way): boolean => options.thinking === false && !way.without;
 
-  /** The name the reasoning goes under in this try, if it goes: never together with `off`. */
-  const fieldOf = (model: string, way: Way): ReasoningField | undefined => way.field ?? (sendsOff(way) ? undefined : takesReasoning.get(model));
-
-  /** How to ask once more after a refusal with `body`: without the field that turns reasoning off, or with the reasoning. */
-  const nextWay = (parsed: unknown, model: string, way: Way, body: string): Way | undefined => {
+  /**
+   * How to ask once more after a refusal with `body`: without the field that turns reasoning off, or with the reasoning. `sent` is the
+   * name the refused request gave it: what is kept may have changed since, by another request of the same model.
+   */
+  const nextWay = (parsed: unknown, model: string, way: Way, sent: ReasoningField | undefined, body: string): Way | undefined => {
     if (sendsOff(way)) return THINKING_FIELD.test(body) ? { ...way, without: true } : undefined;
-    if (fieldOf(model, way) !== undefined) return undefined;
+    if (sent !== undefined) return undefined;
     const field = reasoningWanted(parsed, model, body);
     return field && { ...way, field };
   };
@@ -333,12 +333,14 @@ export async function startTranslator(options: StartOptions): Promise<Translator
    */
   const ask = async (parsed: unknown, signal: AbortSignal, way: Way): Promise<Asked> => {
     const model = modelOf(parsed, options);
-    const asked = toOpenAI(parsed, options, fieldOf(model, way));
+    // Never together with `off`.
+    const reasoning = way.field ?? (sendsOff(way) ? undefined : takesReasoning.get(model));
+    const asked = toOpenAI(parsed, options, reasoning);
     if (options.thinking === false && way.without) delete asked.chat_template_kwargs;
     const text = JSON.stringify(asked);
     const response = await callGateway(text, signal);
     const body = REFUSES_FIELD.has(response.statusCode ?? 0) ? await prefixOf(response, 64 * 1024) : '';
-    const next = nextWay(parsed, model, way, body);
+    const next = nextWay(parsed, model, way, reasoning, body);
     if (!next) return { response, model, sent: text.length, body };
     const again = await ask(parsed, signal, next);
     const status = again.response.statusCode ?? 0;

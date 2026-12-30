@@ -345,6 +345,16 @@ describe('the reasoning, sent back to a gateway that asks for it (ADR 0019, sect
     expect(t.offRefused()).toBe(true);
   });
 
+  it('is asked once more also when another request of the model got it kept in the meantime', async () => {
+    const t = await start({ thinking: undefined });
+    const late = post(t, history('HELD'));
+    await until(() => gateway.requests.length === 1);
+    await done(await post(t, history('NEEDSCONTENT')));
+    await done(await post(t, bodyOf('RELEASE')));
+    await done(await late);
+    expect(sentAs().at(-1)).toBe(`reasoning_content: ${THOUGHT}`);
+  });
+
   it('estimates the input from the request that was answered', async () => {
     const res = await post(await start({ thinking: undefined }), history('NEEDSCONTENT NOUSAGE'));
     const delta = (await events(res)).find((event) => event.type === 'message_delta') as { usage: { input_tokens: number } } | undefined;

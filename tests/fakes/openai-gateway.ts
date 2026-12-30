@@ -51,6 +51,8 @@ const call = (args: string): string => chunk({ tool_calls: [{ index: 0, id: 'cal
 export async function startFakeGateway(): Promise<FakeGateway> {
   const requests: Seen[] = [];
   let open = 0;
+  /** A refusal that waits for the request that releases it. */
+  let held: (() => void) | undefined;
   const server = createServer((req, res) => {
     const parts: Buffer[] = [];
     req.on('data', (piece: Buffer) => parts.push(piece));
@@ -76,6 +78,8 @@ export async function startFakeGateway(): Promise<FakeGateway> {
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: { message: 'SECRET-ECHO', ...error } }));
       };
+      if (mode('HELD') && lacks('reasoning_content')) return void (held = () => refuse(400, { message: 'SECRET-ECHO reasoning_content' }));
+      if (mode('RELEASE')) held?.();
       if (mode('NEEDSCONTENT') && lacks('reasoning_content')) return refuse(mode('NEEDSCONTENT422') ? 422 : 400, { message: 'SECRET-ECHO The `reasoning_content` in the thinking mode must be passed back to the API.' });
       if (mode('NEEDSPLAIN') && lacks('reasoning')) return refuse(400, { message: 'SECRET-ECHO reasoning is missing in an assistant message' });
       // Wants `reasoning_content`, and names it only as the reasoning.
