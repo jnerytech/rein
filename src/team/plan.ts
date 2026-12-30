@@ -7,6 +7,7 @@ import { formatCommand, inFolder, terminalShell, withEnv } from '../command.js';
 import { plain, shellQuote } from '../fs-util.js';
 import { contextRoot } from '../locations.js';
 import { specsTracked } from '../project.js';
+import { started } from '../start-notice.js';
 import { isRepoBoardDir, isRepoRunDir, isRepoSpecsDir, prepareBoardDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
 import { renderBoard, templateWarning } from '../templates.js';
 import type { HostSpec, SessionHost } from './host.js';
@@ -445,6 +446,8 @@ function openInTmux(step: StepOf<'open-lead'>, progress: Progress, ports: TeamPo
     undo(progress, ports);
     throw err;
   }
+  // What the start said counts as said from here: this terminal may stay attached for days, or be closed there.
+  started();
   const code = openLead(step, ports);
   if (code !== 0) process.exitCode = code;
 }

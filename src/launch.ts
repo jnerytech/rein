@@ -616,7 +616,8 @@ function isolationMessages(session: RepoOnlySession, { cwd, env, lang, quiet, ty
   const english = textsFor('en');
   const news = newsOf(cwd, env, { lines: linesIn(english) ?? [], guards: session.guardNames });
   if (!news) return whole();
-  const gone = namedSome(texts, news.gone);
+  // One they chose is named by its own line.
+  const gone = namedSome(texts, news.gone.filter((name) => !session.goneChosen.includes(name)));
   const fresh = [
     ...(linesIn(texts) ?? []).filter((_, i) => news.lines[i]),
     ...(gone === undefined ? [] : [texts.repoOnly.guardsGone(gone)]),

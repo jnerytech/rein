@@ -566,6 +566,8 @@ export interface RepoOnlySession {
   guardProblems: (t: MenuTexts) => { full: string[]; short: string[] };
   /** The names of the person's guards that come into the session, working or not. */
   guardNames: string[];
+  /** What they chose for this project that is no longer there, which `said` and `lines` name. */
+  goneChosen: string[];
   /** Plugin folders of the person's to give the session: plugins of their skills folder, and their copies for this project. */
   pluginFolders: string[];
   /** The repository's MCP servers, as `.mcp.json` was read this once: those in state `pass` are the ones to pass. Without those `ownServers` takes the place of. */
@@ -768,7 +770,7 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
   const settings = added(passed.settings, guards.settings);
   const brokenGuards = (t: MenuTexts): string | undefined => namedSome(t, guards.broken.map(({ name }) => name), guards.unsure);
   const ofTheUser = holdsText(Object.fromEntries(Object.entries(settings).filter(([key]) => !PLAIN_NAMES.has(key))));
-  const session = { settings: added(settings, keepOut), ofTheUser, memoryHook, brokenGuards, guardProblems, guardNames };
+  const session = { settings: added(settings, keepOut), ofTheUser, memoryHook, brokenGuards, guardProblems, guardNames, goneChosen: brought.gone };
   return { ...session, pluginFolders: [...guards.folders, ...brought.folders], servers, ownServers: sorted.own, leftOutServers, said, lines };
 }
 

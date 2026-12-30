@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bringDir } from '../src/bring.js';
+import { foundFor } from '../src/bring-found.js';
 import { openGuided } from '../src/context-session.js';
 import { prepare, repoOnlyTeamMessages } from '../src/launch.js';
 import { textsFor } from '../src/menu-texts.js';
@@ -117,6 +118,18 @@ describe('a start at a terminal', () => {
     user({});
     // A hook is named by its program, never by its arguments, where a key can be.
     expect(start()).toContain(t.guardsGone('PreToolUse (Bash): echo'));
+    expect(start()).toBe(LINE);
+  });
+
+  it('names a guard they chose that is gone once, not twice', () => {
+    user({ hooks: WORKS });
+    const found = foundFor(repo, process.env);
+    found.add(found.things.find((thing) => thing.kind === 'hook')!);
+    start();
+    user({});
+    const gone = start();
+    expect(gone).toContain(t.broughtGone('PreToolUse (Bash): echo'));
+    expect(gone).not.toContain(t.guardsGone('PreToolUse (Bash): echo'));
     expect(start()).toBe(LINE);
   });
 

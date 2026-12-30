@@ -1,7 +1,8 @@
 /** What an isolated team reads (ADR 0028): a marked file in every layer, and only the repository's arrives. */
-import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bringDir } from '../../src/bring.js';
 import { hooksBlock } from '../../src/claude-settings.js';
 import { contextInUse, openProject } from '../../src/context-command.js';
 import { setProjectIsolated } from '../../src/isolation.js';
@@ -247,6 +248,24 @@ describe('the start of an isolated team', () => {
       expect(next).not.toContain('Your own setup is left out');
       expect(next).not.toContain('New since your last start');
       expect(next).toContain('Guards of yours that do NOT work here: PreToolUse (Bash)');
+    } finally {
+      [process.stdin.isTTY, process.stderr.isTTY] = tty;
+    }
+  });
+
+  it('counts a start as said before this terminal goes into tmux, where it may be closed', () => {
+    const tty = [process.stdin.isTTY, process.stderr.isTTY] as const;
+    [process.stdin.isTTY, process.stderr.isTTY] = [true, true];
+    try {
+      const t = place(HOOK);
+      vi.spyOn(t.ports.host, 'isThisPane').mockReturnValue(false);
+      let kept: boolean | undefined;
+      vi.spyOn(t.ports.host, 'attach').mockImplementation(() => {
+        kept = existsSync(join(bringDir(t.cwd, t.ports.env), 'said.json'));
+        return 0;
+      });
+      startTeam({ ...teamFromPersonas(['developer']), lang: 'en', repoOnly: true }, 'team', t.catalog, { cwd: t.cwd, interactive: true }, t.ports);
+      expect(kept).toBe(true);
     } finally {
       [process.stdin.isTTY, process.stderr.isTTY] = tty;
     }
