@@ -41,6 +41,20 @@ Um `CLAUDE.md`, um `AGENTS.md` ou regras numa pasta acima do projeto também fic
 As personas que vêm com o rein, o hub e as ferramentas de equipe funcionam como sempre. O quadro, as specs, as pesquisas e
 os registros de decisão do projeto também, mesmo quando o projeto os guarda fora do repositório.
 
+## O que o Claude Code acrescenta por conta própria
+
+O isolamento é sobre a sua própria configuração. O Claude Code ainda acrescenta dois servidores dele, que não são os seus
+conectores nem os seus plugins, então uma sessão isolada os recebe:
+
+| Servidor | Quando entra | O que ele pode fazer | Desligue com |
+|---|---|---|---|
+| `claude-artifacts` | Você está logado no claude.ai | Ler, publicar e apagar os artifacts da sua conta | `"enableArtifact": false` nas suas configurações, ou `CLAUDE_CODE_DISABLE_ARTIFACT=1` |
+| `ide` | Você roda no terminal do VS Code ou do JetBrains | Rodar código e ler diagnósticos no editor | `CLAUDE_CODE_AUTO_CONNECT_IDE=false`, ou `"deniedMcpServers": [{ "serverName": "ide" }]` |
+
+- Os valores acima só desligam um recurso, então o rein os repassa das suas configurações para uma sessão isolada, como faz
+  com as suas proteções. Um valor que liga um recurso não é repassado: um repositório não consegue ligá-lo de volta.
+- `--strict-mcp-config` não tira o `claude-artifacts`, e `disableClaudeAiConnectors` também não; as chaves acima tiram.
+
 ## Responder ao primeiro início num projeto
 
 No primeiro início de uma sessão ou equipe num projeto, num terminal, o rein mostra uma tela: as suas proteções, o que os
@@ -171,7 +185,8 @@ ligadas, e o início diz quais são.
 
 ## Usar um conector ou o servidor de um plugin
 
-**Os conectores da sua conta do claude.ai e os servidores MCP dentro de um plugin nunca entram numa sessão isolada.** Um
+**Os conectores da sua conta do claude.ai e os servidores MCP dentro de um plugin nunca entram numa sessão isolada** (os
+servidores `claude-artifacts` e `ide` do próprio Claude Code não são esses; veja [O que o Claude Code acrescenta por conta própria](#o-que-o-claude-code-acrescenta-por-conta-própria)). Um
 plugin que você traz continua com as skills, os agentes e os hooks dele. Quando uma sessão precisa de um desses serviços:
 
 | Do que você precisa | O que fazer |

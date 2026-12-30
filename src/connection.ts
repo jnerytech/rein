@@ -249,12 +249,15 @@ export const PROVIDER_SWITCHES = [
 /** The other `CLAUDE_CODE_USE_*` switches Claude Code has, which do not change the account. */
 export const HARMLESS_SWITCHES = ['CLAUDE_CODE_USE_CCR_V2', 'CLAUDE_CODE_USE_COWORK_PLUGINS', 'CLAUDE_CODE_USE_NATIVE_FILE_SEARCH', 'CLAUDE_CODE_USE_POWERSHELL_TOOL'];
 const SWITCH_ON = /^\s*(1|true|yes|on)\s*$/i;
+const SWITCH_OFF = /^\s*(0|false|no|off)\s*$/i;
+/** Whether a value Claude Code reads as text (`1`, `true` are on; `0`, `false` are off) turns a switch on, or off; `undefined` is neither. */
+export const isSwitchOn = (value: unknown): boolean => value !== undefined && SWITCH_ON.test(String(value));
+export const isSwitchOff = (value: unknown): boolean => value !== undefined && SWITCH_OFF.test(String(value));
 /** Whether the `env` of a settings file turns `name` on: Claude Code reads the value as text (`1`, `true` and `[1]` are on; `0`, `false`, `null` and `[]` are not). */
 export function switchedOn(settings: Record<string, unknown>, name: string): boolean {
   const env = settings.env;
   if (typeof env !== 'object' || env === null || Array.isArray(env)) return false;
-  const value = (env as Record<string, unknown>)[name];
-  return value !== undefined && SWITCH_ON.test(String(value));
+  return isSwitchOn((env as Record<string, unknown>)[name]);
 }
 
 /**

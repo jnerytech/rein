@@ -41,6 +41,20 @@ A `CLAUDE.md`, an `AGENTS.md` or rules in a folder above the project stay out to
 rein's built-in personas, the hub and the team tools work as usual. So do the project's board, specs, research and decision
 records, also when the project keeps them outside the repository.
 
+## What Claude Code adds on its own
+
+The isolation is about your own setup. Claude Code still adds two servers of its own, which are not your connectors or your
+plugins, so an isolated session gets them:
+
+| Server | When it comes in | What it can do | Turn it off with |
+|---|---|---|---|
+| `claude-artifacts` | You are logged in to claude.ai | Read, publish and delete the artifacts of your account | `"enableArtifact": false` in your settings, or `CLAUDE_CODE_DISABLE_ARTIFACT=1` |
+| `ide` | You run in the terminal of VS Code or JetBrains | Run code and read diagnostics in the editor | `CLAUDE_CODE_AUTO_CONNECT_IDE=false`, or `"deniedMcpServers": [{ "serverName": "ide" }]` |
+
+- The values above only turn a feature off, so rein passes them from your own settings into an isolated session as it does your
+  guards. A value that turns one on is not passed: a repository cannot switch it back on.
+- `--strict-mcp-config` does not remove `claude-artifacts`, and `disableClaudeAiConnectors` does not either; the switches above do.
+
 ## Answer the first start in a project
 
 The first time you start a session or a team in a project, in a terminal, rein shows one screen: your guards, what the
@@ -167,7 +181,8 @@ start names them.
 
 ## Use a connector or the server of a plugin
 
-**The connectors of your claude.ai account and the MCP servers inside a plugin never come into an isolated session.** A
+**The connectors of your claude.ai account and the MCP servers inside a plugin never come into an isolated session** (Claude
+Code's own `claude-artifacts` and `ide` servers are not these; see [What Claude Code adds on its own](#what-claude-code-adds-on-its-own)). A
 plugin you bring keeps its skills, agents and hooks. When a session needs one of these services:
 
 | What you need | What to do |

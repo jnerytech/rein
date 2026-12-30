@@ -98,6 +98,16 @@ describe('what an isolated session is given of the user\'s files', () => {
     expect(passedSettings([user(loose)]).settings).toEqual({ permissions: {} });
   });
 
+  it('turns Claude Code\'s artifacts off where the person did, and never on', () => {
+    // enableArtifact: false and disableArtifact: true only restrict, so they pass and keep claude-artifacts out of the isolated session.
+    const off = { enableArtifact: false, disableArtifact: true };
+    for (const file of [user(off), local(off), local(off, 'doubt')]) expect(passedSettings([file], [{ enableArtifact: true }]).settings).toEqual(off);
+    // The values that turn it on take back nothing: they are dropped.
+    const on = passedSettings([user({ enableArtifact: true, disableArtifact: false })]);
+    expect(on.settings).toEqual({});
+    expect(on.leftOut).toEqual(['enableArtifact', 'disableArtifact']);
+  });
+
   it('passes no key for its name alone', () => {
     const settings = JSON.parse('{"constructor":1,"toString":2,"__proto__":{"a":1},"permissions":{"constructor":1}}') as object;
     const passed = passedSettings([user(settings)]);
@@ -194,6 +204,17 @@ describe('what an isolated session is given of the user\'s files', () => {
     const passed = passedSettings([local({ env: off })]);
     expect(passed.settings).toEqual({});
     expect(passed.leftOut).toEqual(Object.keys(off).map((name) => `env.${name}`));
+  });
+
+  it('passes the switches that turn a Claude Code feature off, from any of the user\'s files, with the value that does', () => {
+    // CLAUDE_CODE_DISABLE_ARTIFACT turns artifacts off when on; CLAUDE_CODE_AUTO_CONNECT_IDE turns the editor's ide server off when false.
+    const env = { CLAUDE_CODE_DISABLE_ARTIFACT: '1', CLAUDE_CODE_AUTO_CONNECT_IDE: false };
+    for (const file of [user({ env }), local({ env }), local({ env }, 'doubt')]) expect(passedSettings([file]).settings).toEqual({ env });
+    // The other value of each takes nothing back, so it is dropped.
+    const on = { CLAUDE_CODE_DISABLE_ARTIFACT: '0', CLAUDE_CODE_AUTO_CONNECT_IDE: 'true' };
+    const passed = passedSettings([user({ env: on })]);
+    expect(passed.settings).toEqual({});
+    expect(passed.leftOut).toEqual(Object.keys(on).map((name) => `env.${name}`));
   });
 
   it.each(['allowedHttpHookUrls', 'httpHookAllowedEnvVars'])('takes the %s of a file in doubt only when the user has none', (key) => {
