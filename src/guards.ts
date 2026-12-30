@@ -8,7 +8,8 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { isAccountVar } from './connection.js';
 import { isUnder } from './file-place.js';
-import { KEYS, safeRead } from './fs-util.js';
+import { safeRead } from './fs-util.js';
+import { commandWord, isSafeWord, shortWord } from './guard-names.js';
 import { physical } from './locations.js';
 import { oneLine } from './notes.js';
 import type { OwnFile } from './repo-only.js';
@@ -63,6 +64,8 @@ export interface OwnThing {
   kind: 'hook' | 'plugin';
   /** What the list finds it by: the event and the program of a hook, `name@marketplace` of a plugin. */
   name: string;
+  /** Of a hook: the script or program it is shown by (`guard-names.ts`). */
+  shown?: string;
   /** What a plugin says of itself. */
   about: string;
   /** The file or folder it is in; '' when rein cannot tell. */
@@ -138,11 +141,9 @@ function missingProgram({ type, command }: Json): string | undefined {
 }
 
 const WORD = /"([^"]*)"|'([^']*)'|[^\s;|&<>()"']+/g;
-/** A word that names a program or a script, and holds no value set in it. */
-const NAMES_A_FILE = /^[\w@%+:,./~${}\\ -]+$/;
 const RUNS_A_SCRIPT = /^(?:sh|bash|zsh|dash|node|bun|deno|python[\d.]*|ruby|perl|php|pwsh|powershell)$/;
 
-/** What a hook runs, with none of its arguments, where a key can be: the program, or the script a known program runs. */
+/** What the list finds a hook by, after its event: the program, or the script a known program runs, with none of its arguments. */
 function ranBy({ type, command, server, url }: Json): string {
   if (type === 'mcp_tool') return String(server);
   if (type === 'http') return URL.canParse(String(url)) ? new URL(String(url)).host : 'http';
@@ -150,21 +151,49 @@ function ranBy({ type, command, server, url }: Json): string {
   const [first = '', second = ''] = [...command.matchAll(WORD)].slice(0, 2).map(([word, double, single]) => double ?? single ?? word);
   const isScript = RUNS_A_SCRIPT.test(first) && /[\\/]|(?:\.\w+$)/.test(second) && !second.startsWith('-');
   const word = isScript ? second : first;
-  return NAMES_A_FILE.test(word) && !KEYS.some((key) => key.test(word)) ? word : 'command';
+  // As saved lists have it: `guard-names.ts` says how it is shown.
+  return isSafeWord(word) && !/[()]/.test(word) ? word : 'command';
+}
+
+/** What a hook runs, the same for every event it is on. */
+const commandOf = ({ type, command, args, server, tool, url, prompt }: Json): string => JSON.stringify([type, command, args, server, tool, url, prompt]) ?? '';
+
+/** The whole word a hook is shown by, with no argument. */
+function shownWord(hook: Json): string {
+  if (hook.type === 'command' && typeof hook.command === 'string') return commandWord(hook.command, hook.args);
+  const tool = hook.type === 'mcp_tool' && typeof hook.tool === 'string' && isSafeWord(hook.tool) ? `.${hook.tool}` : '';
+  return `${ranBy(hook)}${tool}`;
+}
+
+/** The name each command of `hooks` is shown by: its script or program, with its folder, or a number, where two would share one. */
+function shownCommands(hooks: readonly Json[]): Map<string, string> {
+  const words = new Map(hooks.map((hook) => [commandOf(hook), oneLine(shownWord(hook))]));
+  const names = new Map<string, string>();
+  const taken = new Map<string, number>();
+  for (const [short, same] of Map.groupBy(words, ([, word]) => shortWord(word))) {
+    for (const [command, word] of same) {
+      const longer = same.length === 1 ? short : word.split(/[\\/]/).filter(Boolean).slice(-2).join('/');
+      const count = (taken.get(longer) ?? 0) + 1;
+      taken.set(longer, count);
+      names.set(command, count === 1 ? longer : `${longer} #${count}`);
+    }
+  }
+  return names;
 }
 
 /** The person's hooks, each with a name of its own: the second of the same name is `… #2`. */
 function hookThings(files: readonly OwnFile[]): (HookEntry & { thing: OwnThing })[] {
   const seen = new Map<string, number>();
-  return files.flatMap(({ file, settings }) =>
-    hookEntries(settings.hooks).filter(({ event }) => event !== SCREEN_EVENT).map((entry) => {
+  const found = files.flatMap(({ file, settings }) => hookEntries(settings.hooks).filter(({ event }) => event !== SCREEN_EVENT).map((entry) => ({ file, entry })));
+  const shown = shownCommands(found.map(({ entry }) => entry.hook));
+  return found.map(({ file, entry }) => {
       const { event, label, hook } = entry;
       const name = oneLine(`${label}: ${ranBy(hook)}`);
       const count = (seen.get(name) ?? 0) + 1;
       seen.set(name, count);
-      const thing: OwnThing = { kind: 'hook', name: count === 1 ? name : `${name} #${count}`, about: '', from: file, isGuard: isGuardEvent(event), hash: hashOf([label, hook]) };
-      return { ...entry, thing };
-    }));
+      const thing: OwnThing = { kind: 'hook', name: count === 1 ? name : `${name} #${count}`, shown: shown.get(commandOf(hook))!, about: '', from: file, isGuard: isGuardEvent(event), hash: hashOf([label, hook]) };
+    return { ...entry, thing };
+  });
 }
 
 /** The hooks of one file as they pass: those of `chosen`, and those that change the screen alone. */
@@ -210,28 +239,27 @@ function isLimited({ type, url, allowedEnvVars }: Json, limits: readonly Json[] 
 }
 
 /** Why a hook would not work. A call to a server that stays out does nothing. */
-function brokenHook(hook: Json, { servers, limits }: Choice): { why: BrokenWhy; what: string } | undefined {
-  if (hook.type === 'mcp_tool') return servers.has(String(hook.server)) ? undefined : { why: 'server', what: String(hook.server) };
-  if (isLimited(hook, limits)) return { why: 'limited', what: ranBy(hook) };
-  const program = missingProgram(hook);
-  return program === undefined ? undefined : { why: 'program', what: program };
+function brokenHook(hook: Json, { servers, limits }: Choice): BrokenWhy | undefined {
+  if (hook.type === 'mcp_tool') return servers.has(String(hook.server)) ? undefined : 'server';
+  if (isLimited(hook, limits)) return 'limited';
+  return missingProgram(hook) === undefined ? undefined : 'program';
 }
 
 /** Sorts the hooks into those that work and those that do not, and gives those that pass. */
 function judgeHooks(files: readonly OwnFile[], guards: Guards, choice: Choice): Set<Json> {
-  const judged = hookThings(files).map(({ label, hook, thing }) => {
+  const judged = hookThings(files).map(({ hook, thing }) => {
     const broken = brokenHook(hook, choice);
-    return { label, hook, broken, thing: { ...thing, ...(broken ? { why: broken.why } : {}) } };
+    return { hook, broken, thing: { ...thing, ...(broken ? { why: broken } : {}) } };
   });
   guards.things.push(...judged.map(({ thing }) => thing));
   const chosen = judged.filter(({ thing }) => choice.comesIn(thing));
   const guarding = judged.filter(({ thing }) => thing.isGuard);
   guards.moreHooksOut = guarding.length - chosen.length;
-  for (const { label, broken } of chosen.filter(({ thing }) => thing.isGuard)) {
-    if (broken) guards.broken.push({ name: `${label}, ${broken.what}`, why: broken.why });
-    else guards.on.push(label);
+  for (const { broken, thing } of chosen.filter(({ thing }) => thing.isGuard)) {
+    if (broken) guards.broken.push({ name: thing.name, why: broken });
+    else guards.on.push(thing.name);
   }
-  return new Set(chosen.filter(({ broken }) => broken?.why !== 'server').map(({ hook }) => hook));
+  return new Set(chosen.filter(({ broken }) => broken !== 'server').map(({ hook }) => hook));
 }
 
 // ---- Plugins ----

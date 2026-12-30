@@ -8,6 +8,7 @@ import { basename } from 'node:path';
 import { answerLanguage } from '../answer-language.js';
 import { saidOf } from '../bring-command.js';
 import { filesOf, personalOf } from '../bring-draft.js';
+import { shownAs, whenOf } from '../guard-names.js';
 import { askBeforeLines, checkText, personaLines } from '../context-review.js';
 import { shownOps } from '../context-view.js';
 import { UsageError } from '../errors.js';
@@ -139,7 +140,8 @@ function brokenGuards({ cwd, env }: PlanWorld, texts: MenuTexts): string | undef
 function bringingLines(one: Bringing, t: Texts, texts: MenuTexts, cwd: string): string[] {
   const { thing } = one;
   const from = thing.from ? [t.bring.from(plain(tildePath(thing.from, homedir())))] : [];
-  const lines = [...indented('  ', [`${thing.kind} ${plain(thing.name)}: ${saidOf(thing, texts, false)}`, ...from].join(', '))];
+  const said = [whenOf(texts, [thing.name]), saidOf(thing, texts, false)].filter(Boolean).join('; ');
+  const lines = [...indented('  ', [`${thing.kind} ${plain(shownAs(thing))}: ${said}`, ...from].join(', '))];
   if (one.for === 'everyone' && one.to !== undefined) lines.push(...indented('    ', t.bring.everyone(pathOf(one.to, cwd))));
   if (one.dropped.length) lines.push(...indented('    ', texts.bring.draft.dropped(one.dropped.map(plain).join(', '))));
   if (one.left?.length) lines.push(...indented('    ', texts.bring.draft.left(one.left.map(plain).join(', '))));
@@ -167,12 +169,17 @@ function bringLines({ bring }: Preview, t: Texts, texts: MenuTexts, cwd: string)
 }
 
 /** What of it gives reach: what stops protecting, what passes, and what others get. */
-function bringPower({ bring }: Preview, t: Texts, cwd: string): string[] {
+function bringPower({ bring }: Preview, t: Texts, texts: MenuTexts, cwd: string): string[] {
   if (!bring) return [];
   const passes = bring.variables.length && bring.entries.some(({ kind }) => kind === 'hook' || kind === 'plugin');
   const shared = bring.entries.flatMap(({ for: who, to }) => (who === 'everyone' && to !== undefined ? [pathOf(to, cwd)] : []));
   return [
-    ...bring.leftGuards.map((guard) => t.bring.leftGuard(`${guard.kind} ${plain(guard.name)}`)),
+    // By when it runs too, since the same script may come in for another moment.
+    ...bring.leftGuards.map((guard) => {
+      const when = whenOf(texts, [guard.name]);
+      const at = when ? ` (${when})` : '';
+      return t.bring.leftGuard(`${guard.kind} ${plain(shownAs(guard))}${at}`);
+    }),
     ...(passes ? [t.bring.variables(bring.variables.map(plain).join(', '))] : []),
     ...(shared.length ? [t.bring.inRepository(shared.join(', '))] : []),
   ];
@@ -237,7 +244,7 @@ function powerLines(preview: Preview, texts: MenuTexts, world: PlanWorld): strin
   if (team?.before !== undefined) lines.push(t.replacesTeam(pathOf(team.path, cwd)));
   if (team?.stays) lines.push(t.teamStays(tildePath(team.stays, homedir())));
   if (storage?.moves.length) lines.push(t.moves(storage.moves.length));
-  return [...bringPower(preview, t, cwd), ...lines].flatMap((line) => wrapped(`! ${line}`));
+  return [...bringPower(preview, t, texts, cwd), ...lines].flatMap((line) => wrapped(`! ${line}`));
 }
 
 const pathOf = (path: string, cwd: string): string => shown(checkoutRoot(cwd), path);

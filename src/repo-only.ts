@@ -3,6 +3,7 @@
  * the repository's settings only (`--setting-sources project`), so rein passes what a session needs of the user's two settings
  * files, by a closed list of keys, and names what it leaves. What restricts is kept in doubt, what permits is dropped in doubt.
  */
+import { namedGuards } from './guard-names.js';
 import { linkToOwnSetup } from './project-links.js';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -509,11 +510,11 @@ function leftOutLines({ leftOut, unsureLeftOut, otherHooks }: Passed, guards: Gu
 }
 
 /** What the start says of the person's guards: those that are on, those that do not work and why, and what the repository changes for them. */
-function guardLines({ on, broken, quiet, withoutServers, unsure, repositorySets, newVariables }: Guards, t: MenuTexts): string[] {
-  const names = namedSome(t, on);
+function guardLines({ on, broken, quiet, withoutServers, unsure, repositorySets, newVariables }: Guards, shown: ReadonlyMap<string, string>, t: MenuTexts): string[] {
+  const names = namedSome(t, namedGuards(t, on, shown));
   return [
     ...(names === undefined ? [] : [t.repoOnly.guardsOn(names)]),
-    ...[...Map.groupBy(broken, ({ why }) => why)].map(([why, some]) => t.repoOnly.guardBroken(namedSome(t, some.map(({ name }) => name))!, t.repoOnly.guardWhy[why])),
+    ...[...Map.groupBy(broken, ({ why }) => why)].map(([why, some]) => t.repoOnly.guardBroken(namedSome(t, namedGuards(t, some.map(({ name }) => name), shown))!, t.repoOnly.guardWhy[why])),
     ...(quiet.length > 0 ? [t.repoOnly.quietPlugins(namedSome(t, quiet)!)] : []),
     ...(withoutServers.length > 0 ? [t.repoOnly.pluginServersOut(namedSome(t, withoutServers)!)] : []),
     ...(unsure > 0 ? [t.repoOnly.guardsUnsure(unsure)] : []),
@@ -523,12 +524,13 @@ function guardLines({ on, broken, quiet, withoutServers, unsure, repositorySets,
 }
 
 /** What the start says of what the person brought. */
-function broughtLines({ names, broken, gone }: Brought, replaced: readonly string[], t: MenuTexts): string[] {
+function broughtLines({ names, broken, gone }: Brought, replaced: readonly string[], shown: ReadonlyMap<string, string>, t: MenuTexts): string[] {
+  const named = (some: readonly string[]): string => namedSome(t, namedGuards(t, some, shown))!;
   return [
-    ...(names.length > 0 ? [t.repoOnly.brought(namedSome(t, names)!)] : []),
+    ...(names.length > 0 ? [t.repoOnly.brought(named(names))] : []),
     ...(replaced.length > 0 ? [t.repoOnly.ownServerStands(namedServers(t, replaced)!)] : []),
-    ...[...Map.groupBy(broken, ({ why }) => why)].map(([why, some]) => t.repoOnly.broughtBroken(namedSome(t, some.map(({ name }) => name))!, t.repoOnly.guardWhy[why])),
-    ...(gone.length > 0 ? [t.repoOnly.broughtGone(namedSome(t, gone)!)] : []),
+    ...[...Map.groupBy(broken, ({ why }) => why)].map(([why, some]) => t.repoOnly.broughtBroken(named(some.map(({ name }) => name)), t.repoOnly.guardWhy[why])),
+    ...(gone.length > 0 ? [t.repoOnly.broughtGone(named(gone))] : []),
   ];
 }
 
@@ -582,6 +584,8 @@ export interface RepoOnlySession {
   guardProblems: (t: MenuTexts) => { full: string[]; short: string[] };
   /** The names of the person's guards that come into the session, working or not. */
   guardNames: string[];
+  /** Guards by their names on the list, as a line says them, whether or not they are still there. */
+  named: (t: MenuTexts, names: readonly string[]) => string | undefined;
   /** What they chose for this project that is no longer there, which `said` and `lines` name. */
   goneChosen: string[];
   /** Plugin folders of the person's to give the session: plugins of their skills folder, and their copies for this project. */
@@ -753,14 +757,15 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
   const servers = sorted.repository;
   const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
   const leftOutServers = (t: MenuTexts): string[] => (company ? [] : serverLines(t, false, servers.filter((server) => server.state !== 'pass')));
+  const shown = new Map(guards.things.flatMap((thing) => (thing.shown === undefined ? [] : [[thing.name, thing.shown] as const])));
   const facts = (t: MenuTexts, typed: readonly string[], flag: Json): string[] => {
     // Never cut: the end of a path is the file it names.
     const above = namedSome(t, textsAbove(checkout, claudeConfigDir(env)), 0, (path) => inLine(path));
     return [
       ...(above === undefined ? [] : [t.repoOnly.above(above)]),
       ...leftOutLines(passed, guards, t),
-      ...guardLines(guards, t),
-      ...broughtLines(brought, sorted.replaced, t),
+      ...guardLines(guards, shown, t),
+      ...broughtLines(brought, sorted.replaced, shown, t),
       ...(passed.doubted.length > 0 ? [t.repoOnly.doubted(passed.doubted.map(shownName).join(', '))] : []),
       ...serverLines(t, company, servers),
       ...(passed.otherAccount.length > 0 ? [t.repoOnly.otherAccount(passed.otherAccount.map(shownName).join(', '))] : []),
@@ -778,18 +783,19 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
     const some = facts(t, typed, flag);
     return isSilent(some, ofRein) ? undefined : [...some, ...ofRein];
   };
+  const named: RepoOnlySession['named'] = (t, names) => namedSome(t, namedGuards(t, names, shown));
   const guardProblems: RepoOnlySession['guardProblems'] = (t) => {
-    const names = namedSome(t, guards.broken.map(({ name }) => name));
+    const names = named(t, guards.broken.map(({ name }) => name));
     return {
-      full: guardLines({ ...guards, on: [], quiet: [], withoutServers: [], repositorySets: [], newVariables: [] }, t),
+      full: guardLines({ ...guards, on: [], quiet: [], withoutServers: [], repositorySets: [], newVariables: [] }, shown, t),
       short: [...(names === undefined ? [] : [t.repoOnly.stillBroken(names)]), ...(guards.unsure > 0 ? [t.repoOnly.guardsUnsure(guards.unsure)] : [])],
     };
   };
   const guardNames = guards.things.filter((thing) => thing.isGuard && guardDecision(list, thing) !== 'out').map(({ name }) => name);
   const settings = added(passed.settings, guards.settings);
-  const brokenGuards = (t: MenuTexts): string | undefined => namedSome(t, guards.broken.map(({ name }) => name), guards.unsure);
+  const brokenGuards = (t: MenuTexts): string | undefined => namedSome(t, namedGuards(t, guards.broken.map(({ name }) => name), shown), guards.unsure);
   const ofTheUser = holdsText(Object.fromEntries(Object.entries(settings).filter(([key]) => !PLAIN_NAMES.has(key))));
-  const session = { settings: added(settings, keepOut), ofTheUser, memoryHook, brokenGuards, guardProblems, guardNames, goneChosen: brought.gone };
+  const session = { settings: added(settings, keepOut), ofTheUser, memoryHook, brokenGuards, guardProblems, guardNames, named, goneChosen: brought.gone };
   return { ...session, pluginFolders: [...guards.folders, ...brought.folders], servers, ownServers: sorted.own, leftOutServers, said, lines };
 }
 

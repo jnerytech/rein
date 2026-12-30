@@ -13,6 +13,7 @@ import { stillFrom, takeCopy } from './bring-copy.js';
 import { bringCopy, editCopy, FOR_EVERYONE } from './bring-draft.js';
 import { foundFor, type Found, type ToBring } from './bring-found.js';
 import { hasConnectors } from './own-servers.js';
+import { asLines, shownAs, whenOf } from './guard-names.js';
 import { refuseContextWrite } from './context-command.js';
 import { RefusedError } from './errors.js';
 import { tildePath } from './file-place.js';
@@ -67,10 +68,16 @@ export function saidOf(thing: Found, { bring: t, repoOnly }: MenuTexts, opencode
   ].filter(Boolean).join('; ');
 }
 
-const row = (texts: MenuTexts, opencode: boolean) => (thing: Found): Row => ({
-  cells: [thing.kind, thing.name, saidOf(thing, texts, opencode)].filter(Boolean),
-  piped: thing.from ? [plain(tildePath(thing.from, homedir()))] : [],
-});
+/** The row of one thing, or of the hooks of one script or program. */
+const row = (texts: MenuTexts, opencode: boolean) => (line: readonly [Found, ...Found[]]): Row => {
+  const [thing] = line;
+  const when = whenOf(texts, line.map(({ name }) => name));
+  const files = [...new Set(line.flatMap(({ from }) => (from ? [plain(tildePath(from, homedir()))] : [])))];
+  return { cells: [thing.kind, plain(shownAs(thing)), [when, saidOf(thing, texts, opencode)].filter(Boolean).join('; ')].filter(Boolean), piped: files };
+};
+
+const rows = (things: readonly Found[], texts: MenuTexts, opencode: boolean): Row[] =>
+  asLines(things, (thing) => saidOf(thing, texts, opencode)).map(row(texts, opencode));
 
 /** The names of the variables that pass with a hook or a plugin, where one of `things` is one. */
 const passing = (things: readonly Found[], variables: readonly string[], t: Texts): string[] =>
@@ -125,9 +132,9 @@ function listed({ things, variables }: ToBring, project: string, texts: MenuText
     ...(within.length ? [{ say: t.remove, commands: ['rein bring remove <kind> <name>'] }] : []),
   ];
   return [
-    { title: within.length ? t.in(project) : t.nothingIn(project), rows: within.map(row(texts, opencode)), text: [...passing(within, variables, t), ...(without.length ? [] : stays)], ...(without.length ? {} : { next }) },
+    { title: within.length ? t.in(project) : t.nothingIn(project), rows: rows(within, texts, opencode), text: [...passing(within, variables, t), ...(without.length ? [] : stays)], ...(without.length ? {} : { next }) },
     ...(stayed.length ? [{ title: t.stayed, rows: stayed, text: [t.takeOutThere] }] : []),
-    ...(without.length ? [{ title: t.out, rows: without.map(row(texts, opencode)), text: stays, next }] : []),
+    ...(without.length ? [{ title: t.out, rows: rows(without, texts, opencode), text: stays, next }] : []),
   ];
 }
 
@@ -151,7 +158,8 @@ function stayingOut({ cwd, env, texts, userPersonas = 0 }: BringContext): Messag
 /** Takes `thing` out: a copy of the person's own goes with it, and another stays where it is, which is said. */
 function takeOut(thing: Found, found: ToBring, { cwd, env, texts }: BringContext): Message {
   const t = texts.bring;
-  const { kind, name } = thing;
+  const { kind } = thing;
+  const name = plain(shownAs(thing));
   if (!isIn(thing)) return t.notIn(kind, name);
   const { stays, kept } = takeCopy(cwd, env, thing);
   if (!found.remove(thing)) throw refusal(({ bring }) => bring.notKept(plain(tildePath(bringDir(cwd, env), homedir()))));
@@ -163,7 +171,8 @@ function takeOut(thing: Found, found: ToBring, { cwd, env, texts }: BringContext
 export function change(word: 'add' | 'remove', thing: Found, found: ToBring, context: BringContext): Message {
   const { cwd, env, texts } = context;
   const t = texts.bring;
-  const { kind, name } = thing;
+  const { kind } = thing;
+  const name = plain(shownAs(thing));
   if (word === 'remove') return takeOut(thing, found, context);
   // A guard with no answer is on, and only an answer says so for good.
   if (thing.decision === 'in') return t.already(kind, name);
@@ -181,14 +190,26 @@ async function add(thing: Found, who: 'me' | 'everyone', found: ToBring, context
   return bringCopy(thing, who, context);
 }
 
-/** The thing that `add` or `remove` names; a name with blanks may stand without quotes. */
-function asked(found: ToBring, [kind, ...words]: readonly string[], t: Texts): Found {
+/** `change` of the hooks that one name stands for, said once. */
+function changeAll(word: 'add' | 'remove', things: readonly [Found, ...Found[]], found: ToBring, context: BringContext): Message {
+  const due = things.filter((thing) => (word === 'add' ? thing.decision !== 'in' : isIn(thing)));
+  const said = (due.length ? due : [things[0]]).map((thing) => change(word, thing, found, context));
+  return said[0]!;
+}
+
+/**
+ * The things that `add` or `remove` names: by the name the list shows, which the hooks of one script or program share, or by
+ * the whole name of one. A name with blanks may stand without quotes.
+ */
+function asked(found: ToBring, [kind, ...words]: readonly string[], t: Texts): [Found, ...Found[]] {
   const name = words.join(' ');
   if (kind === undefined || name === '') throw badLine(t.usage);
   if (!KINDS.includes(kind)) throw badLine(t.badKind(plain(kind), KINDS));
-  const thing = found.things.find((one) => one.kind === (kind as BringKind) && one.name === name);
-  if (!thing) throw refusal(({ bring }) => bring.unknown(kind, plain(name)));
-  return thing;
+  const ofKind = found.things.filter((one) => one.kind === (kind as BringKind));
+  const whole = ofKind.filter((one) => one.name === name);
+  const [first, ...more] = whole.length ? whole : ofKind.filter((one) => shownAs(one) === name);
+  if (!first) throw refusal(({ bring }) => bring.unknown(kind, plain(name)));
+  return [first, ...more];
 }
 
 const projectOf = (cwd: string): string => plain(tildePath(repositoryRoot(cwd) ?? cwd, homedir()));
@@ -220,7 +241,7 @@ async function carryOut(way: Pick, thing: Found, found: ToBring, context: BringC
 
 /** The rows of the menu's list, each saying what picking it does. */
 export const pickOptions = (things: readonly Found[], texts: MenuTexts, opencode = false): { value: Found; label: string; hint: string }[] =>
-  things.map((thing) => ({ value: thing, label: `${thing.kind} ${thing.name}`, hint: [texts.bring.does[picking(thing)], saidOf(thing, texts, opencode)].filter(Boolean).join('; ') }));
+  things.map((thing) => ({ value: thing, label: `${thing.kind} ${shownAs(thing)}`, hint: [texts.bring.does[picking(thing)], whenOf(texts, [thing.name]), saidOf(thing, texts, opencode)].filter(Boolean).join('; ') }));
 
 /** What was done, as the menu's note says it. What rein does not write is said too, and the menu goes on. */
 async function outcome(act: () => Promise<Message>, texts: MenuTexts, lines: (messages: readonly Message[]) => string): Promise<string> {
@@ -251,7 +272,7 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
     const picked = await askStep(select<Found>({ message: t.pick, options: pickOptions(found.things, texts, opencode) }), texts);
     if (picked === BACK) return;
     const options = ways(picked, texts);
-    const way = options.length === 1 ? options[0]!.value : await askStep(select<Pick>({ message: `${picked.kind} ${plain(picked.name)}`, options }), texts);
+    const way = options.length === 1 ? options[0]!.value : await askStep(select<Pick>({ message: `${picked.kind} ${plain(shownAs(picked))}`, options }), texts);
     if (way === BACK) continue;
     note(await outcome(() => carryOut(way, picked, found, context), texts, lines), t.menu);
   }
@@ -271,7 +292,10 @@ export async function runBring([word, ...rest]: readonly string[], context: Brin
   const found = foundFor(cwd, env);
   const words = rest.filter((one) => one !== '--everyone');
   if (word !== 'add' && words.length !== rest.length) throw badLine(texts.bring.usage);
-  const thing = asked(found, words, texts.bring);
-  if (word === 'add') showMessage(await add(thing, words.length === rest.length ? 'me' : 'everyone', found, context));
-  else showMessage(word === 'edit' ? editCopy(thing, context) : change(word, thing, found, context));
+  const things = asked(found, words, texts.bring);
+  const who = words.length === rest.length ? 'me' : 'everyone';
+  if (word === 'edit') showMessage(editCopy(things[0], context));
+  // Hooks alone share a name, and they come in as they are, for the person alone.
+  else if (word === 'remove' || (who === 'me' && things.length > 1)) showMessage(changeAll(word, things, found, context));
+  else showMessage(await add(things[0], who, found, context));
 }

@@ -54,7 +54,7 @@ describe('hooks', () => {
     found().add({ kind: 'hook', name: 'SessionStart (Bash): greet' });
     expect(hooks()).toEqual(['PreToolUse', 'SessionStart']);
     expect(said()).toContain('1 other hook');
-    expect(said()).toContain('From your own setup, as you chose for this project: SessionStart (Bash): greet.');
+    expect(said()).toContain('From your own setup, as you chose for this project: greet (when a session starts).');
     found().remove(guard);
     expect(hooks()).toEqual(['SessionStart']);
   });
@@ -65,12 +65,12 @@ describe('hooks', () => {
     expect(hooks()).toEqual([]);
     put('.claude/settings.json', { hooks: { PreToolUse: hook('guard --more'), PostToolUse: hook('new') } });
     expect(hooks()).toEqual(['PreToolUse', 'PostToolUse']);
-    expect(said()).toContain('PreToolUse (Bash), PostToolUse (Bash)');
+    expect(said()).toContain('guard (before each command), new (after each command)');
   });
 
   it('that call a server work once the server is in', () => {
     const { hooks, session, answer } = world({ hooks: { PreToolUse: calls('policy') } }, { '.claude.json': { mcpServers: { policy: { command: 'sh' } } } });
-    expect([hooks(), session().brokenGuards(MENU_TEXTS.en)]).toEqual([[], 'PreToolUse, policy']);
+    expect([hooks(), session().brokenGuards(MENU_TEXTS.en)]).toEqual([[], 'policy.check (before an action)']);
     answer({ kind: 'hook', name: 'PreToolUse: policy' }, { kind: 'server', name: 'policy' });
     expect([hooks(), session().brokenGuards(MENU_TEXTS.en)]).toEqual([['PreToolUse'], undefined]);
   });
@@ -103,7 +103,7 @@ describe('hooks', () => {
       w.answer({ kind: 'hook', name: 'PreToolUse: policy' }, { kind: 'server', name: 'policy' });
       expect(w.session().brokenGuards(MENU_TEXTS.en)).toBeUndefined();
       const company = (await change(w)) ?? undefined;
-      expect(w.session(company).brokenGuards(MENU_TEXTS.en)).toBe('PreToolUse, policy');
+      expect(w.session(company).brokenGuards(MENU_TEXTS.en)).toBe('policy.check (before an action)');
       expect(w.session(company).settings.hooks).toBeUndefined();
     });
 
@@ -113,7 +113,7 @@ describe('hooks', () => {
       const w = world({ hooks: { PreToolUse: calls('policy') } }, { '.claude.json': POLICY });
       w.answer({ kind: 'hook', name: 'PreToolUse: policy' }, { kind: 'server', name: 'policy' });
       w.put('.claude.json', { mcpServers: { policy: { command: 'no-such-program' } } });
-      expect(w.session().brokenGuards(MENU_TEXTS.en)).toBe(process.platform === 'win32' ? undefined : 'PreToolUse, policy');
+      expect(w.session().brokenGuards(MENU_TEXTS.en)).toBe(process.platform === 'win32' ? undefined : 'policy.check (before an action)');
     });
 
     it('count as on beside a list that denies another', () => {
@@ -137,7 +137,7 @@ describe('hooks', () => {
   ])('at an address count as on by the list of the repository: %s', (_name, settings, isOn) => {
     const { session, repo } = world({ hooks: { PreToolUse: [{ hooks: [{ type: 'http', url: 'https://x.dev/check?key=abc', allowedEnvVars: ['TOKEN'] }] }] } });
     write(join(repo, '.claude/settings.json'), JSON.stringify(settings));
-    expect(session().brokenGuards(MENU_TEXTS.en)).toBe(isOn ? undefined : 'PreToolUse, x.dev');
+    expect(session().brokenGuards(MENU_TEXTS.en)).toBe(isOn ? undefined : 'x.dev (before an action)');
   });
 
   it('at an address are judged at once, whatever the list of the repository is', () => {
@@ -145,7 +145,7 @@ describe('hooks', () => {
     const { repo, session } = world({ hooks: { PreToolUse: [{ hooks: [{ type: 'http', url }] }] } });
     write(join(repo, '.claude/settings.json'), JSON.stringify({ allowedHttpHookUrls: Array.from({ length: 1000 }, () => `https://${'*a'.repeat(900)}*b`) }));
     const before = performance.now();
-    expect(session().brokenGuards(MENU_TEXTS.en)).toBe('PreToolUse, x.dev');
+    expect(session().brokenGuards(MENU_TEXTS.en)).toBe('x.dev (before an action)');
     // A pattern that went back would take longer than anyone waits; this leaves room for a slow machine.
     expect(performance.now() - before).toBeLessThan(3000);
   });
@@ -155,10 +155,8 @@ describe('hooks', () => {
     const greet = join(tmpDir('rein-no-such-'), 'greet');
     const { answer, said, session } = world({ hooks: { SessionStart: hook(`"${greet}"`) } }, { '.claude.json': { mcpServers: { db: { command: `${greet}-db` } } } });
     answer({ kind: 'hook', name: `SessionStart (Bash): ${greet}` }, { kind: 'server', name: 'db' });
-    // A line shows 60 characters of a name and no more, and a temporary path alone can be longer.
-    const name = `SessionStart (Bash): ${greet}`;
-    const shown = name.length > 60 ? `${name.slice(0, 60)}…` : name;
-    expect(said()).toContain(`they do NOT work here: ${shown}, db. The reason: that program does not exist.`);
+    // The hook by its program's name, with no folder.
+    expect(said()).toContain('they do NOT work here: greet (when a session starts), db. The reason: that program does not exist.');
     expect(said()).not.toContain('From your own setup');
     expect(session().ownServers).toEqual([]);
   });

@@ -49,7 +49,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
   project: [
     'bring', 'bring-copy', 'isolation', 'project-links', 'start-notice', 'bring-found', 'own-file', 'own-servers', 'server-values',
     'ask-sync', 'auto-check', 'background-files', 'blocks', 'claude-bin', 'claude-call', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'compaction', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'egress-secrets', 'env-profile', 'file-lock', 'hooks-off',
-    'gateway-call', 'git-sight', 'guards', 'launch', 'log-place', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-users', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
+    'gateway-call', 'git-sight', 'guard-names', 'guards', 'launch', 'log-place', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-users', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
     'project-storage',
     'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'report', 'report-claude', 'bring-command', 'bring-draft', 'bring-screen', 'secret-command', 'secret-entries', 'secret-file', 'secret-run', 'secret-switch', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],

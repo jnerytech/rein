@@ -3,6 +3,71 @@ import type { Message } from '../message.js';
 
 const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
+/** When a hook of each event runs, in place of the event's name; before and after an action are told by the matcher too. */
+const MOMENTS_EN: Partial<Record<string, string>> = {
+  PostToolBatch: 'after a group of actions',
+  PermissionRequest: 'when Claude asks for permission',
+  PermissionDenied: 'when an action is refused',
+  UserPromptSubmit: 'when you send a message',
+  UserPromptExpansion: 'when you run a slash command',
+  Stop: 'when a reply ends',
+  StopFailure: 'when a reply fails',
+  SubagentStart: 'when an agent starts',
+  SubagentStop: 'when an agent ends',
+  SessionStart: 'when a session starts',
+  SessionEnd: 'when a session ends',
+  Setup: 'when Claude Code sets up',
+  PreCompact: 'before the conversation is compacted',
+  PostCompact: 'after the conversation is compacted',
+  Notification: 'when Claude notifies you',
+  InstructionsLoaded: 'when instructions are loaded',
+  ConfigChange: 'when a setting changes',
+  CwdChanged: 'when the folder changes',
+  DirectoryAdded: 'when a folder is added',
+  FileChanged: 'when a file changes',
+  PostModelSwitch: 'when the model changes',
+  Interrupt: 'when you interrupt',
+  TeammateIdle: 'when a teammate stops',
+  TaskCreated: 'when a task is created',
+  TaskCompleted: 'when a task is done',
+  WorktreeCreate: 'when a worktree is made',
+  WorktreeRemove: 'when a worktree is removed',
+  Elicitation: 'when a server asks you something',
+  ElicitationResult: 'when you answer a server',
+};
+
+const MOMENTS_PT: Partial<Record<string, string>> = {
+  PostToolBatch: 'depois de um grupo de ações',
+  PermissionRequest: 'quando o Claude pede permissão',
+  PermissionDenied: 'quando uma ação é recusada',
+  UserPromptSubmit: 'quando você envia uma mensagem',
+  UserPromptExpansion: 'quando você roda um comando com barra',
+  Stop: 'quando uma resposta termina',
+  StopFailure: 'quando uma resposta falha',
+  SubagentStart: 'quando um agente começa',
+  SubagentStop: 'quando um agente termina',
+  SessionStart: 'quando uma sessão começa',
+  SessionEnd: 'quando uma sessão termina',
+  Setup: 'quando o Claude Code se prepara',
+  PreCompact: 'antes de a conversa ser compactada',
+  PostCompact: 'depois de a conversa ser compactada',
+  Notification: 'quando o Claude avisa você',
+  InstructionsLoaded: 'quando instruções são carregadas',
+  ConfigChange: 'quando uma configuração muda',
+  CwdChanged: 'quando a pasta muda',
+  DirectoryAdded: 'quando uma pasta é incluída',
+  FileChanged: 'quando um arquivo muda',
+  PostModelSwitch: 'quando o modelo muda',
+  Interrupt: 'quando você interrompe',
+  TeammateIdle: 'quando um colega de equipe para',
+  TaskCreated: 'quando uma tarefa é criada',
+  TaskCompleted: 'quando uma tarefa termina',
+  WorktreeCreate: 'quando uma worktree é criada',
+  WorktreeRemove: 'quando uma worktree é removida',
+  Elicitation: 'quando um servidor pergunta algo a você',
+  ElicitationResult: 'quando você responde a um servidor',
+};
+
 export const bringEn = {
   bring: {
     usage: 'Usage: rein bring [add | edit | remove] <kind> <name>; add takes --everyone',
@@ -110,10 +175,12 @@ export const bringEn = {
       when: (event: string, matcher: string): string => {
         const command = matcher === 'Bash';
         if (event === 'PreToolUse') return command ? 'before each command' : 'before an action';
-        if (event === 'PostToolUse' || event === 'PostToolUseFailure') return command ? 'after each command' : 'after an action';
-        if (event === 'UserPromptSubmit') return 'when you send a message';
-        return event === 'Stop' ? 'when a reply ends' : `at ${event}`;
+        if (event === 'PostToolUse') return command ? 'after each command' : 'after an action';
+        if (event === 'PostToolUseFailure') return command ? 'after a command that fails' : 'after an action that fails';
+        return MOMENTS_EN[event] ?? 'at another moment';
       },
+      /** The hooks of one script or program that run at more than one of the moments above. */
+      moments: (count: number): string => `at ${count} moments`,
       markServer: 'the server it uses is out: mark it too in "Choose one by one"',
       serverStays: 'the server it uses does not start here',
       count: {
@@ -265,10 +332,11 @@ export const bringPt: typeof bringEn = {
       when: (event, matcher) => {
         const command = matcher === 'Bash';
         if (event === 'PreToolUse') return command ? 'antes de cada comando' : 'antes de uma ação';
-        if (event === 'PostToolUse' || event === 'PostToolUseFailure') return command ? 'depois de cada comando' : 'depois de uma ação';
-        if (event === 'UserPromptSubmit') return 'quando você envia uma mensagem';
-        return event === 'Stop' ? 'quando uma resposta termina' : `em ${event}`;
+        if (event === 'PostToolUse') return command ? 'depois de cada comando' : 'depois de uma ação';
+        if (event === 'PostToolUseFailure') return command ? 'depois de um comando que falha' : 'depois de uma ação que falha';
+        return MOMENTS_PT[event] ?? 'em outro momento';
       },
+      moments: (count) => `em ${count} momentos`,
       markServer: 'o servidor que ele usa está fora: marque-o também em "Escolher um por um"',
       serverStays: 'o servidor que ele usa não inicia aqui',
       count: {

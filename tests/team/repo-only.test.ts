@@ -229,7 +229,7 @@ describe('the start of an isolated team', () => {
     expect(t.ports.runs.list().map((run) => run.options.repoOnly)).toEqual([true]);
     const said = t.warnings.join('\n');
     expect(said.match(/Your own setup is left out/g)).toHaveLength(1);
-    expect(said).toContain('PreToolUse (Bash)');
+    expect(said).toContain('guard (before each command)');
     expect(said).toContain('1 persona');
   });
 
@@ -247,7 +247,7 @@ describe('the start of an isolated team', () => {
       const next = start();
       expect(next).not.toContain('Your own setup is left out');
       expect(next).not.toContain('New since your last start');
-      expect(next).toContain('Guards of yours that do NOT work here: PreToolUse (Bash)');
+      expect(next).toContain('Guards of yours that do NOT work here: policy.check (before each command)');
     } finally {
       [process.stdin.isTTY, process.stderr.isTTY] = tty;
     }

@@ -101,11 +101,11 @@ describe('a start at a terminal', () => {
 
   it('names a guard that does not work every time, with where the reason is', () => {
     user({ hooks: BROKEN });
-    expect(start()).toContain('/nonexistent/check.sh');
+    expect(start()).toContain('check.sh (before each command)');
     for (let i = 0; i < 2; i++) {
       const next = start();
       expect(next).toContain(LINE);
-      expect(next).toContain('do NOT work here: PreToolUse (Bash), /nonexistent/check.sh');
+      expect(next).toContain('do NOT work here: check.sh (before each command)');
       expect(next).toContain('Why: rein bring.');
       expect(next).not.toContain(t.newSinceLast);
       expect(next).not.toContain(t.title);
@@ -117,7 +117,7 @@ describe('a start at a terminal', () => {
     start();
     user({});
     // A hook is named by its program, never by its arguments, where a key can be.
-    expect(start()).toContain(t.guardsGone('PreToolUse (Bash): echo'));
+    expect(start()).toContain(t.guardsGone('echo (before each command)'));
     expect(start()).toBe(LINE);
   });
 
@@ -128,8 +128,8 @@ describe('a start at a terminal', () => {
     start();
     user({});
     const gone = start();
-    expect(gone).toContain(t.broughtGone('PreToolUse (Bash): echo'));
-    expect(gone).not.toContain(t.guardsGone('PreToolUse (Bash): echo'));
+    expect(gone).toContain(t.broughtGone('echo (before each command)'));
+    expect(gone).not.toContain(t.guardsGone('echo (before each command)'));
     expect(start()).toBe(LINE);
   });
 
@@ -159,6 +159,10 @@ describe('a start at a terminal', () => {
     user({ hooks: WORKS });
     expect(run('developer')).toContain(t.reinOwn(t.personas(1)));
     expect(run('scribe')).not.toContain(t.newSinceLast);
+    expect(run('developer')).toBe(LINE);
+    // And where it is the first start, it does not say that the one that runs stays out.
+    rmSync(join(bringDir(repo, process.env), 'said.json'));
+    expect(run('scribe')).not.toContain(t.personas(1));
     expect(run('developer')).toBe(LINE);
   });
 

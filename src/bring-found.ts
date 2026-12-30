@@ -24,6 +24,8 @@ const isRecord = (value: unknown): value is Json => typeof value === 'object' &&
 export interface Found extends Thing {
   /** Where the original is; '' where there is no one file. */
   from: string;
+  /** Of a hook that is there: the script or program it is shown by (`guard-names.ts`). */
+  shown?: string;
   /** What the thing says of itself, as one short line; '' when it says nothing. The person's words, or those of who wrote it. */
   about: string;
   /** A hook, or a plugin with one, that can stop or change an action. */
@@ -66,7 +68,7 @@ export interface ToBring {
   leave: () => boolean;
 }
 
-interface Original extends Pick<Found, 'kind' | 'name' | 'from' | 'about' | 'isGuard' | 'why' | 'hasServers' | 'runs' | 'count'> {
+interface Original extends Pick<Found, 'kind' | 'name' | 'shown' | 'from' | 'about' | 'isGuard' | 'why' | 'hasServers' | 'runs' | 'count'> {
   hash: () => string;
 }
 

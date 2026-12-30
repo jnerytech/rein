@@ -109,7 +109,7 @@ describe('the first start of an isolated project', () => {
     for (const part of [
       "This session starts with the project's setup only.",
       'Comes in, since it protects you',
-      '~/bin/no-force-push.sh',
+      'no-force-push.sh',
       'before each command',
       'The project names it, but it is out',
       'a program with your access',
@@ -178,7 +178,7 @@ describe('the first start of an isolated project', () => {
     expect(screen.screen()).toContain('An unmarked guard stops protecting you in this project.');
     expect(screen.screen()).toContain('these variables of yours pass: SHOP_REGION.');
     expect(screen.screen()).toContain('your instructions to rein for every persona');
-    expect(printed()).toContain('No longer protects you in this project: hook ~/bin/no-force-push.sh.');
+    expect(printed()).toContain('No longer protects you in this project: hook no-force-push.sh (before each command).');
     expect(names()).toEqual([]);
     expect(list()).toMatchObject({ answered: true });
     expect(list().left.map((one) => `${one.kind} ${one.name}`)).toEqual([GUARD]);

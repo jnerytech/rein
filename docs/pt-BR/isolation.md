@@ -87,7 +87,7 @@ exemplos desta página estão em inglês):
   Left out: your skills, commands, agents, plugins, MCP servers and CLAUDE.md
   files, and the skills, plugins and connectors of your claude.ai account.
   Left out of your settings: 1 other hook.
-  Yours, and on, since they can stop an action: PreToolUse (Bash).
+  Yours, and on, since they can stop an action: check.sh (before each command).
   If something you need is missing: rein bring chooses what comes into this
   project, and --with-my-setup starts with all of your setup.
   This does not protect against malicious code: it does not limit what the
@@ -165,6 +165,8 @@ ligadas, e o início diz quais são.
 
 - **Até você responder num projeto, as suas proteções ficam ligadas.** Depois, vale o que você escolheu. Uma proteção que
   você criar depois entra e é nomeada, até você tirá-la com `rein bring remove`.
+- **Como cada uma é nomeada:** pelo script ou programa que ela roda, sem os argumentos, e por quando roda. Os hooks que
+  rodam o mesmo comando dividem uma linha. **Escolher um por um** e o menu do `rein bring` listam cada um.
 - **Quais hooks contam:** os de todo evento menos os que só observam, como `SessionStart` e `Notification`. Um plugin
   cujos hooks o rein não consegue ler também conta. Ele entra inteiro, com as skills, sem os servidores MCP dele. O
   início também nomeia os seus plugins em que o rein não achou proteção, que ficam de fora: olhe essa lista uma vez.

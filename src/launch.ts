@@ -55,7 +55,7 @@ import { secretsNote, secretsOn } from './secret-switch.js';
 import { memorySettings, notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { anchorSettings, bypassWarning, managedMcpFile, mergeSettings, personaSettings, secretSettings } from './claude-settings.js';
 import { added, repoOnlySession, type RepoOnlySession } from './repo-only.js';
-import { namedSome, withRepositoryServers } from './repo-servers.js';
+import { withRepositoryServers } from './repo-servers.js';
 import { atTerminal, newsOf, started } from './start-notice.js';
 import { prepareSelfIgnored, REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
@@ -554,27 +554,30 @@ function typedAdditions(typed: string[]): string[] {
 
 const ADDING_FLAGS = new Set(['--mcp-config', '--plugin-dir', '--plugin-url', '--add-dir', '--settings', '--agents', '--chrome']);
 
+/** What of the person's own in rein stays out: `running` are the personas of theirs that the sessions here do run. */
+type LeftOfRein = ReinOwn & { personas: number; running?: number };
+
 /**
  * What of the person's own in rein stays out, as a start says it. A quiet one is compared with the last of the project,
  * whatever persona or team that was of, so it counts over all of them, as `rein bring` does.
  */
-function leftOfRein(catalog: PersonaCatalog, cwd: string, personas: readonly string[], quiet: boolean, env: NodeJS.ProcessEnv): ReinOwn & { personas: number } {
+function leftOfRein(catalog: PersonaCatalog, cwd: string, personas: readonly string[], quiet: boolean, env: NodeJS.ProcessEnv): LeftOfRein {
   const { key } = lookupProject(cwd, env);
   const left = catalog.userLeftOut ?? 0;
   if (!quiet) return { ...reinOwn(cwd, key, personas, env), personas: left };
   // One of theirs that a session here runs is still in the catalog.
   const running = [...catalog.values()].filter(({ variants }) => [...variants.values()].some((variant) => variant.source === 'user')).length;
-  return { ...reinOwn(cwd, key, [...complementNames()], env), personas: left + running };
+  return { ...reinOwn(cwd, key, [...complementNames()], env), personas: left, running };
 }
 
 /** `leftOfRein` of an isolated session of a persona; a team's command says its own. */
-function sessionLeftOfRein(catalog: PersonaCatalog, { persona, repoOnly }: LaunchOptions, { quiet, teamFolder, cwd = process.cwd(), env = process.env }: PrepareExtras): (ReinOwn & { personas: number }) | undefined {
+function sessionLeftOfRein(catalog: PersonaCatalog, { persona, repoOnly }: LaunchOptions, { quiet, teamFolder, cwd = process.cwd(), env = process.env }: PrepareExtras): LeftOfRein | undefined {
   if (!persona || !repoOnly) return undefined;
   return leftOfRein(catalog, teamFolder ?? cwd, [persona], quiet === true, env);
 }
 
 /** The line of what is left out of the user's own in rein; none when there is nothing. */
-function reinOwnLines(texts: MenuTexts, own: (ReinOwn & { personas: number }) | undefined): string[] {
+function reinOwnLines(texts: MenuTexts, own: LeftOfRein | undefined): string[] {
   if (!own) return [];
   const { contextFiles, personas, reinOwn: line } = texts.repoOnly;
   const kinds: [number, (count: number) => string][] = [[own.context, contextFiles], [own.personas, personas]];
@@ -596,7 +599,7 @@ interface Isolation {
   /** The flags and the `--settings` the person typed. */
   typed: readonly string[];
   flag?: Record<string, unknown>;
-  own: (ReinOwn & { personas: number }) | undefined;
+  own: LeftOfRein | undefined;
   resumed: boolean;
 }
 
@@ -607,19 +610,23 @@ interface Isolation {
  */
 function isolationMessages(session: RepoOnlySession, { cwd, env, lang, quiet, typed, flag, own, resumed }: Isolation): Message[] {
   const texts = textsFor(lang);
-  const linesIn = (t: MenuTexts): string[] | undefined => session.lines(t, typed, flag, reinOwnLines(t, own));
   const whole = (): Message[] => {
     const said = session.said(texts, typed, flag, reinOwnLines(texts, own), resumed ? [texts.repoOnly.resumed] : []);
     return said ? [said] : [];
   };
   if (!quiet) return whole();
+  const facts = (t: MenuTexts): string[] => session.lines(t, typed, flag) ?? [];
   const english = textsFor('en');
-  const news = newsOf(cwd, env, { lines: linesIn(english) ?? [], guards: session.guardNames });
+  // A persona in use does not stay out, but what the last start is compared with must not move with the one that runs.
+  const compared = own && { ...own, personas: own.personas + (own.running ?? 0) };
+  const news = newsOf(cwd, env, { lines: [...facts(english), ...reinOwnLines(english, compared)], guards: session.guardNames });
   if (!news) return whole();
+  const now = facts(texts);
   // One they chose is named by its own line.
-  const gone = namedSome(texts, news.gone.filter((name) => !session.goneChosen.includes(name)));
+  const gone = session.named(texts, news.gone.filter((name) => !session.goneChosen.includes(name)));
   const fresh = [
-    ...(linesIn(texts) ?? []).filter((_, i) => news.lines[i]),
+    ...now.filter((_, i) => news.lines[i]),
+    ...(news.lines.slice(now.length).some(Boolean) ? reinOwnLines(texts, own) : []),
     ...(gone === undefined ? [] : [texts.repoOnly.guardsGone(gone)]),
   ];
   const problems = session.guardProblems(texts);

@@ -20,6 +20,7 @@ import { contextDirs } from './context.js';
 import { MenuCancelled } from './errors.js';
 import { tildePath } from './file-place.js';
 import { plain, safeRead } from './fs-util.js';
+import { asLines, hookParts, shownAs, whenOf } from './guard-names.js';
 import { repositoryRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { messageLines } from './message.js';
@@ -50,16 +51,11 @@ const MOST_TIMES = 3;
 
 type Words = MenuTexts['bring']['screen'];
 
-const HOOK_NAME = /^(\w+)(?: \((.*)\))?: (.*)$/s;
-
-/** A hook by what it runs, and when it runs; any other thing by its name. */
-function shownAs(thing: Found, t: Words): { name: string; when?: string } {
-  const [, event, matcher, runs] = (thing.kind === 'hook' ? HOOK_NAME.exec(thing.name) : null) ?? [];
-  return event === undefined ? { name: plain(thing.name) } : { name: plain(runs!), when: t.when(event, plain(matcher ?? '')) };
-}
-
 /** A thing as one phrase: its kind and the name it is shown by. */
-const namedBy = (thing: Found, t: Words, gap = ' '): string => `${t.kinds[thing.kind]}${gap}${shownAs(thing, t).name}`;
+const namedBy = (thing: Found, t: Words, gap = ' '): string => `${t.kinds[thing.kind]}${gap}${plain(shownAs(thing))}`;
+
+/** When the hooks of a line run; '' for what is no hook. */
+const whenOfLine = (line: readonly Found[], texts: MenuTexts): string => plain(whenOf(texts, line.map((thing) => thing.name)));
 
 /** A thing as it is marked in the list: instructions by the persona they are for, with no file name. */
 function labelOf(thing: Found, t: Words): string {
@@ -69,16 +65,30 @@ function labelOf(thing: Found, t: Words): string {
   return t.instructionsFor(persona === ALL_COMPLEMENT ? undefined : persona);
 }
 
-/** What is said beside a thing: why it does not work, when it runs, or what it is. */
-function noteOf(thing: Found, things: readonly Found[], texts: MenuTexts): string {
+/**
+ * The rows of "Choose one by one": each hook says in its name when it runs, since clack shows a hint on the marked rows alone,
+ * and two that would still read the same say what they run for.
+ */
+function rowLabels(all: readonly Found[], texts: MenuTexts): string[] {
   const t = texts.bring.screen;
-  const { name, when } = shownAs(thing, t);
+  const labels = all.map((thing) => [labelOf(thing, t), whenOfLine([thing], texts)].filter(Boolean).join(', '));
+  return labels.map((label, at) => {
+    const matcher = hookParts(all[at]!.name)?.matcher;
+    return matcher && labels.indexOf(label) !== labels.lastIndexOf(label) ? `${label} (${plain(matcher)})` : label;
+  });
+}
+
+/** What is said beside a line: why it does not work, when it runs, or what it is. */
+function noteOf(line: readonly Found[], things: readonly Found[], texts: MenuTexts): string {
+  const t = texts.bring.screen;
+  const thing = line[0]!;
   if (thing.why) {
+    const name = hookParts(thing.name)?.runs ?? thing.name;
     const server = thing.why === 'server' && things.some((one) => one.kind === 'server' && one.name === name);
     if (server) return t.markServer;
     return thing.why === 'server' ? t.serverStays : texts.repoOnly.guardWhy[thing.why];
   }
-  return when ?? (thing.runs ? texts.bring.state[thing.runs] : '');
+  return whenOfLine(line, texts) || (thing.runs ? texts.bring.state[thing.runs] : '');
 }
 
 /** The files a repository and its user write for this project. */
@@ -149,13 +159,13 @@ interface Around {
 const columns = (): number => process.stderr.columns || 80;
 
 /** A group of the screen: its title and its lines, which can be printed above the question. */
-function group(title: string, things: readonly Found[], note: (thing: Found) => string, texts: MenuTexts): { part: Part; headings: string[] } | undefined {
+function group(title: string, things: readonly Found[], note: (line: readonly Found[]) => string, texts: MenuTexts): { part: Part; headings: string[] } | undefined {
   if (things.length === 0) return undefined;
   const t = texts.bring.screen;
   const view = { width: columns() - 5, colour: false, unicode: true };
-  const rows = things.map((thing) => ({ cells: [t.kinds[thing.kind] ?? thing.kind, shownAs(thing, t).name, note(thing)].filter(Boolean) }));
+  const rows = asLines(things).map((line) => ({ cells: [t.kinds[line[0].kind] ?? line[0].kind, plain(shownAs(line[0])), note(line)].filter(Boolean) }));
   const headings = messageLines({ title }, view);
-  return { part: { lines: [...headings, ...messageLines({ title, rows }, view).slice(headings.length).filter(Boolean)], above: t.above(title, things.length) }, headings };
+  return { part: { lines: [...headings, ...messageLines({ title, rows }, view).slice(headings.length).filter(Boolean)], above: t.above(title, rows.length) }, headings };
 }
 
 /** Whether the person's variables pass with `thing`. */
@@ -166,7 +176,7 @@ const isHooked = ({ kind }: Found): boolean => kind === 'hook' || kind === 'plug
  * that the screen did not tell of. `comes`: what comes in on Enter has them. Else a plugin that the project names, in the second answer.
  */
 function passingLines({ guards, kept, cited }: Sorted, variables: number, t: Words): { comes: boolean; lines: string[] } {
-  const hooked = [...guards, ...kept].filter(isHooked).length;
+  const hooked = asLines([...guards, ...kept].filter(isHooked)).length;
   const named = cited.some(isHooked) ? t.passingNamed(variables) : '';
   const line = hooked ? t.passing(hooked, variables) : named;
   return { comes: hooked > 0, lines: variables && line ? wrapWords(line, columns() - 5, '  ', '  ', true) : [] };
@@ -175,7 +185,7 @@ function passingLines({ guards, kept, cited }: Sorted, variables: number, t: Wor
 function groupsOf(what: Sorted, variables: number, { things, connectors, opencode }: Around, texts: MenuTexts): { parts: Part[]; headings: string[] } {
   const { guards, kept, cited, rest } = what;
   const t = texts.bring.screen;
-  const note = (thing: Found): string => noteOf(thing, things, texts);
+  const note = (line: readonly Found[]): string => noteOf(line, things, texts);
   const broken = [...guards, ...cited].filter((thing) => thing.why);
   const working = group(t.guards, guards.filter((thing) => !thing.why), note, texts);
   const brought = group(t.kept, kept, note, texts);
@@ -189,7 +199,7 @@ function groupsOf(what: Sorted, variables: number, { things, connectors, opencod
   ].filter(Boolean);
   if (left.length) {
     const lines = [t.rest, ...left.flatMap((line) => wrapWords(line, columns() - 5, '    ', '    ', true))];
-    groups.push({ part: { lines, above: t.above(t.rest, rest.length) }, headings: [t.rest] });
+    groups.push({ part: { lines, above: t.above(t.rest, asLines(rest).length) }, headings: [t.rest] });
   }
   // Under the group it is about, apart from its lines: it is not printed above with them, and is read beside the question.
   const passing = passingLines(what, variables, t);
@@ -203,8 +213,8 @@ type Answer = 'guards' | 'cited' | 'choose' | 'own';
 function answers({ guards, kept, cited }: Sorted, resume: boolean, t: Words): { value: Answer; label: string }[] {
   const names = cited.map((thing) => plain(thing.name));
   return [
-    { value: 'guards', label: t.onlyGuards(guards.length, kept.length) },
-    ...(cited.length ? [{ value: 'cited' as const, label: t.withCited(guards.length, names) }] : []),
+    { value: 'guards', label: t.onlyGuards(asLines(guards).length, asLines(kept).length) },
+    ...(cited.length ? [{ value: 'cited' as const, label: t.withCited(asLines(guards).length, names) }] : []),
     { value: 'choose', label: t.choose },
     ...(resume ? [] : [{ value: 'own' as const, label: t.own }]),
   ];
@@ -217,9 +227,11 @@ async function chooseOneByOne({ guards, kept, cited, rest }: Sorted, things: rea
   // Once above the list: clack repeats a row's hint on every row that is marked.
   const passes = variables.length && all.some((thing) => thing.kind === 'hook' || thing.kind === 'plugin') ? t.passes(variables.map(plain).join(', ')) : '';
   const message = [t.mark, guards.length ? t.unmarking : '', passes].filter(Boolean).join('\n');
-  const options = all.map((thing) => {
-    const hint = [noteOf(thing, things, texts), opencode && (thing.kind === 'instructions' || thing.kind === 'claude-md') ? texts.bring.state.opencode : ''].filter(Boolean).join('; ');
-    return { value: thing, label: labelOf(thing, t), ...(hint ? { hint } : {}) };
+  const labels = rowLabels(all, texts);
+  const options = all.map((thing, at) => {
+    const note = noteOf([thing], things, texts);
+    const hint = [note === whenOfLine([thing], texts) ? '' : note, opencode && (thing.kind === 'instructions' || thing.kind === 'claude-md') ? texts.bring.state.opencode : ''].filter(Boolean).join('; ');
+    return { value: thing, label: labels[at]!, ...(hint ? { hint } : {}) };
   });
   await dropTypedInput();
   wordKeyHints(texts, true);
@@ -281,7 +293,12 @@ function keep(picks: readonly Found[], { guards, kept }: Sorted, due: Due): void
   if (!saidKept(due.found.answer(picks.filter((thing) => isNamed(thing.kind))), due)) return;
   copyMarked(picks, kept, due);
   const unprotected = guards.filter((guard) => !picks.includes(guard));
-  if (unprotected.length) sayLine(t.unprotected(unprotected.map((guard) => namedBy(guard, t)).join(', ')));
+  // By when it runs too, since the same script may stay for another moment.
+  const named = asLines(unprotected).map((line) => {
+    const when = whenOfLine(line, due.texts);
+    return when ? `${namedBy(line[0], t)} (${when})` : namedBy(line[0], t);
+  });
+  if (named.length) sayLine(t.unprotected(named.join(', ')));
 }
 
 /** Esc keeps nothing; the third time says that the screen does not come back. */

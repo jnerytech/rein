@@ -69,7 +69,10 @@ describe('rein bring', () => {
     const { run } = world();
     const list = await run();
     const [within, without] = list.split(MENU_TEXTS.en.bring.out);
-    expect(within).toContain(HOOK.slice(0, 18));
+    // By its script and when it runs, never by the event's name.
+    expect(within).toContain('no-force-push.sh');
+    expect(within).toContain('before each command');
+    expect(within).not.toContain('PreToolUse');
     expect(within).toContain('a guard, on until you decide');
     for (const part of ['postgres', 'a program with your access', 'my server', 'an address the session talks to', 'notes', '"Writes the notes of a release"', 'all.md', '2 lines']) expect(without, part).toContain(part);
     expect(list).toContain('rein bring add <kind> <name>');
@@ -150,7 +153,7 @@ describe('rein bring', () => {
     expect(hint('server postgres')).toMatch(/^Enter takes it out; /);
     expect(hint('instructions all.md')).toMatch(/^Enter brings it in; /);
     // On until the person decides: the pick keeps it.
-    expect(hint(`hook ${HOOK}`)).toMatch(/^Enter brings it in; a guard, on until you decide/);
+    expect(hint('hook no-force-push.sh')).toMatch(/^Enter brings it in; before each command; a guard, on until you decide/);
   });
 
   it('takes --everyone for add alone, and copies a hook for nobody', async () => {

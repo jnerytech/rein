@@ -21,7 +21,7 @@ describe('the hooks', () => {
   it('are guards on every event but those that have no say, a new one of Claude Code too', () => {
     const hooks = { PreToolUse: command(), PostToolUse: command(), UserPromptSubmit: command(), NewInTheNextVersion: command(), SessionStart: command(), Notification: command(), MessageDisplay: command() };
     const { on, settings } = world().of([file({ hooks })]);
-    expect(on).toEqual(['PreToolUse (Bash)', 'PostToolUse (Bash)', 'UserPromptSubmit (Bash)', 'NewInTheNextVersion (Bash)']);
+    expect(on).toEqual(['PreToolUse (Bash): check', 'PostToolUse (Bash): check', 'UserPromptSubmit (Bash): check', 'NewInTheNextVersion (Bash): check']);
     expect(Object.keys(settings.hooks as object)).toEqual(['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'NewInTheNextVersion', 'MessageDisplay']);
     // Or a repository that turns hooks off would silence them.
     expect(settings.disableAllHooks).toBe(false);
@@ -29,7 +29,7 @@ describe('the hooks', () => {
 
   it('that call a server which stays out are named and never counted as on', () => {
     const { on, broken, settings } = world().of([file({ hooks: { PreToolUse: [{ hooks: [{ type: 'mcp_tool', server: 'policy', tool: 'x' }] }] } })]);
-    expect({ on, broken, settings }).toEqual({ on: [], broken: [{ name: 'PreToolUse, policy', why: 'server' }], settings: { disableAllHooks: false } });
+    expect({ on, broken, settings }).toEqual({ on: [], broken: [{ name: 'PreToolUse: policy', why: 'server' }], settings: { disableAllHooks: false } });
   });
 
   it('whose program is not there are named, in each way a full path is written', () => {
@@ -39,7 +39,7 @@ describe('the hooks', () => {
     const hooks = { PreToolUse: [...command(`"${there}" --x`), ...command(join(claudeDir, 'gone.sh')), ...command('~/no/such/guard'), ...command('$HOME/no/such/guard'), ...command('$OTHER/guard'), ...command('node guard.js')] };
     const { on, broken } = of([file({ hooks })]);
     expect(broken.map(({ why }) => why)).toEqual(['program', 'program', 'program']);
-    expect(on).toEqual(['PreToolUse (Bash)']);
+    expect(on).toEqual([`PreToolUse (Bash): ${there}`, 'PreToolUse (Bash): $OTHER/guard', 'PreToolUse (Bash): guard.js']);
   });
 
   it('of a file rein cannot tell about are counted, and do not pass', () => {

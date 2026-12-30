@@ -94,7 +94,7 @@ describe('the part bring of a plan', () => {
     const guard = guardOf(at);
     const text = part({ kind: guard.kind, name: guard.name, why: 'it guards the shell' }, DB, NOTES);
     const later = await review(at, text);
-    for (const line of ['Isolated yes', 'Your guards, which come into this project:', `${guard.kind} ${guard.name}`, 'Claude says: it guards the shell', 'Also into this project', 'server db', 'Claude says: the tests read from it', 'Your yes also answers what comes in here', 'these variables of yours pass: MADE_UP_HOST']) expect(later.screen).toContain(line);
+    for (const line of ['Isolated yes', 'Your guards, which come into this project:', `${guard.kind} ${guard.shown}: before each command`, 'Claude says: it guards the shell', 'Also into this project', 'server db', 'Claude says: the tests read from it', 'Your yes also answers what comes in here', 'these variables of yours pass: MADE_UP_HOST']) expect(later.screen).toContain(line);
     expect(later.screen.indexOf('Your guards')).toBeLessThan(later.screen.indexOf('server db'));
     expect(later.screen).not.toContain('stays out: it stops protecting');
     expect(readBringList(at.cwd, at.env).answered).toBe(false);
@@ -108,7 +108,7 @@ describe('the part bring of a plan', () => {
   it('with no part brings the guards alone, as Enter on the first-start screen does', async () => {
     const at = world();
     const { screen, kind } = await review(at, '', 'apply');
-    expect(screen).toContain(guardOf(at).name);
+    expect(screen).toContain(`hook ${guardOf(at).shown}: before each command`);
     expect(screen).not.toContain('server db');
     expect(kind).toBe('applied');
     expect(readBringList(at.cwd, at.env)).toMatchObject({ answered: true, left: [] });
@@ -118,7 +118,7 @@ describe('the part bring of a plan', () => {
   it('says above the answers that a guard it leaves out stops protecting', async () => {
     const at = world();
     const { screen } = await review(at, part(DB), 'apply');
-    expect(screen).toContain(`Your guard hook ${guardOf(at).name} stays out: it stops protecting in this project.`);
+    expect(screen).toContain(`Your guard hook ${guardOf(at).shown} (before each command) stays out: it stops protecting in this project.`);
     expect(readBringList(at.cwd, at.env).left.map((left) => left.kind)).toEqual(['hook']);
   });
 

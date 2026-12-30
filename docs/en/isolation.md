@@ -86,7 +86,7 @@ The first start of a project says what stays out, which guards of yours are on, 
   Left out: your skills, commands, agents, plugins, MCP servers and CLAUDE.md
   files, and the skills, plugins and connectors of your claude.ai account.
   Left out of your settings: 1 other hook.
-  Yours, and on, since they can stop an action: PreToolUse (Bash).
+  Yours, and on, since they can stop an action: check.sh (before each command).
   If something you need is missing: rein bring chooses what comes into this
   project, and --with-my-setup starts with all of your setup.
   This does not protect against malicious code: it does not limit what the
@@ -162,6 +162,8 @@ start names them.
 
 - **Until you answer for a project, your guards are on.** After that, what you chose decides. A guard you add later comes
   in and is named, until you take it out with `rein bring remove`.
+- **How one is named:** by the script or program it runs, with no arguments, and by when it runs. Hooks that run the
+  same command share one line. **Choose one by one** and `rein bring`'s menu list each of them.
 - **Which hooks count:** those of every event but the ones that only watch, such as `SessionStart` and `Notification`.
   A plugin whose hooks rein cannot read counts too. It comes in whole, skills included, without its MCP servers. The
   start also names your plugins in which rein found no guard, which stay out: look at that list once.

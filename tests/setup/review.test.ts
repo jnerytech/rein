@@ -353,7 +353,7 @@ describe('the review of a setup', () => {
     expect(await shown()).toContain('yes: of your own setup, only what this project brings in');
     expect(await shown()).not.toContain('does NOT work there');
     write(userSettingsFile(at.env), '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"mcp_tool","server":"policy"}]}]},"enabledPlugins":{"grd@mk":true}}');
-    expect(await shown()).toMatch(/does NOT work there: PreToolUse \(Bash\), policy, grd@mk\./);
+    expect(await shown()).toMatch(/does NOT work there: policy \(before each command\), grd@mk\./);
     expect(setProjectIsolated(at.cwd, at.env, false)).toBe(true);
     expect(await shown()).toContain('no: all of your own setup comes in');
     expect(await shown()).not.toContain('does NOT work there');

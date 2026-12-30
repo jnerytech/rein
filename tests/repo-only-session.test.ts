@@ -368,7 +368,7 @@ describe('what the start of an isolated session says', () => {
       'rein: Your own setup is left out.',
       expect.stringContaining('  Left out: your skills, commands, agents, plugins, MCP servers and CLAUDE.md files'),
       '  Left out of your settings: outputStyle, 1 other hook.',
-      '  Yours, and on, since they can stop an action: PreToolUse (Bash).',
+      '  Yours, and on, since they can stop an action: guard (before each command).',
       '  MCP servers of the repository left out, with no yes from you for this definition: "deeper", "tools", "odd\\u001b[2J". rein asks when you start or resume at a terminal.',
       '  Kept, as you typed them: --add-dir.',
       // With nobody there to answer, as in a script, this is where they learn why something is missing.
@@ -470,7 +470,7 @@ describe('what the start of an isolated session says', () => {
     const { said } = started(repo, ['--pt']);
     expect(said).toContain('A sua configuração pessoal fica de fora.');
     expect(said).toContain('Ficam de fora das suas configurações: outputStyle, 1 outro hook.');
-    expect(said).toContain('Seus, e ligados, porque podem barrar uma ação: PreToolUse (Bash).');
+    expect(said).toContain('Seus, e ligados, porque podem barrar uma ação: guard (antes de cada comando).');
   });
 
   it('says that a company\'s file decides the servers, where there is one', () => {
