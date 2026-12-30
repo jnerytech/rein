@@ -64,8 +64,8 @@ para você.
 
 ## Ler o que um início diz
 
-Um início diz o que fica de fora, quais proteções suas estão ligadas e quais não funcionam (os exemplos desta página estão
-em inglês):
+O primeiro início de um projeto diz o que fica de fora, quais proteções suas estão ligadas e quais não funcionam (os
+exemplos desta página estão em inglês):
 
 ```
 ! Your own setup is left out.
@@ -80,7 +80,19 @@ em inglês):
   sessions can do.
 ```
 
-Se não há nada seu para ficar de fora, e nada pede a sua atenção, o início não diz nada sobre isso.
+Daí em diante, um início num terminal diz uma linha sobre a sessão, e só o que mudou:
+
+```
+rein: developer, 2 context files, isolated; what stays out: rein bring.
+```
+
+- O que é novo desde o seu último início neste projeto vem abaixo dessa linha. Uma proteção que ele citava e que sumiu é
+  dita uma vez.
+- **Uma proteção sua que não funciona é dita a cada início**, até você consertá-la ou tirá-la da lista com `rein bring`.
+- `rein bring` mostra a lista inteira, com as proteções e o motivo de cada uma que falha.
+- Sem terminal, com `-p` e com `--print-cmd`, o início diz tudo, todas as vezes.
+
+Se não há nada seu para ficar de fora, e nada pede a sua atenção, o início diz só a sua linha.
 
 ## Trazer as suas coisas
 

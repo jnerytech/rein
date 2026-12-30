@@ -32,6 +32,7 @@ import { textsFor, type MenuTexts } from './menu-texts.js';
 import { writeNewFile } from './fs-util.js';
 import { DEFAULT_LANG, type LaunchOptions, type Tier } from './options.js';
 import {
+  complementNames,
   personaTuning,
   pickTuning,
   privatePersonaDir,
@@ -54,7 +55,8 @@ import { secretsNote, secretsOn } from './secret-switch.js';
 import { memorySettings, notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { anchorSettings, bypassWarning, managedMcpFile, mergeSettings, personaSettings, secretSettings } from './claude-settings.js';
 import { added, repoOnlySession, type RepoOnlySession } from './repo-only.js';
-import { withRepositoryServers } from './repo-servers.js';
+import { namedSome, withRepositoryServers } from './repo-servers.js';
+import { atTerminal, newsOf, started } from './start-notice.js';
 import { prepareSelfIgnored, REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
 
@@ -269,7 +271,11 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       if (prompt.file) files.push(prompt.file);
       // The session may last for days.
       forgetGitPlaces();
+      // So that claude's banner is not glued to what rein said.
+      if (atTerminal(args)) printErr('');
       child = spawn(program, prompt.args, { stdio: 'inherit', env });
+      // What the start said counts as said only now that claude runs.
+      child.once('spawn', started);
     } catch (err) {
       // A file that cannot be written, or a command line the system refuses: nothing would delete what was written.
       removeFiles();
@@ -400,7 +406,8 @@ function withProjectContext(
   let fit = files.length;
   while (fit > 0 && Buffer.byteLength(compose(files.slice(0, fit))) > MAX_PROMPT_BYTES) fit--;
   const taken = files.slice(0, fit);
-  for (const file of taken) printErr(`rein: context ${shownPath(file.path, checkoutRoot(project), process.stderr)} (${file.layer}, ${linesLabel(file.lines)})`);
+  // At a terminal the start's one line counts them.
+  if (!extras.quiet) for (const file of taken) printErr(`rein: context ${shownPath(file.path, checkoutRoot(project), process.stderr)} (${file.layer}, ${linesLabel(file.lines)})`);
   for (const file of files.slice(fit)) {
     printErr(`rein: skipping context file ${file.path}: the system prompt would pass ${MAX_PROMPT_BYTES} bytes, the longest rein builds`);
   }
@@ -452,6 +459,10 @@ export interface PrepareExtras {
   typed?: string[];
   /** The arguments rein itself was given, for a command a refusal suggests. */
   line?: readonly string[];
+  /** `--print-cmd`, which a person reads to see it all. */
+  printCmd?: boolean;
+  /** Set by `prepare`: at a terminal, a start says only what changed (`atTerminal`). */
+  quiet?: boolean;
   /** Replaces `options.passthrough` when it depends on the context files the system prompt took. */
   passthrough?: (contextFiles: string[]) => string[];
 }
@@ -472,16 +483,25 @@ export function withPersonaTuning(catalog: PersonaCatalog, options: LaunchOption
   return { options: { ...options, model: tuning.model, effort: tuning.effort }, warnings };
 }
 
+/** A persona's prompt, what it took from the project, and whether the repository wrote the persona. */
+interface PersonaPrompt {
+  prompt: string | undefined;
+  files: string[];
+  own?: ReinOwn;
+  fromProject: boolean;
+}
+
 /** The persona's text with the writing rules and its project context, and the context files it took. */
-function personaPrompt(catalog: PersonaCatalog, id: string, options: LaunchOptions, extras: PrepareExtras): { prompt: string | undefined; files: string[]; own?: ReinOwn } {
+function personaPrompt(catalog: PersonaCatalog, id: string, options: LaunchOptions, extras: PrepareExtras): PersonaPrompt {
   const persona = catalog.get(id);
   if (!persona) throw unknownPersona(id, new Set(catalog.keys()));
   const { variant, fellBack } = resolveVariant(persona, options.lang);
   // A built-in persona is English only: the language of the session steers the reply, not the text (ADR 0016).
-  if (fellBack && variant.source !== 'built-in') {
+  if (fellBack && variant.source !== 'built-in' && !extras.quiet) {
     printErr(`rein: no "${options.lang}" version of ${persona.name}; using "${variant.lang}".`);
   }
-  if (variant.source === 'project') {
+  const fromProject = variant.source === 'project';
+  if (fromProject && !extras.quiet) {
     // Project personas come from the repository; say so, since they shape a session that may run in yolo mode.
     printErr(`rein: using project persona ${variant.path}`);
   }
@@ -514,7 +534,7 @@ function personaPrompt(catalog: PersonaCatalog, id: string, options: LaunchOptio
     lang: options.lang,
   });
   const text = [rendered, readBlock('writing', DEFAULT_LANG), secretsNote(extras.env ?? process.env)].filter(Boolean).join('\n\n');
-  return withProjectContext(text, persona.name, options, paths.key, extras, replyInstruction(options.lang, options.langChosen === true));
+  return { ...withProjectContext(text, persona.name, options, paths.key, extras, replyInstruction(options.lang, options.langChosen === true)), fromProject };
 }
 
 /** The folder of a `--settings` file as Claude Code takes it, a link followed; of one that no path leads to (a pipe), the path's. */
@@ -544,18 +564,72 @@ function reinOwnLines(texts: MenuTexts, own: (ReinOwn & { personas: number }) | 
   return what.length > 0 ? [line(what.join(', '))] : [];
 }
 
-/** What the start of an isolated team says of its folder `cwd`, if anything; its sessions say none of it (ADR 0028, section 7). */
-export function repoOnlyTeamMessage(
-  session: RepoOnlySession,
-  cwd: string,
-  lang: string,
-  team: { personas: readonly string[]; userPersonas: number },
-  env: NodeJS.ProcessEnv,
-): Message | undefined {
-  const texts = textsFor(lang);
-  const own = reinOwn(cwd, lookupProject(cwd, env).key, team.personas, env);
-  return session.said(texts, [], undefined, reinOwnLines(texts, { ...own, personas: team.userPersonas }));
+/** What an isolated start leaves out of what the person keeps in rein, for `rein bring`: `personas` is how many of theirs stay out. */
+export function keptInRein(texts: MenuTexts, cwd: string, personas: number, env: NodeJS.ProcessEnv): string[] {
+  return reinOwnLines(texts, { ...reinOwn(cwd, lookupProject(cwd, env).key, [...complementNames()], env), personas });
 }
+
+/** What `isolationMessages` is told of a start. */
+interface Isolation {
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  lang: string;
+  quiet: boolean;
+  /** The flags and the `--settings` the person typed. */
+  typed: readonly string[];
+  flag?: Record<string, unknown>;
+  own: (ReinOwn & { personas: number }) | undefined;
+  resumed: boolean;
+}
+
+/**
+ * What an isolated start says (ADR 0028, section 7). With `quiet`, at a terminal: what the last start of the project did not say,
+ * and each time the person's guards that do not work (ADR 0036, note of 2026-12-30). The first start of a project says it all;
+ * the note on a resumed conversation, which is about no change, only that one does.
+ */
+function isolationMessages(session: RepoOnlySession, { cwd, env, lang, quiet, typed, flag, own, resumed }: Isolation): Message[] {
+  const texts = textsFor(lang);
+  const linesIn = (t: MenuTexts): string[] | undefined => session.lines(t, typed, flag, reinOwnLines(t, own));
+  const whole = (): Message[] => {
+    const said = session.said(texts, typed, flag, reinOwnLines(texts, own), resumed ? [texts.repoOnly.resumed] : []);
+    return said ? [said] : [];
+  };
+  if (!quiet) return whole();
+  const english = textsFor('en');
+  const news = newsOf(cwd, env, { lines: linesIn(english) ?? [], guards: session.guardNames });
+  if (!news) return whole();
+  const gone = namedSome(texts, news.gone);
+  const fresh = [
+    ...(linesIn(texts) ?? []).filter((_, i) => news.lines[i]),
+    ...(gone === undefined ? [] : [texts.repoOnly.guardsGone(gone)]),
+  ];
+  const problems = session.guardProblems(texts);
+  return [
+    ...(fresh.length > 0 ? [attention(texts.repoOnly.newSinceLast, ...fresh, texts.repoOnly.allInBring)] : []),
+    ...(problems.full.every((line) => fresh.includes(line)) ? [] : problems.short.map((line) => attention(line))),
+  ];
+}
+
+/** What the start of an isolated team says of its folder `cwd`, if anything; its sessions say none of it (ADR 0028, section 7). */
+export function repoOnlyTeamMessages(
+  session: RepoOnlySession,
+  { cwd, env, lang, quiet }: Pick<Isolation, 'cwd' | 'env' | 'lang' | 'quiet'>,
+  team: { personas: readonly string[]; userPersonas: number },
+): Message[] {
+  const own = { ...reinOwn(cwd, lookupProject(cwd, env).key, team.personas, env), personas: team.userPersonas };
+  return isolationMessages(session, { cwd, env, lang, quiet, typed: [], own, resumed: false });
+}
+
+/** The one line a quiet start says of a persona's session. */
+function quietLine({ quiet }: PrepareExtras, { persona, lang, repoOnly }: LaunchOptions, files: readonly string[], fromProject: boolean): string | undefined {
+  if (!quiet) return undefined;
+  const { atStart } = textsFor(lang);
+  return atStart.session(fromProject ? atStart.projectPersona(persona!) : persona!, files.length, repoOnly === true);
+}
+
+const sayStart = (line: string | undefined): void => {
+  if (line !== undefined) printErr(`rein: ${line}`);
+};
 
 /** What the start of an isolated session says (ADR 0028, section 7). */
 function sayRepoOnly(repoOnly: RepoOnlySession | undefined, options: LaunchOptions, extras: PrepareExtras, flag: object | undefined, own: (ReinOwn & { personas: number }) | undefined): void {
@@ -567,11 +641,18 @@ function sayRepoOnly(repoOnly: RepoOnlySession | undefined, options: LaunchOptio
     if (servers.length) showMessage(attention(texts.repoOnly.serversOutHere, ...servers));
     return;
   }
-  const typed = extras.typed ?? options.passthrough;
-  const resumed = resumesConversation(options) ? [texts.repoOnly.resumed] : [];
-  const said = repoOnly.said(texts, typedAdditions(typed), flag as Record<string, unknown> | undefined, reinOwnLines(texts, own), resumed);
-  // On stderr, since it is an attention message: stdout is for the answer of a `-p` session.
-  if (said) showMessage(said);
+  const start = {
+    cwd: extras.cwd ?? process.cwd(),
+    env: extras.env ?? process.env,
+    lang: options.lang,
+    quiet: extras.quiet === true,
+    typed: typedAdditions(extras.typed ?? options.passthrough),
+    flag: flag as Record<string, unknown> | undefined,
+    own,
+    resumed: resumesConversation(options),
+  };
+  // On stderr, since each is an attention message: stdout is for the answer of a `-p` session.
+  for (const message of isolationMessages(repoOnly, start)) showMessage(message);
 }
 
 /** Whether the session starts in the background, where rein keeps its files (`background-files.ts`). `--tmux` is not such a start. */
@@ -702,7 +783,7 @@ function withGuardKept(settings: Record<string, unknown>, options: LaunchOptions
  * The one `--settings` of the session (ADR 0012, section 10), and the forwarded arguments without the user's own,
  * which is taken into it.
  */
-function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRein?: ReinOwn & { personas: number }): { value: string; passthrough: string[]; mcpConfig: string | undefined } {
+function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRein?: ReinOwn & { personas: number }, startLine?: string): { value: string; passthrough: string[]; mcpConfig: string | undefined } {
   const env = extras.env ?? process.env;
   const taken = takeSettingsFlag(options.passthrough, extras.cwd);
   const user = readUserSettings(env);
@@ -741,6 +822,8 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   const prefix = filePrefix(options, fromFile, settings, repoOnly?.ofTheUser === true || mcpConfig !== options.mcpConfig);
   refuseDetachedBypass(options, settings, extras.cwd ?? process.cwd(), env, extras.line ?? []);
   if (prefix) stayInForeground(settings, options.passthrough);
+  // After every refusal above: a start that is refused says why, and nothing of a session.
+  sayStart(startLine);
   sayRepoOnly(repoOnly, options, extras, flag, leftOfRein);
   const folders = (repoOnly?.pluginFolders ?? []).flatMap((folder) => ['--plugin-dir', folder]);
   return { value: prefix + JSON.stringify(settings), passthrough: [...folders, ...withoutAdvisor(taken.passthrough, options.lang)], mcpConfig };
@@ -755,13 +838,17 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   let prompt: string | undefined;
   let files: string[] = [];
   let own: ReinOwn | undefined;
+  let startLine: string | undefined;
+  extras = { ...extras, quiet: atTerminal(options.passthrough, extras.printCmd) };
   if (extras.personaTuning !== false) {
     const tuned = withPersonaTuning(catalog, options);
     for (const warning of tuned.warnings) printErr(`rein: ${warning}`);
     options = tuned.options;
   }
   if (options.persona) {
-    ({ prompt, files, own } = personaPrompt(catalog, options.persona, options, extras));
+    let fromProject: boolean;
+    ({ prompt, files, own, fromProject } = personaPrompt(catalog, options.persona, options, extras));
+    startLine = quietLine(extras, options, files, fromProject);
   } else {
     // `rein --plain` has no text of rein's to add to, but a language chosen is said to it. A session with an appendix
     // (a team's, a creator's) ends with the reply language, chosen or not.
@@ -771,7 +858,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   if (extras.passthrough) options = { ...options, passthrough: extras.passthrough(files) };
   const name =
     !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!)) : undefined;
-  const { value, passthrough, mcpConfig } = sessionSettings(options, extras, own && { ...own, personas: catalog.userLeftOut ?? 0 });
+  const { value, passthrough, mcpConfig } = sessionSettings(options, extras, own && { ...own, personas: catalog.userLeftOut ?? 0 }, startLine);
   const { debugLog } = extras;
   // The person's own --debug or --debug-file wins.
   const ownDebug = forwardsFlag(passthrough, '--debug', '-d', '--debug-file');

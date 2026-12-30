@@ -18,6 +18,7 @@ import type { ResumeNote } from './member.js';
 import { attachCommands } from './open-command.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { hubPluginArgs } from './hub.js';
+import { started } from '../start-notice.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { activeMembers, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { accountLabel } from '../shared/run-record.js';
@@ -604,7 +605,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const would = isolation?.would ?? isolation?.say;
   if (printCmd && would) ports.out.info(comment(would));
   if (!printCmd && !converts && isolation?.say) ports.out.show(attention(isolation.say));
-  if (!converts) sayRepoOnlyTeam(run, catalog, ports);
+  if (!converts) sayRepoOnlyTeam(run, catalog, ports, printCmd);
   sayHooksOff(resume.run, activeMembers(resume.run), ports);
   sayModeNotFollowed(resume.run, activeMembers(resume.run), opts.printCmd === true, ports);
   if (opts.printCmd) {
@@ -628,4 +629,5 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     resume = { ...resume, run: asRecorded, plan: planResumeSteps(asRecorded, resume.decision, catalog, resume.resumedAt, resume.resumeIds, ports) };
   }
   reopenLead(bringBack(written, resume, catalog, opts, ports), resume, catalog, opts, ports);
+  started();
 }

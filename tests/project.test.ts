@@ -971,8 +971,9 @@ describe('rein context through links in .rein', () => {
 });
 
 describe('new repository context', () => {
-  const notice = (file: string, lines: string, sessions = 'every session') =>
-    `rein: The repository adds project context ${file} (${lines}). It applies to ${sessions} here. Review it before you continue.`;
+  /** The one line of what to review, with each file and its length. */
+  const notice = (...files: [file: string, lines: string][]) =>
+    `rein: new or changed, so review them: ${files.map(([file, lines]) => `${file} (${lines})`).join(', ')}. See: rein context status`;
 
   it('is announced when new or changed, once, and its hash recorded', async () => {
     const { repo, open, said, record, key } = sandbox();
@@ -985,7 +986,7 @@ describe('new repository context', () => {
     write(join(root, '.rein', 'personas', 'en', 'notes.md'), 'not a persona');
 
     await open(root);
-    expect(said).toEqual([notice('.rein/personas/en/all.md', '2 lines'), notice('.rein/personas/en/developer.md', '1 line', 'every developer session')]);
+    expect(said).toEqual([notice(['.rein/personas/en/all.md', '2 lines'], ['.rein/personas/en/developer.md', '1 line'])]);
     const seen = record(key(root)).seenRepo;
     const hash = (text: string) => createHash('sha256').update(text).digest('hex');
     expect(seen).toEqual({
@@ -999,7 +1000,7 @@ describe('new repository context', () => {
 
     write(all, 'one\nchanged\n');
     await open(root);
-    expect(said).toEqual([notice('.rein/personas/en/all.md', '2 lines')]);
+    expect(said).toEqual([notice(['.rein/personas/en/all.md', '2 lines'])]);
     expect(record(key(root)).seenRepo).toEqual({
       '.rein/personas/en/all.md': [hash('one\ntwo'), hash('one\nchanged')],
       '.rein/personas/en/developer.md': [hash('three')],
@@ -1022,7 +1023,7 @@ describe('new repository context', () => {
     write(join(worktree, '.rein', 'personas', 'en', 'all.md'), 'branch rule');
 
     for (const checkout of [root, worktree, root, worktree]) await open(checkout);
-    expect(said).toEqual([notice('.rein/personas/en/all.md', '1 line'), notice('.rein/personas/en/all.md', '1 line')]);
+    expect(said).toEqual([notice(['.rein/personas/en/all.md', '1 line']), notice(['.rein/personas/en/all.md', '1 line'])]);
   });
 
   it('is not repeated for what rein 0.22 recorded as a single hash', async () => {
@@ -1047,7 +1048,7 @@ describe('new repository context', () => {
     await open(root);
     expect(said).toEqual([]);
     await open(worktree);
-    expect(said).toEqual([notice('.rein/personas/en/all.md', '1 line')]);
+    expect(said).toEqual([notice(['.rein/personas/en/all.md', '1 line'])]);
   });
 
   it('is announced without recording while the move question is open', async () => {
@@ -1060,7 +1061,7 @@ describe('new repository context', () => {
     const before = keys();
 
     await open(now);
-    expect(said).toContain(notice('.rein/personas/en/all.md', '1 line'));
+    expect(said).toContain(notice(['.rein/personas/en/all.md', '1 line']));
     expect(keys()).toEqual(before);
   });
 

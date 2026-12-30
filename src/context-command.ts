@@ -717,14 +717,31 @@ export function unseenContextChanges(cwd: string, personas: ReadonlySet<string>,
   });
 }
 
+/** A file as the line of what to review names it: the repository's by its path in the checkout, another by its key. */
+const reviewName = (key: string): string => {
+  if (key.startsWith('repo/personas/')) return `.rein/${key.slice('repo/'.length)}`;
+  return key.startsWith('repo/') ? repoContextFile(basename(key, '.md')) : key;
+};
+
 /**
- * Tells of a context file of any layer that is not as rein last saw it, whoever wrote it (ADR 0015, step 7). The first
- * time there is nothing recorded: the files are taken as they are, in one line, so a user with hand-written context hears of
- * it once. After that a file that differs is "changed outside rein", one never seen is "not reviewed", each said once.
- * `told` holds the files the notice of new repository context has just announced: they are recorded and not said twice.
+ * Tells of a context file of any layer that is not as rein last saw it, whoever wrote it (ADR 0015, step 7), in one line with
+ * `news`, the repository's files that were just found new, by their key: each is said once. The first time there is nothing
+ * recorded: the files are taken as they are, in a line of their own, so a user with hand-written context hears of it once,
+ * but a persona the repository brings is one to review.
  * With `repoOnly`, the user's for every project are neither said nor recorded: the next session that reads them tells.
  */
-export function announceContextChanges(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv, texts: MenuTexts['contextReview']['announce'], warn: (line: string) => void, told: ReadonlySet<string> = new Set(), repoOnly = false): void {
+export function announceContextChanges(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv, texts: MenuTexts['contextReview']['announce'], warn: (line: string) => void, news: ReadonlyMap<string, string> = new Map(), repoOnly = false): void {
+  const review = [...news.values()];
+  try {
+    compareWithSeen(cwd, personas, env, repoOnly, news, (list) => review.push(...list.filter((key) => !news.has(key)).map(reviewName)), { texts, warn });
+  } finally {
+    // What is new in the repository is said whatever goes wrong with the record.
+    if (review.length) warn(texts.review(review.join(', ')));
+  }
+}
+
+/** `announceContextChanges`: gives `toReview` the keys of the files that are, and records what was seen. */
+function compareWithSeen(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv, repoOnly: boolean, news: ReadonlyMap<string, string>, toReview: (keys: string[]) => void, { texts, warn }: { texts: MenuTexts['contextReview']['announce']; warn: (line: string) => void }): void {
   const project = lookupProject(cwd, env);
   if (project.moved) return;
   const { texts: found, now, seen, known } = besideSeen(cwd, personas, project.key, env, repoOnly);
@@ -740,14 +757,14 @@ export function announceContextChanges(cwd: string, personas: ReadonlySet<string
   const changed = seen ? keys.filter((key) => seen[key] !== undefined && !known(key)) : [];
   const fresh = seen ? keys.filter((key) => seen[key] === undefined && !known(key)) : [];
   if (seen && !changed.length && !fresh.length && !gone.length && keys.every(known)) return;
-  const say = (list: string[], line: (files: string) => string): void => {
-    const files = list.filter((key) => !told.has(key));
-    if (files.length) warn(line(files.join(', ')));
-  };
-  if (!seen) say(keys.filter((key) => !known(key)), texts.baseline);
-  say(changed.filter((key) => !isPersonaKey(key)), texts.changed);
-  say(fresh.filter((key) => !isPersonaKey(key)), texts.notReviewed);
-  say([...changed, ...fresh].filter(isPersonaKey), texts.personas);
+  if (!seen) {
+    const taken = keys.filter((key) => !known(key));
+    const brought = taken.filter((key) => key.startsWith('repo/personas/'));
+    toReview(brought);
+    const own = taken.filter((key) => !brought.includes(key) && !news.has(key));
+    if (own.length) warn(texts.baseline(own.join(', ')));
+  }
+  toReview([...changed, ...fresh]);
   for (const file of keys) keepSeenCopy(env, project.key, file, found[file]!);
   for (const file of gone) dropSeenCopy(env, project.key, file);
   const seenContext = { ...Object.fromEntries(Object.entries(seen ?? {}).filter(([key]) => !gone.includes(key))), ...now };
@@ -755,18 +772,18 @@ export function announceContextChanges(cwd: string, personas: ReadonlySet<string
 }
 
 /**
- * Tells of each repository context file with a content the user was never told about (ADR 0003,
- * section 6), and returns every hash seen of those files, to record: worktrees with different
- * content must not take turns being news.
+ * Each repository context file with a content the user was never told about (ADR 0003, section 6): every hash seen of those
+ * files, to record, since worktrees with different content must not take turns being news; and each as the line of what to
+ * review names it, by its key.
  */
 function announceRepoContext(
   checkout: string,
   personas: ReadonlySet<string>,
   seen: ProjectRecord['seenRepo'],
   texts: MenuTexts,
-  warn: (line: string) => void,
-): Record<string, string[]> {
-  const news: Record<string, string[]> = {};
+): { hashes: Record<string, string[]>; news: Map<string, string> } {
+  const hashes: Record<string, string[]> = {};
+  const news = new Map<string, string>();
   const dir = contextFolder(projectReinDir(checkout));
   for (const name of contextNames(dir, (n) => personas.has(n))) {
     let text: string | undefined;
@@ -781,10 +798,10 @@ function announceRepoContext(
     // A single hash is how rein 0.21 and 0.22 recorded it.
     const known = [seen?.[file] ?? []].flat();
     if (known.includes(hash)) continue;
-    news[file] = [...known, hash];
-    warn(asRein(texts.contextSay.repoAdds(file, texts.contextStatus.lines(lineCount(text)), name === 'all' ? undefined : name)));
+    hashes[file] = [...known, hash];
+    news.set(`repo/${name}.md`, `${file} (${texts.contextStatus.lines(lineCount(text))})`);
   }
-  return news;
+  return { hashes, news };
 }
 
 export interface OpenProjectOptions {
@@ -822,11 +839,11 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
     }
     // A key given here was just written, so its record reads.
     const seen = record === undefined ? undefined : readRecord(recordFile(env, record))?.seenRepo;
-    const news = announceRepoContext(checkoutRoot(cwd), personas, seen, texts, warn);
-    if (record && Object.keys(news).length) trySave(() => writeRecord(env, record, { seenRepo: { ...seen, ...news } }), warn);
-    // After the notice of new repository files: a file of any layer that changed outside rein.
+    const { hashes, news } = announceRepoContext(checkoutRoot(cwd), personas, seen, texts);
+    if (record && news.size) trySave(() => writeRecord(env, record, { seenRepo: { ...seen, ...hashes } }), warn);
+    // With those new repository files, a file of any layer that changed outside rein.
     try {
-      announceContextChanges(cwd, personas, env, texts.contextReview.announce, warn, new Set(Object.keys(news).map((file) => `repo/${basename(file)}`)), repoOnly);
+      announceContextChanges(cwd, personas, env, texts.contextReview.announce, warn, news, repoOnly);
     } catch (err) {
       // With no record to compare with, `recordProject` has already said why.
       if (record !== undefined) warn(`rein: ${saidIn(err, texts)}`);

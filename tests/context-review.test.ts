@@ -735,8 +735,8 @@ describe('a change made outside rein (step 7)', () => {
     files.forEach((f) => writeFileSync(f.path, 'two\n'));
     const lines = run(repo, env);
     expect(lines).toHaveLength(1);
-    for (const key of ['global/all.md', 'project/developer.md', 'repo/developer.md']) expect(lines[0]).toContain(key);
-    expect(lines[0]).toBe(say.changed('global/all.md, project/developer.md, repo/developer.md'));
+    // The repository's file by its path there, another by its layer.
+    expect(lines[0]).toBe(say.review('global/all.md, project/developer.md, .rein/personas/en/developer.md'));
     expect(run(repo, env)).toEqual([]);
   });
 
@@ -750,7 +750,7 @@ describe('a change made outside rein (step 7)', () => {
     await reviewSession(snapshot, fakeIo([true]).io, texts);
     expect(run(repo, env)).toEqual([]);
     writeFileSync(target('reviewer', 'project').path, 'by hand\n');
-    expect(run(repo, env)).toEqual([say.notReviewed('project/reviewer.md')]);
+    expect(run(repo, env)).toEqual([say.review('project/reviewer.md')]);
     expect(run(repo, env)).toEqual([]);
   });
 });

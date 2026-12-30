@@ -232,6 +232,26 @@ describe('the start of an isolated team', () => {
     expect(said).toContain('1 persona');
   });
 
+  it('says at a terminal what is new since the last start, and each time a guard that does not work', () => {
+    const tty = [process.stdin.isTTY, process.stderr.isTTY] as const;
+    [process.stdin.isTTY, process.stderr.isTTY] = [true, true];
+    try {
+      const t = place(BROKEN);
+      const start = () => {
+        t.warnings.length = 0;
+        t.start();
+        return t.warnings.join('\n');
+      };
+      expect(start()).toContain('Your own setup is left out');
+      const next = start();
+      expect(next).not.toContain('Your own setup is left out');
+      expect(next).not.toContain('New since your last start');
+      expect(next).toContain('Guards of yours that do NOT work here: PreToolUse (Bash)');
+    } finally {
+      [process.stdin.isTTY, process.stderr.isTTY] = tty;
+    }
+  });
+
   it.each([
     ['a persona of the user\'s', { members: teamFromPersonas(['mine']).members }],
     ['one the lead may recruit', { dynamic: { allow: ['mine'] } }],

@@ -32,7 +32,7 @@ import {
   type PermissionMode,
   type SessionMode,
 } from './options.js';
-import { complementNames, interfaceDescription, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
+import { complementNames, interfaceDescription, personaTuning, resolveVariant, withoutUserPersonas, type PersonaCatalog, type Tuning } from './personas.js';
 import { matchLang, normalizeLang } from './lang.js';
 import { answerLanguage, askAnswerLanguage } from './answer-language.js';
 import { RefusedError } from './errors.js';
@@ -230,7 +230,7 @@ async function changeFiles(state: SettingsState, t: MenuTexts): Promise<void> {
 }
 
 /** Does what the chosen item of the settings is for. */
-async function changeSetting(item: SettingsItem, state: SettingsState, cwd: string, t: MenuTexts): Promise<void> {
+async function changeSetting(item: SettingsItem, state: SettingsState, cwd: string, t: MenuTexts, userPersonas?: number): Promise<void> {
   switch (item) {
     case 'profiles':
       await profilesMenu({ cwd, env: process.env, texts: t, screen: clackScreen(t) });
@@ -240,7 +240,7 @@ async function changeSetting(item: SettingsItem, state: SettingsState, cwd: stri
       break;
     case 'bring': {
       const [{ bringMenu }, { hasOpencodeMember }] = await Promise.all([import('./bring-command.js'), import('./team/opencode-here.js')]);
-      await bringMenu({ cwd, env: process.env, texts: t, opencode: hasOpencodeMember(cwd), running: activeRuns(cwd).length > 0 });
+      await bringMenu({ cwd, env: process.env, texts: t, opencode: hasOpencodeMember(cwd), running: activeRuns(cwd).length > 0, userPersonas });
       break;
     }
     case 'isolation':
@@ -325,7 +325,7 @@ function askSettings(cwd: string, state: SettingsState, { profilesHere, translat
  * `rein project store`, so the results are the same lines. While there is no profile, "Profiles" is
  * its last item (ADR 0025, section 5). Esc returns to Start.
  */
-async function settingsMenu(cwd: string, t: MenuTexts, lang: string): Promise<void> {
+async function settingsMenu(cwd: string, t: MenuTexts, lang: string, userPersonas?: number): Promise<void> {
   let at: SettingsItem = 'files';
   // Asked once: the item stays on this screen after it made the first profile.
   const shown = { profilesHere: !hasProfilesFile(cwd), translates: matchLang(lang, ['en', 'pt-BR']) === 'pt-BR' && !insideSession(process.env), person: !insideSession(process.env) };
@@ -336,7 +336,7 @@ async function settingsMenu(cwd: string, t: MenuTexts, lang: string): Promise<vo
     if (picked === BACK) return;
     at = picked;
     try {
-      await changeSetting(picked, state, cwd, t);
+      await changeSetting(picked, state, cwd, t, userPersonas);
     } catch (err) {
       if (!(err instanceof RefusedError)) throw err;
       note(saidIn(err, t), t.settings.refused);
@@ -878,7 +878,7 @@ export async function runInteractive(
     if (picked === 'settings') {
       // Not remembered as the next default: Start comes back as it was.
       at = picked;
-      await settingsMenu(cwd, t, language.lang);
+      await settingsMenu(cwd, t, language.lang, withoutUserPersonas(catalog).userLeftOut);
       continue;
     }
     if (picked === 'read') {

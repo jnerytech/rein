@@ -6,6 +6,8 @@
 import { homedir } from 'node:os';
 import { insideSession } from './connection.js';
 import { isProjectIsolated } from './isolation.js';
+import { keptInRein } from './launch.js';
+import { repoOnlySession } from './repo-only.js';
 import { COPIED_KINDS, bringDir, isNamed, NAMED_KINDS, type BringKind } from './bring.js';
 import { stillFrom, takeCopy } from './bring-copy.js';
 import { bringCopy, editCopy, FOR_EVERYONE } from './bring-draft.js';
@@ -36,6 +38,8 @@ export interface BringContext {
   opencode?: boolean;
   /** Whether a team of the project runs: what runs keeps what it started with. */
   running?: boolean;
+  /** How many personas of the person's own an isolated session does not have. */
+  userPersonas?: number;
 }
 
 const KINDS: readonly string[] = [...NAMED_KINDS, ...COPIED_KINDS];
@@ -127,6 +131,23 @@ function listed({ things, variables }: ToBring, project: string, texts: MenuText
   ];
 }
 
+/**
+ * What stays out of the isolated sessions, whole, as a first start says it: a later start at a terminal says only what is new
+ * (ADR 0036, note of 2026-12-30), so here is where the rest is read.
+ */
+function stayingOut({ cwd, env, texts, userPersonas = 0 }: BringContext): Message[] {
+  if (!isProjectIsolated(cwd, env)) return [];
+  const { repoOnly: t } = texts;
+  try {
+    const lines = repoOnlySession(cwd, env).lines(texts, [], undefined, keptInRein(texts, cwd, userPersonas, env));
+    return lines === undefined ? [] : [{ title: t.title, text: [...lines, t.noSandbox] }];
+  } catch (err) {
+    // Where isolation cannot be, the list says why as a start does.
+    if (!(err instanceof RefusedError)) throw err;
+    return [{ mark: 'attention', title: saidIn(err, texts) }];
+  }
+}
+
 /** Takes `thing` out: a copy of the person's own goes with it, and another stays where it is, which is said. */
 function takeOut(thing: Found, found: ToBring, { cwd, env, texts }: BringContext): Message {
   const t = texts.bring;
@@ -212,7 +233,7 @@ async function outcome(act: () => Promise<Message>, texts: MenuTexts, lines: (me
 }
 
 /** The menu's screen: the list, then one thing at a time to bring in or take out, until Esc. */
-export async function bringMenu({ cwd, env, texts, terminal = true, opencode = false, running = false }: BringContext): Promise<void> {
+export async function bringMenu({ cwd, env, texts, terminal = true, opencode = false, running = false, userPersonas }: BringContext): Promise<void> {
   const [{ note, select }, { askStep, BACK, wordKeyHints }] = await Promise.all([import('./clack.js'), import('./prompts.js')]);
   const t = texts.bring;
   const context = { cwd, env, texts, terminal };
@@ -222,7 +243,8 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
   for (;;) {
     const found = foundFor(cwd, env);
     // The commands to type are not for the menu, where the same is picked.
-    note(lines(listMessages(found, projectOf(cwd), texts, { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running, ...offList(cwd, env, texts) }).map(({ next: _, ...shown }) => shown)), t.menu);
+    const list = listMessages(found, projectOf(cwd), texts, { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running, ...offList(cwd, env, texts) });
+    note(lines([...list.map(({ next: _, ...shown }) => shown), ...stayingOut({ cwd, env, texts, userPersonas })]), t.menu);
     // A session reads the list, and changes nothing.
     if (found.things.length === 0 || insideSession(env)) return;
     wordKeyHints(texts, true);
@@ -239,7 +261,7 @@ export async function runBring([word, ...rest]: readonly string[], context: Brin
   const { cwd, env, texts, terminal = false, opencode } = context;
   if (word === undefined) {
     const around = { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running: context.running, ...offList(cwd, env, texts) };
-    for (const message of listMessages(foundFor(cwd, env), projectOf(cwd), texts, around)) showMessage(message);
+    for (const message of [...listMessages(foundFor(cwd, env), projectOf(cwd), texts, around), ...stayingOut(context)]) showMessage(message);
     return;
   }
   if (word !== 'add' && word !== 'remove' && word !== 'edit') throw badLine(texts.bring.usage);

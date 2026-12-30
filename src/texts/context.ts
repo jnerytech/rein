@@ -40,10 +40,6 @@ export const contextEn = {
     exists: 'already there',
     staysHere: 'git ignores .rein/, so this stays on this machine until you have git track it.',
     notRecorded: (why: string): string => `Could not record this project: ${why}`,
-    repoAdds: (file: string, lines: string, persona: string | undefined): string => {
-      const sessions = persona === undefined ? 'every session' : `every ${persona} session`;
-      return `The repository adds project context ${file} (${lines}). It applies to ${sessions} here. Review it before you continue.`;
-    },
     looksMoved: (path: string): string => `This looks like the project formerly at ${path}.`,
     keepContext: 'To keep its context:',
     nothingChanged: 'Nothing changed.',
@@ -116,9 +112,7 @@ export const contextEn = {
     nothingPending: 'No review is pending.',
     announce: {
       baseline: (files: string): string => `rein: context files taken as they are now: ${files}. rein tells you when one changes outside rein; rein context status shows them.`,
-      changed: (files: string): string => `rein: the context of ${files} changed outside rein. rein context status shows what is there.`,
-      notReviewed: (files: string): string => `rein: context not reviewed in rein: ${files}. rein context status shows what is there.`,
-      personas: (files: string): string => `rein: project personas new or changed outside rein: ${files}.`,
+      review: (files: string): string => `rein: new or changed, so review them: ${files}. See: rein context status`,
     },
   },
   contextOffer: {
@@ -207,10 +201,6 @@ export const contextPt: typeof contextEn = {
     exists: 'já existe',
     staysHere: 'o git ignora o .rein/, então isto fica só nesta máquina até o git passar a versionar a pasta.',
     notRecorded: (why) => `Não foi possível registrar este projeto: ${why}`,
-    repoAdds: (file, lines, persona) => {
-      const sessions = persona === undefined ? 'toda sessão' : `toda sessão de ${persona}`;
-      return `O repositório acrescenta o contexto de projeto ${file} (${lines}). Ele vale para ${sessions} aqui. Revise antes de continuar.`;
-    },
     looksMoved: (path) => `Este parece ser o projeto que ficava em ${path}.`,
     keepContext: 'Para manter o contexto dele:',
     nothingChanged: 'Nada mudou.',
@@ -289,9 +279,7 @@ export const contextPt: typeof contextEn = {
     nothingPending: 'Nenhuma revisão pendente.',
     announce: {
       baseline: (files: string): string => `rein: arquivos de contexto tomados como estão agora: ${files}. O rein avisa quando um mudar fora do rein; rein context status mostra todos.`,
-      changed: (files: string): string => `rein: o contexto de ${files} mudou fora do rein. rein context status mostra o que há.`,
-      notReviewed: (files: string): string => `rein: contexto que não passou pela revisão do rein: ${files}. rein context status mostra o que há.`,
-      personas: (files: string): string => `rein: personas do projeto novas ou alteradas fora do rein: ${files}.`,
+      review: (files: string): string => `rein: novos ou alterados, então revise: ${files}. Veja: rein context status`,
     },
   },
   contextOffer: {

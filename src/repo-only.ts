@@ -562,6 +562,10 @@ export interface RepoOnlySession {
   memoryHook: boolean;
   /** The person's guards that do not work in the session, as a line names them; undefined with none. */
   brokenGuards: (t: MenuTexts) => string | undefined;
+  /** What the start says of guards that do not work, or may not: with the reason, and in the short form of every start. */
+  guardProblems: (t: MenuTexts) => { full: string[]; short: string[] };
+  /** The names of the person's guards that come into the session, working or not. */
+  guardNames: string[];
   /** Plugin folders of the person's to give the session: plugins of their skills folder, and their copies for this project. */
   pluginFolders: string[];
   /** The repository's MCP servers, as `.mcp.json` was read this once: those in state `pass` are the ones to pass. Without those `ownServers` takes the place of. */
@@ -576,6 +580,8 @@ export interface RepoOnlySession {
    * out, and `more` what is said only beside the rest.
    */
   said: (t: MenuTexts, typed: readonly string[], flag?: Json, ofRein?: readonly string[], more?: readonly string[]) => Message | undefined;
+  /** What `said` says of what stays out and comes in, a fact a line, with no title or advice; undefined where it says nothing. */
+  lines: (t: MenuTexts, typed: readonly string[], flag?: Json, ofRein?: readonly string[]) => string[] | undefined;
 }
 
 /** What `claudeMdExcludes` keeps out of the folders above `checkout`, as a line names it. The person's own `.claude` is not one of these. */
@@ -726,10 +732,10 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
   const servers = sorted.repository;
   const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
   const leftOutServers = (t: MenuTexts): string[] => (company ? [] : serverLines(t, false, servers.filter((server) => server.state !== 'pass')));
-  const said: RepoOnlySession['said'] = (t, typed, flag = {}, ofRein = [], more = []) => {
+  const facts = (t: MenuTexts, typed: readonly string[], flag: Json): string[] => {
     // Never cut: the end of a path is the file it names.
     const above = namedSome(t, textsAbove(checkout, claudeConfigDir(env)), 0, (path) => inLine(path));
-    const lines = [
+    return [
       ...(above === undefined ? [] : [t.repoOnly.above(above)]),
       ...leftOutLines(passed, guards, t),
       ...guardLines(guards, t),
@@ -741,13 +747,29 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
       ...(typed.length > 0 ? [t.repoOnly.typed(typed.join(', '))] : []),
       ...([...repository, flag].some(hasNegation) ? [t.repoOnly.negation] : []),
     ];
-    if (lines.length === 0 && ofRein.length === 0 && !hasOwnSetup(cwd, env)) return undefined;
-    return attention(t.repoOnly.title, t.repoOnly.only, ...lines, t.repoOnly.waysOn, ...ofRein, ...more, t.repoOnly.noSandbox);
   };
+  const isSilent = (lines: readonly string[], ofRein: readonly string[]): boolean => lines.length === 0 && ofRein.length === 0 && !hasOwnSetup(cwd, env);
+  const said: RepoOnlySession['said'] = (t, typed, flag = {}, ofRein = [], more = []) => {
+    const lines = facts(t, typed, flag);
+    return isSilent(lines, ofRein) ? undefined : attention(t.repoOnly.title, t.repoOnly.only, ...lines, t.repoOnly.waysOn, ...ofRein, ...more, t.repoOnly.noSandbox);
+  };
+  const lines: RepoOnlySession['lines'] = (t, typed, flag = {}, ofRein = []) => {
+    const some = facts(t, typed, flag);
+    return isSilent(some, ofRein) ? undefined : [...some, ...ofRein];
+  };
+  const guardProblems: RepoOnlySession['guardProblems'] = (t) => {
+    const names = namedSome(t, guards.broken.map(({ name }) => name));
+    return {
+      full: guardLines({ ...guards, on: [], quiet: [], withoutServers: [], repositorySets: [], newVariables: [] }, t),
+      short: [...(names === undefined ? [] : [t.repoOnly.stillBroken(names)]), ...(guards.unsure > 0 ? [t.repoOnly.guardsUnsure(guards.unsure)] : [])],
+    };
+  };
+  const guardNames = guards.things.filter((thing) => thing.isGuard && guardDecision(list, thing) !== 'out').map(({ name }) => name);
   const settings = added(passed.settings, guards.settings);
   const brokenGuards = (t: MenuTexts): string | undefined => namedSome(t, guards.broken.map(({ name }) => name), guards.unsure);
   const ofTheUser = holdsText(Object.fromEntries(Object.entries(settings).filter(([key]) => !PLAIN_NAMES.has(key))));
-  return { settings: added(settings, keepOut), ofTheUser, memoryHook, brokenGuards, pluginFolders: [...guards.folders, ...brought.folders], servers, ownServers: sorted.own, leftOutServers, said };
+  const session = { settings: added(settings, keepOut), ofTheUser, memoryHook, brokenGuards, guardProblems, guardNames };
+  return { ...session, pluginFolders: [...guards.folders, ...brought.folders], servers, ownServers: sorted.own, leftOutServers, said, lines };
 }
 
 /**

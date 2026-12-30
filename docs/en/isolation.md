@@ -64,7 +64,7 @@ alone.
 
 ## Read what a start says
 
-A start says what stays out, which guards of yours are on, and which do not work:
+The first start of a project says what stays out, which guards of yours are on, and which do not work:
 
 ```
 ! Your own setup is left out.
@@ -79,7 +79,18 @@ A start says what stays out, which guards of yours are on, and which do not work
   sessions can do.
 ```
 
-If you have nothing of your own to leave out, and nothing needs your attention, a start says nothing about it.
+From then on, a start at a terminal says one line for the session, and only what changed:
+
+```
+rein: developer, 2 context files, isolated; what stays out: rein bring.
+```
+
+- What is new since your last start in this project comes under that line. A guard it named that is gone is said once.
+- **A guard of yours that does not work is said at every start**, until you fix it or take it off the list with `rein bring`.
+- `rein bring` shows the whole list, with the guards and the reason each one that fails does not work.
+- Without a terminal, with `-p` and with `--print-cmd`, a start says all of it, every time.
+
+If you have nothing of your own to leave out, and nothing needs your attention, a start says only its one line.
 
 ## Bring your own things in
 

@@ -7,7 +7,7 @@ date: 2026-12-28
 related: ["0003", "0012", "0021", "0025", "0026", "0028", "0033"]
 supersedes: []
 superseded-by: null
-refs: ["src/repo-only.ts", "src/launch.ts", "src/context.ts", "src/project.ts", "src/solo-command.ts", "src/team/session-args.ts", "src/team/repo-only.ts", "src/interactive.ts", "https://code.claude.com/docs/en/settings-reference", "https://code.claude.com/docs/en/mcp"]
+refs: ["src/repo-only.ts", "src/start-notice.ts", "src/launch.ts", "src/context.ts", "src/project.ts", "src/solo-command.ts", "src/team/session-args.ts", "src/team/repo-only.ts", "src/interactive.ts", "https://code.claude.com/docs/en/settings-reference", "https://code.claude.com/docs/en/mcp"]
 ---
 # ADR 0036: Sessions start without the person's own setup, and each project has a list of what it brings in
 
@@ -111,6 +111,24 @@ On 2026-12-29 the user asked that a team they already have comes back isolated a
 - **The way back is kept.** It writes `false`, a decision as any other: no later resume converts the team again or asks.
 - **It leaves one trace.** The team's conversations were noted as isolated, so one resumed later on its own, with `rein --resume <id>`, is isolated. The team itself goes by its record.
 - **Single conversations stay as they began** (`--last`, `--continue`, `--resume <id>`). The user asked about teams. A team is one thing with a record and a stop, where the change can be said, made whole and taken back; of a conversation from before, rein has no record that tells it from one of Claude Code's own, and the person who goes on with yesterday's work would lose a tool in the middle of it. Every new one is isolated anyway.
+
+**Note (2026-12-30): at a terminal, a later start says only what changed.** The user found some twenty-five lines at every
+start too much. It narrows what section 4 says, "every start names them", for guards that are on: without a terminal it
+stays as written; at a terminal they are named when they are new.
+
+- **Where:** stdin and stderr are terminals, with no `-p` and no `--print-cmd` (`src/start-notice.ts`). Everywhere else a
+  start says all of it, every time, and keeps nothing.
+- **What it says:** one line for the session; then what the last start of the project did not say, and once each guard it
+  named that no longer comes in. A project's first start says all of it.
+- **What never goes quiet:** a guard of the person's that does not work, or a hook or plugin in doubt, in one line at every
+  start.
+- **What it compares with:** hashes of the lines, in `bring/said.json` of the project's private folder, where no session's
+  file tool writes. They are written once claude runs, so a start that is refused or cancelled says it all again, and so
+  does a file that cannot be believed. A change to one of the values behind a line that reads the same is not seen.
+- **The rest is read in `rein bring`,** which shows the whole list, the guards with their reason and the note that this is
+  no protection against malicious code.
+- The new or changed context and personas are one line, said once, and a repository's persona seen for the first time is
+  one of them.
 
 ### 3. The list: `rein bring`
 

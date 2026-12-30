@@ -34,6 +34,7 @@ import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { catalogWorkspace, missingWorktrees, worktreeBase } from './workspace.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, takesNewPrompt } from './session-args.js';
 import { hubPluginArgs } from './hub.js';
+import { started } from '../start-notice.js';
 import { ownPersonasOf, sayRepoOnlyTeam, teamCatalog } from './repo-only.js';
 
 export interface StartOptions {
@@ -153,7 +154,7 @@ function printStart(def: TeamDef, team: string, catalog: PersonaCatalog, cwd: st
   for (const line of profiles.lines) out.info(comment(line));
   describeAutoStart(def, { team, cwd, profile: opts.profile }, ports);
   if (others.length > 0) out.info(comment(opencodeTexts(lang).notChecked(others.join(', '))));
-  sayRepoOnlyTeam(run, catalog, ports);
+  sayRepoOnlyTeam(run, catalog, ports, true);
   sayHooksOff(run, [], ports);
   // Or the commands would leave the worktrees out with no word of why.
   warnNoWorktrees(run, def, catalog, ports);
@@ -196,6 +197,8 @@ function startRun(make: (taken: string[]) => TeamRun, def: TeamDef, catalog: Per
     teamReview(run, ports);
     try {
       runPlan(planStart(run, catalog, ports, false, inTmux), ports);
+      // What the start said of the team's isolation counts as said.
+      started();
       return;
     } catch (err) {
       // Another team took the project board since `createRun` looked: the next one gets its own.

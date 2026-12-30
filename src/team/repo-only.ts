@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { bypassWarning, type BypassWarning } from '../claude-settings.js';
 import { claudeConfigDir } from '../claude-store.js';
-import { repoOnlyTeamMessage } from '../launch.js';
+import { repoOnlyTeamMessages } from '../launch.js';
 import { insideSession } from '../connection.js';
 import { textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
@@ -17,6 +17,7 @@ import type { TeamDef } from './definition.js';
 import { whyNotIsolated } from '../isolation.js';
 import type { TeamPorts } from './ports.js';
 import { resolveVariant, withoutUserPersonas, type PersonaCatalog } from '../personas.js';
+import { atTerminal } from '../start-notice.js';
 import { memberCwd, type TeamRun } from './registry.js';
 
 /** The personas of `names` that are only the user's: those an isolated session has when they chose them. */
@@ -119,14 +120,14 @@ export function noteTeamSession(run: TeamRun, resumeId: string | undefined, port
   return resumeId === undefined ? id : undefined;
 }
 
-/** What the command that starts a team's sessions says of its isolation, once. `catalog` is the run's. */
-export function sayRepoOnlyTeam(run: TeamRun, catalog: PersonaCatalog, ports: TeamPorts): void {
+/** What the command that starts a team's sessions says of its isolation, once. `catalog` is the run's; `printCmd`, all of it. */
+export function sayRepoOnlyTeam(run: TeamRun, catalog: PersonaCatalog, ports: TeamPorts, printCmd = false): void {
   if (!run.options.repoOnly) return;
   const profile = run.options.profile ?? teamFolder(ports.env);
   const [session] = sessionsIn(ports, profile, [run.cwd]);
   const team = { personas: personasOf(run), userPersonas: catalog.userLeftOut ?? 0 };
-  const said = repoOnlyTeamMessage(session!, run.cwd, run.options.lang, team, folderEnv(ports.env, profile));
-  if (said) ports.out.show(said);
+  const start = { cwd: run.cwd, env: folderEnv(ports.env, profile), lang: run.options.lang, quiet: atTerminal([], printCmd) };
+  for (const said of repoOnlyTeamMessages(session!, start, team)) ports.out.show(said);
 }
 
 /**

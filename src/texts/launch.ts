@@ -26,8 +26,20 @@ export const launchEn = {
     wouldKeepOwn: 'the team would keep your own setup, and rein would record it',
     wouldGoBack: 'the team would go back to your own setup',
   },
+  /** The line a start at a terminal says of its session (ADR 0036, note of 2026-12-30). */
+  atStart: {
+    session: (persona: string, files: number, isolated: boolean): string => {
+      const some = files === 1 ? '1 context file' : `${files} context files`;
+      return `${persona}, ${files === 0 ? 'no project context' : some}, ${isolated ? 'isolated; what stays out: rein bring' : 'with your own setup'}.`;
+    },
+    projectPersona: (name: string): string => `${name} (persona of this project)`,
+  },
   /** What an isolated session says (ADR 0028). */
   repoOnly: {
+    newSinceLast: 'New since your last start in this project:',
+    allInBring: 'All of it: rein bring.',
+    stillBroken: (names: string): string => `Guards of yours that do NOT work here: ${names}. Why: rein bring.`,
+    guardsGone: (names: string): string => `These guards of yours no longer come into the sessions here: ${names}.`,
     newStart: 'start a new session or team with --with-my-setup',
     resumeWithSetup: (run: string): string => `resume the team with your own setup: rein team resume ${run} --with-my-setup`,
     unreadableRule: (file: string, rule: string, way: string): string => `rein cannot tell for sure what ${rule} of ${file} stands for, so it cannot pass it to a session without your own setup. Correct it, or ${way}.`,
@@ -267,6 +279,13 @@ export const launchPt: typeof launchEn = {
     wouldKeepOwn: 'a equipe ficaria com a sua configuração pessoal, e o rein registraria isso',
     wouldGoBack: 'a equipe voltaria à sua configuração pessoal',
   },
+  atStart: {
+    session: (persona, files, isolated) => {
+      const some = files === 1 ? '1 arquivo de contexto' : `${files} arquivos de contexto`;
+      return `${persona}, ${files === 0 ? 'sem contexto' : some}, ${isolated ? 'isolada; o que fica de fora: rein bring' : 'com a sua configuração pessoal'}.`;
+    },
+    projectPersona: (name) => `${name} (persona deste projeto)`,
+  },
   repoOnly: {
     newStart: 'inicie uma sessão ou equipe nova com --with-my-setup',
     resumeWithSetup: (run) => `retome a equipe com a sua configuração pessoal: rein team resume ${run} --with-my-setup`,
@@ -291,6 +310,10 @@ export const launchPt: typeof launchEn = {
       unisolated: 'Para manter sem as verificações, com a sua própria configuração:',
       noLine: 'Comece com --safe ou --mode acceptEdits no lugar delas, ou acrescente --with-my-setup.',
     },
+    newSinceLast: 'Novidades desde o seu último início neste projeto:',
+    allInBring: 'Tudo: rein bring.',
+    stillBroken: (names) => `Proteção sua que NÃO funciona aqui: ${names}. O motivo: rein bring.`,
+    guardsGone: (names) => `Estas proteções suas não entram mais nas sessões daqui: ${names}.`,
     title: 'A sua configuração pessoal fica de fora.',
     waysOn: 'Se faltar algo de que você precisa: rein bring escolhe o que entra neste projeto, e --with-my-setup inicia com toda a sua configuração.',
     above: (files) => `Não é lido, por estar acima deste projeto: ${files}.`,

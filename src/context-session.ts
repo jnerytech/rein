@@ -112,7 +112,8 @@ export function openGuided<T>(opening: GuidedOpening, run: (args: string[], hook
   const extras = guard ? { settings: mergeSettings(guard.settings, logs) } : { ...unguarded, solo: mergeSettings(unguarded?.solo, logs) };
   // With no guard it is the menu's ordinary session, told apart by its persona as `rein --<persona>` is.
   const debugLog = { who: guard ? 'guided' : (options.persona ?? 'session'), session: options.sessionId ?? options.resumeId };
-  const args = prepare(catalog, refreshPrompt ? withPromptRefresh(session, bin) : session, { ...extras, debugLog });
+  // The flags of the person's own: rein's plugin and skill are not theirs to hear of.
+  const args = prepare(catalog, refreshPrompt ? withPromptRefresh(session, bin) : session, { ...extras, debugLog, typed: [...(userFlags ?? [])] });
   exportForHub(args, options.lang);
   return run(args, soloHooks(options.profile, guard?.env, userFlags));
 }

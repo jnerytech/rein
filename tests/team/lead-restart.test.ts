@@ -266,7 +266,7 @@ describe('a lead in tmux', () => {
     const announce = () => announceContextChanges(w.cwd, new Set(['lead']), w.ports.env, MENU_TEXTS.en.contextReview.announce, (line) => said.push(line));
     announce();
     announce();
-    expect(said).toEqual(['rein: project personas new or changed outside rein: repo/personas/en/scribe.md.']);
+    expect(said).toEqual(['rein: new or changed, so review them: .rein/personas/en/scribe.md. See: rein context status']);
     const context = sessionContext(w.cwd, 'scribe', w.ports.env);
     expect(context.files).toContain(file);
     // The hub takes the text of each file of the record trimmed, and compares that digest with the record's.
@@ -413,7 +413,7 @@ describe('an isolated team', () => {
     write(global, 'changed\n');
     expect(unseenContextChanges(w.cwd, personas, w.ports.env, true).map((file) => file.layer)).toEqual(['project']);
     rmSync(global);
-    announceContextChanges(w.cwd, personas, w.ports.env, MENU_TEXTS.en.contextReview.announce, () => {}, new Set(), true);
+    announceContextChanges(w.cwd, personas, w.ports.env, MENU_TEXTS.en.contextReview.announce, () => {}, new Map(), true);
     expect(unseenContextChanges(w.cwd, personas, w.ports.env).map((file) => file.layer)).toEqual(['global']);
   });
 });

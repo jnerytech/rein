@@ -22,6 +22,7 @@ import { savedProfile } from './project-answers.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import { whyNotIsolated } from './isolation.js';
 import { askRepositoryServers, isolatedPersonas, recordedRepoOnly, recordRepoOnly } from './repo-only.js';
+import { atTerminal } from './start-notice.js';
 import { claudeConfigDir, latestOrNewSession, lineage, resumedByClaude, resumeMode, timeAgo } from './session-name.js';
 import { refused } from './say.js';
 import { openSessionProject } from './session-project.js';
@@ -149,19 +150,21 @@ function refuseSettingSources({ passthrough }: LaunchOptions): void {
  * A resumed conversation goes on as it began: isolated when it, or one it came from, was opened that way, and else with the person's
  * own setup, which is in it already. Says which. True when it is isolated. Where rein cannot tell, it has their setup, and says so.
  */
-export function keepRepoOnly(options: LaunchOptions, resumed: Resumed, texts: MenuTexts, withMySetup = false): boolean {
+export function keepRepoOnly(options: LaunchOptions, resumed: Resumed, texts: MenuTexts, withMySetup = false, printCmd = false): boolean {
   let opened = recordedRepoOnly(resumed.dir, resumed.id === undefined ? undefined : lineage(process.cwd(), resumed.id, resumed.dir));
   // In claude's own list nothing is known of the one picked: it is said only where some session here was isolated.
   if (resumed.id === undefined && opened) opened = undefined;
   if (opened && withMySetup) throw refused((t) => t.isolation.resumesIsolated);
   if (withMySetup) return false;
+  // At a terminal the start's one line says whether it is isolated.
+  const saidLater = options.persona !== undefined && atTerminal(options.passthrough, printCmd);
   // With their setup: a conversation from before isolation was the default must not lose its tools half way.
   if (opened === undefined) printErrWhole(`rein: ${resumed.id === undefined ? texts.repoOnly.cannotTell : texts.repoOnly.cannotRead}`);
   // One with nothing of rein's is Claude Code as the person has it.
-  else if (!opened && options.persona !== undefined) printErrWhole(`rein: ${texts.isolation.asItBegan}`);
+  else if (!opened && options.persona !== undefined && !saidLater) printErrWhole(`rein: ${texts.isolation.asItBegan}`);
   if (!opened) return false;
   refuseSettingSources(options);
-  printErrWhole(`rein: ${texts.repoOnly.openedWith}`);
+  if (!saidLater) printErrWhole(`rein: ${texts.repoOnly.openedWith}`);
   options.repoOnly = true;
   return true;
 }
@@ -225,7 +228,7 @@ async function keepResumed(parsed: ActionOf<'launch'>, lastDir: string, texts: M
   const resumed = { id: named.id, dir: last ? lastDir : claudeConfigDir() };
   if ('rest' in named && named.rest) resumeById(options, named.id!, named.rest);
   if (!last && keepMode(parsed, resumed, resumed.dir, texts) === 'auto') await checkSoloAuto(parsed.profile ?? {}, options.passthrough, texts, parsed.printCmd);
-  keepRepoOnly(options, resumed, texts, parsed.withMySetup);
+  keepRepoOnly(options, resumed, texts, parsed.withMySetup, parsed.printCmd);
   return resumed;
 }
 
@@ -279,6 +282,7 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
     debugLog: parsed.printCmd ? undefined : { who: parsed.options.persona ?? 'session', session: resumed?.id },
     typed: parsed.options.passthrough,
     line: process.argv.slice(2),
+    printCmd: parsed.printCmd,
   };
   const args = prepare(catalog, withPromptRefresh(withSetupSkill(withSoloHub(parsed.options)), bin), extras);
   // Said on the error output, so that what `-p` prints into a pipe stays claude's alone, and whole, so that it pastes.
