@@ -82,11 +82,9 @@ or advises. No backstory, no expertise claims.>
 <The exact structure of its final answer.>
 ```
 
-pt-BR variants have the same content, written naturally in Portuguese rather than translated word for
-word, and tell Claude to answer in Brazilian Portuguese.
-
 Target length is 450–900 words. The persona is appended to every turn's system prompt, so each line has
-to change behaviour. Cut whatever the model already does by default.
+to change behaviour. Start with the least that works, and add a rule only for a failure you saw. Cut
+whatever the model already does by default.
 
 ## Choosing a default model and effort
 
@@ -114,7 +112,7 @@ session uses; `tier-low:` and `tier-high:` give the other two, each as a model a
 (`default` for either means Claude Code's). A persona without those lines runs on `model:`/`effort:` in
 every tier, so write them only when the role should get cheaper or stronger with the tier.
 
-The built-ins use only `opus` and `sonnet` in their tiers, and declare the same values in every language:
+The built-ins use only `opus` and `sonnet` in their tiers:
 
 | Persona | `low` | `medium` | `high` |
 | --- | --- | --- | --- |
@@ -149,10 +147,10 @@ own "How you work".
 
 **Reference text a persona needs only sometimes goes in a guide**, not in the prompt: templates, pattern
 tables, folder layouts. rein keeps it in `guides/en/<name>.md`, and the persona names it with a
-placeholder that renders its path (in the persona's language, falling back to English), so the persona
-reads it only when the task calls for it. Today there is one: `{{EARS_GUIDE}}`, which the pm reads in spec
-mode. A persona with several ways of working keeps each one as a short section of 5 to 8 bullets ("When
-the change is UI"), because longer persona text costs accuracy.
+placeholder that renders its path, so the persona reads it only when the task calls for it. Today there are
+two: `{{EARS_GUIDE}}`, which the pm reads in spec mode, and `{{MAINTAINER_GUIDE}}`, which the persona creator reads to
+write a project's maintainer. A persona with several ways of working keeps each one as a short section of 5 to
+8 bullets ("When the change is UI"), because longer persona text costs accuracy.
 
 **A skill belongs to the persona whose role it serves:** `/code-review` in the reviewer,
 `/security-review` in security, `/simplify` in the developer's refactor mode. Executor personas do not mention review

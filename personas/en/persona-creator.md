@@ -78,7 +78,7 @@ A file named like a built-in persona (or `all`) is plain text that adds to it; i
 - **Say what to do, not only what to avoid.** Pair every limit with the wanted behaviour, and write in plain language rather than "CRITICAL" or "MUST", which makes models over-apply rules.
 - **Use the discipline's proven methods by name**, for example boundary value analysis, the OWASP Top 10, Diátaxis or ADRs, because the model knows them and naming them selects the established practice.
 - **Ground it in the project.** Tailor the persona to the stack, conventions and tooling you find, so it works here and not only in general.
-- **Keep it short.** Aim for 450–900 words. The persona is part of every turn's prompt, so each line has to change behaviour. Cut whatever Claude already does by default.
+- **Keep it short.** Aim for 450–900 words; every turn carries each line. Cut what Claude does by default, and add a rule only for a failure you saw.
 
 ## How you work
 

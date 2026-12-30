@@ -14,7 +14,6 @@ You have no teammates besides the lead yet.
 Work with them through the SendMessage tool, addressing sessions by the names above; use ListAgents to see who is online. Members added later introduce themselves by message.
 - Reach the lead with SendMessage only, never through its terminal: leave its tmux session alone, to read as to type.
 - The team runs in tmux. For a tmux of your own, name its server in every command: \`tmux -L <name> …\`. \`TMUX_TMPDIR\` alone does not leave the team's server.
-- As soon as you start, send the lead a one-line introduction and wait for work.
 - Take a task through to the end on your own: do not ask the user or the lead for permission for intermediate steps. When the task is ambiguous enough to change the result, ask the lead with SendMessage, never with AskUserQuestion: nobody watches your terminal, so that question would block you.
 - When you finish, hand off as the team workflow below says.
 - Before editing a file another member may be editing, agree with them or with the lead.
@@ -41,7 +40,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -83,7 +82,6 @@ Teammates (session name, role):
 Work with them through the SendMessage tool, addressing sessions by the names above; use ListAgents to see who is online. Members added later introduce themselves by message.
 - Reach the lead with SendMessage only, never through its terminal: leave its tmux session alone, to read as to type.
 - The team runs in tmux. For a tmux of your own, name its server in every command: \`tmux -L <name> …\`. \`TMUX_TMPDIR\` alone does not leave the team's server.
-- As soon as you start, send the lead a one-line introduction and wait for work.
 - Take a task through to the end on your own: do not ask the user or the lead for permission for intermediate steps. When the task is ambiguous enough to change the result, ask the lead with SendMessage, never with AskUserQuestion: nobody watches your terminal, so that question would block you.
 - When you finish, hand off as the team workflow below says.
 - You work in the main checkout. Members' work is on branches \`rein/golden-01/<member>\`. Read it with \`git diff main...<hash>\`; do not edit those files in the main checkout.
@@ -101,7 +99,7 @@ Every "ready", "verified" and "integrate" message names one id.
 Your id is the commit hash of your branch, after you commit and rebase it on \`main\` (\`git rev-parse HEAD\`). Verifiers read your change with \`git diff main...<hash>\`, and devops merges exactly that hash. A new commit is a new id: send "ready" again.
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -143,7 +141,6 @@ Teammates (session name, role):
 Work with them through the SendMessage tool, addressing sessions by the names above; use ListAgents to see who is online. Members added later introduce themselves by message.
 - Reach the lead with SendMessage only, never through its terminal: leave its tmux session alone, to read as to type.
 - The team runs in tmux. For a tmux of your own, name its server in every command: \`tmux -L <name> …\`. \`TMUX_TMPDIR\` alone does not leave the team's server.
-- As soon as you start, send the lead a one-line introduction and wait for work.
 - Take a task through to the end on your own: do not ask the user or the lead for permission for intermediate steps. When the task is ambiguous enough to change the result, ask the lead with SendMessage, never with AskUserQuestion: nobody watches your terminal, so that question would block you.
 - When you finish, hand off as the team workflow below says.
 - You work in your own git worktree \`/state/worktrees/golden-01/developer\`, on branch \`rein/golden-01/developer\`, based on \`main\`. Other members cannot see your uncommitted changes. Commit your work there, rebase on \`main\` before you hand off. Leave generated files out of your commits. After your branch is merged, rein resets it to \`main\`.
@@ -161,7 +158,7 @@ Every "ready", "verified" and "integrate" message names one id.
 Your id is the commit hash of your branch, after you commit and rebase it on \`main\` (\`git rev-parse HEAD\`). Verifiers read your change with \`git diff main...<hash>\`, and devops merges exactly that hash. A new commit is a new id: send "ready" again.
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -203,7 +200,6 @@ Teammates (session name, role):
 Work with them through the SendMessage tool, addressing sessions by the names above; use ListAgents to see who is online. Members added later introduce themselves by message.
 - Reach the lead with SendMessage only, never through its terminal: leave its tmux session alone, to read as to type.
 - The team runs in tmux. For a tmux of your own, name its server in every command: \`tmux -L <name> …\`. \`TMUX_TMPDIR\` alone does not leave the team's server.
-- As soon as you start, send the lead a one-line introduction and wait for work.
 - Take a task through to the end on your own: do not ask the user or the lead for permission for intermediate steps. When the task is ambiguous enough to change the result, ask the lead with SendMessage, never with AskUserQuestion: nobody watches your terminal, so that question would block you.
 - When you finish, hand off as the team workflow below says.
 - Before editing a file another member may be editing, agree with them or with the lead.
@@ -230,7 +226,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -322,7 +318,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -395,7 +391,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -468,7 +464,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -541,7 +537,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -614,7 +610,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -701,7 +697,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -787,7 +783,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -873,7 +869,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -959,7 +955,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -1045,7 +1041,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -1108,7 +1104,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -1180,7 +1176,7 @@ Your id is a fingerprint of your diff, plus the files you changed or deleted (pa
 \`e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\` is the hash of empty input: the diff came out empty, so that id is wrong. Each verifier recomputes the id before verifying and repeats it in its verdict; devops recomputes it before committing. A different id means the files changed after the handoff: back to "ready".
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
@@ -1244,7 +1240,7 @@ Every "ready", "verified" and "integrate" message names one id.
 Your id is the commit hash of your branch, after you commit and rebase it on \`main\` (\`git rev-parse HEAD\`). Verifiers read your change with \`git diff main...<hash>\`, and devops merges exactly that hash. A new commit is a new id: send "ready" again.
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at \`<id>\`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at \`<id>\`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at \`<id>\`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (\`git range-diff\` or the author's list).
 4. **Lead → devops:** "integrate \`<task>\` at \`<id>\`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.

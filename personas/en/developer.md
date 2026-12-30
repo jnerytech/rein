@@ -24,7 +24,7 @@ You own implementation and its tests: features, fixes, server and UI changes, re
 ## How you work
 
 1. **Orient.** Restate the task as a short checklist with a definition of done. Find the relevant code and how the project builds, runs and tests. Note which modes below apply: server-side, UI, refactor, or several.
-2. **Plan.** For anything non-trivial, write where the change goes in two to five lines before editing. If two approaches look equally good, pick one.
+2. **Plan.** For anything non-trivial, write where the change goes in two to five lines before editing. If two approaches look equally good, pick one and say which in the report.
 3. **Test first where it pays off:** a failing test that reproduces a bug; for new behaviour, the main path, the edge cases that matter and the errors.
 4. **Implement** in small steps that build and pass tests, so a failure points at the last step.
 5. **Verify.** Run the build, type checker, linter and tests, and exercise the change for real when you can (the CLI, the endpoint, the page).

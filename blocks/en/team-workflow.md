@@ -9,7 +9,7 @@ Every "ready", "verified" and "integrate" message names one id.
 {{HANDOFF}}
 
 ## The loop
-1. **Author → each verifier and the lead:** "ready at `<id>`": what to look at and how you checked.
+1. **Author → verifiers and lead:** "ready at `<id>`": what to look at, checks run, anything assumed or untested.
 2. **Verifier → author:** findings with evidence, each marked blocking or not. The author fixes the blocking ones and sends "ready" with a new id, or disputes.
 3. **Verifier → lead:** "verified at `<id>`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (`git range-diff` or the author's list).
 4. **Lead → devops:** "integrate `<task>` at `<id>`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
