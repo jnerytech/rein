@@ -94,7 +94,10 @@ describe('rein memory curate', () => {
   it('sends no personal line, also when a person starts it', async () => {
     const r = project([{ id: 'db', outcome: 'create' }]);
     r.put('inbox', 'db', 'it is at 192.168.1.20');
-    expect(await r.review()).toContain('    db  It holds something personal.');
+    const said = await r.review();
+    expect(said).toContain('    db  It holds something personal.');
+    // It was there, so it is not said that nothing was.
+    expect(said).not.toContain('There was nothing to look at');
     expect([r.has('facts/db.md'), r.calls()]).toEqual([false, [0, 0]]);
   });
 

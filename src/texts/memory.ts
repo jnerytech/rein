@@ -50,7 +50,8 @@ function whyNothing({ looked, left }: ReviewFigures, words: ReadWords): string {
   if (!looked) return '';
   const counted = (count: number, [one, many]: [string, string]): string[] => (count ? [`${count} ${count === 1 ? one : many}`] : []);
   const read = [...counted(looked.notes, words.note), ...counted(looked.messages ?? 0, words.message), ...counted(looked.facts, words.fact)];
-  if (!read.length) return words.empty(looked.messages !== undefined);
+  // What is left was there, held back before the call: its row says why.
+  if (!read.length) return left ? '' : words.empty(looked.messages !== undefined);
   return (left ? words.read : words.readForNothing)(listed(read, words.and));
 }
 
