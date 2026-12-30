@@ -5,6 +5,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { messagesText } from '../../src/message.js';
 import { notesProblem } from '../../src/notes.js';
 import { setGitignore } from '../../src/project-storage.js';
 import { keepsOut, prepareSelfIgnored, writeReinIgnore } from '../../src/storage.js';
@@ -98,7 +99,7 @@ describe('when .rein/ is shown to git', () => {
     write(join(p.folder, 'facts', 'fine.md'), 'npm test\n');
     write(join(p.folder, 'facts', 'mail.md'), 'one\nask someone@example.org\n');
     write(join(p.folder, 'archive', 'old.md'), `${'sk-' + 'a'.repeat(40)}\n`);
-    const said = setGitignore(p.root, false, { env: p.env }).join('\n');
+    const said = messagesText(setGitignore(p.root, false, { env: p.env }));
     expect(said).toContain('.rein/memory/facts/mail.md:2');
     expect(said).toContain('.rein/memory/archive/old.md:1');
     expect(said).not.toContain('fine.md');

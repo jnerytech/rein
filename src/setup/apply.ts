@@ -13,6 +13,7 @@ import type { MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import { gitWouldSee, inWorkTree, storageFile, type StorageMode } from '../storage.js';
 import { isProject, projectStorage } from '../project.js';
+import type { Message } from '../message.js';
 import { planStorage, setStorage, type StorageMove } from '../project-storage.js';
 import { refused, saidIn } from '../say.js';
 import { contextText } from '../shared/context-digest.js';
@@ -144,9 +145,10 @@ function writeText(file: PlannedFile, { cwd, env }: Place): void {
 }
 
 export interface Applied {
-  /** The paths written, in order, and what the change of the storage said. */
+  /** The paths written, in order. */
   written: string[];
-  storageLines: string[];
+  /** What the change of the storage said. */
+  storage: Message[];
   /** What stopped it. What is missing is kept as the draft, unless `isKept` is false. */
   stopped?: { at: string; why: string | undefined; isKept: boolean };
 }
@@ -156,12 +158,12 @@ export function applyPlan(preview: Preview, world: PlanWorld, ports: ApplyPorts,
   const { cwd, env } = world;
   const { plan, root, storage, files, team, bring } = preview;
   const left: SetupPlan = structuredClone(plan);
-  const done: Applied = { written: [], storageLines: [] };
+  const done: Applied = { written: [], storage: [] };
   const steps: { at: string; run: () => void }[] = [];
   steps.push({
     at: storageFile(root),
     run: () => {
-      if (storage) done.storageLines = setStorage(root, storage.mode, { activeRuns: ports.activeRuns, env, gitignore: storage.gitignore, share, texts: ports.texts.storage });
+      if (storage) done.storage = setStorage(root, storage.mode, { activeRuns: ports.activeRuns, env, gitignore: storage.gitignore, share, texts: ports.texts.storage });
       delete left.storage;
       delete left.gitTracked;
     },

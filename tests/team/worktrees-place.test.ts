@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { reinConfigDir, reinStateDir } from '../../src/locations.js';
+import { messagesText } from '../../src/message.js';
 import { lookupProject } from '../../src/project.js';
 import { runProject, storageStatus } from '../../src/project-command.js';
 import { setWorktrees, type WorktreesRequest } from '../../src/project-worktrees.js';
@@ -113,6 +114,11 @@ it('knows a Windows drive by its filesystem, wherever it is mounted', () => {
   expect(['/mnt/cx', '/usr/lib/wsl/drivers/x', '/mnt/c/linux/a', '/home/u'].map((path) => isWindowsDrive(path, mounts))).toEqual([false, false, false, false]);
 });
 
+/** The line of `rein project store` that says where the worktrees go. */
+function worktreesLineOf(f: ReturnType<typeof fixture>): string | undefined {
+  return messagesText(storageStatus(f.repo, f.env)).split('\n').find((line) => line.includes('Worktrees of new teams'))?.trim();
+}
+
 describe.skipIf(WINDOWS)('where worktrees go', () => {
   it("is this project's choice, else the one for all projects, else the project's own .rein/worktrees", () => {
     const f = fixture();
@@ -133,12 +139,12 @@ describe.skipIf(WINDOWS)('where worktrees go', () => {
     choose(f, join(f.base, 'all'), { allProjects: true });
     expect(choose(f, f.chosen)[0]).toContain(`${f.chosen} (this project's choice)`);
     expect(choose(f, join(f.base, 'all2'), { allProjects: true })).toContain('This project has its own choice, which wins over this one.');
-    expect(storageStatus(f.repo, f.env).at(-1)).toBe(`Worktrees of new teams: ${f.chosen} (this project's choice).`);
+    expect(worktreesLineOf(f)).toBe(`Worktrees of new teams: ${f.chosen} (this project's choice).`);
     start(f);
     expect(worktreeOf(f)).toBe(join(f.chosen, 'shop-team-01', 'developer-01'));
     expect(theRun(f).options.worktrees!.dir).toBe(join(f.chosen, 'shop-team-01'));
     choose(f, 'default');
-    expect(storageStatus(f.repo, f.env).at(-1)).toBe(`Worktrees of new teams: ${join(f.base, 'all2', 'shop', 'worktrees')} (your choice for all projects).`);
+    expect(worktreesLineOf(f)).toBe(`Worktrees of new teams: ${join(f.base, 'all2', 'shop', 'worktrees')} (your choice for all projects).`);
     // The team that runs keeps its place.
     addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports);
     expect(theRun(f).members.at(-1)!.worktree!.root).toBe(join(f.chosen, 'shop-team-01', 'developer-02'));
@@ -182,7 +188,7 @@ describe.skipIf(WINDOWS)('where worktrees go', () => {
   it('is asked with rein project store, on its own', () => {
     const f = fixture();
     const out: string[] = [];
-    const store = (...argv: string[]) => runProject(['store', ...argv], { activeRuns: () => [] }, f.repo, f.env, (line) => out.push(line));
+    const store = (...argv: string[]) => runProject(['store', ...argv], { activeRuns: () => [] }, f.repo, f.env, (said) => out.push(typeof said === 'string' ? said : messagesText([said])));
     store('--worktrees', f.chosen);
     expect(out[0]).toContain(f.chosen);
     for (const argv of [
@@ -333,7 +339,7 @@ describe.skipIf(WINDOWS)('the default place, ~/rein/<project>/worktrees', () => 
 describe.skipIf(WINDOWS)('a folder rein does not use', () => {
   const refused = (f: Fixture, value: string, message: string | RegExp, extra: Partial<WorktreesRequest> = {}): void => {
     expect(() => choose(f, value, extra)).toThrow(message);
-    expect(storageStatus(f.repo, f.env).at(-1)).toContain('(the default)');
+    expect(worktreesLineOf(f)).toContain('(the default)');
     expect(existsSync(userConfigFile(f.env))).toBe(false);
   };
 
@@ -925,7 +931,7 @@ describe.skipIf(WINDOWS)('the default place', () => {
     expect(worktreeOf(f)).toBe(inside(f));
     expect(sh(f.repo, 'status', '--porcelain').trim()).toBe('');
     expect(f.warnings).toEqual([]);
-    expect(storageStatus(f.repo, f.env).at(-1)).toContain(join(f.repo, '.rein', 'worktrees'));
+    expect(worktreesLineOf(f)).toContain(join(f.repo, '.rein', 'worktrees'));
   });
 
   const link = (f: Fixture): void => {

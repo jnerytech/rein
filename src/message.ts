@@ -119,3 +119,7 @@ export function messageLines(message: Message, view: View): string[] {
   ];
   return parts.filter((part) => part.length > 0).flatMap((part, i) => (i ? ['', ...part] : part));
 }
+
+/** `messages` as one plain text, for a screen that draws its own frame. */
+export const messagesText = (messages: readonly Message[]): string =>
+  messages.map((message) => messageLines(message, { width: undefined, colour: false, unicode: false }).join('\n')).join('\n\n');

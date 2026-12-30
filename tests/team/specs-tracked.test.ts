@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { messagesText } from '../../src/message.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { projectPaths, projectStorage, specsTracked } from '../../src/project.js';
 import { setGitignore } from '../../src/project-storage.js';
@@ -21,7 +22,7 @@ function project(root = realpathSync(tmpDir('rein-specs-')), env = { XDG_CONFIG_
   const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
   if (!existsSync(join(root, '.git'))) git('init', '-q');
   const out: string[] = [];
-  const store = (...argv: string[]) => runProject(['store', ...argv], { activeRuns: () => [] }, root, env, (line) => out.push(line));
+  const store = (...argv: string[]) => runProject(['store', ...argv], { activeRuns: () => [] }, root, env, (said) => out.push(...(typeof said === 'string' ? said : messagesText([said])).split('\n')));
   const write = (path: string, text: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
@@ -48,7 +49,7 @@ describe('rein project store --specs (ADR 0011, section 3)', () => {
     expect(seen()).toBe('');
 
     store('--specs', 'tracked');
-    expect(out.at(-1)).toBe(`rein: Specs: tracked in git, in ${SPECS}.`);
+    expect(out).toContain(`Specs: tracked in git, in ${SPECS}.`);
     expect(seen()).toBe(`?? ${spec}\n`);
     expect(read('.rein/.gitignore')).toMatch(/^# Written by rein\n(#.*\n)*\*\n!specs\/\n!specs\/\*\*\n$/);
     expect(read('.rein/specs/.gitignore')).toBeUndefined();
@@ -66,9 +67,9 @@ describe('rein project store --specs (ADR 0011, section 3)', () => {
     commit();
     expect(projectStorage(root, env)).toMatchObject({ filesIn: 'repo', notes: [] });
     store();
-    expect(out).toContain('.rein/ is ignored by git.');
+    expect(out.join('\n')).toMatch(/git +ignores \.rein\//);
     store('--specs', 'ignored');
-    expect(out.at(-1)).toContain('git rm --cached -r .rein/specs');
+    expect(out).toContain('    git rm --cached -r .rein/specs');
   });
 
   it('keeps them tracked through --no-gitignore and --gitignore, and never asks to untrack them', () => {
@@ -78,7 +79,7 @@ describe('rein project store --specs (ADR 0011, section 3)', () => {
     expect(read('.rein/.gitignore')).toBeUndefined();
     const lines = setGitignore(root, true, { env });
     expect(read('.rein/.gitignore')).toContain('!specs/**');
-    expect(lines.join('\n')).not.toContain(spec);
+    expect(messagesText(lines)).not.toContain(spec);
     expect(specsTracked(root, env)).toBe(true);
   });
 
@@ -115,8 +116,8 @@ describe('rein project store --specs (ADR 0011, section 3)', () => {
     clone.write('.rein/config.json', '{"specs":"tracked"}');
     expect(specsTracked(clone.root, clone.env)).toBe(false);
     clone.store();
-    expect(clone.out.join('\n')).toContain('  rein project store --specs tracked');
-    expect(clone.out).toContain(`Specs: ignored in git, in ${SPECS}.`);
+    expect(clone.out).toContain('    rein project store --specs tracked');
+    expect(clone.out.join('\n')).toContain(`ignored in git, in ${SPECS}`);
 
     clone.write('.rein/specs/SP-02-mine.md', 'B.\n');
     clone.store('external');
@@ -131,7 +132,7 @@ describe('rein project store --specs (ADR 0011, section 3)', () => {
     store('external');
     expect(read(spec)).toBeUndefined();
     expect(readFileSync(join(projectPaths(root, env).specs, 'SP-01-a.md'), 'utf8')).toBe('A.\n');
-    expect(out).toContain('Git still tracks the specs already committed. To stop that, run this and commit:\n  git rm --cached -r .rein/specs');
+    expect(out).toContain('    git rm --cached -r .rein/specs');
 
     store('repo');
     expect(read(spec)).toBe('A.\n');

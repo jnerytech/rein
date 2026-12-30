@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { byCode } from './by-code.js';
 import { isBelow } from './file-place.js';
 import { RefusedError } from './errors.js';
@@ -610,10 +610,14 @@ export function storageState(cwd: string, env: NodeJS.ProcessEnv = process.env, 
   return { ...storage, ignore, ignoreFile, otherRule, ...(isLocalRule(storage.root, otherRule) ? { otherLocal: true } : {}) };
 }
 
-/** Where the project files of a mode are: the context and ADRs the setup and the architect write. */
-export function storageDirs(root: string, key: string, mode: StorageMode, env: NodeJS.ProcessEnv): Record<'context' | 'adr', string> {
+/** The kinds of the project's files that follow the storage mode by name, in the order they move. */
+export const STORED_KINDS = ['context', 'personas', 'adr'] as const;
+export type StoredKind = (typeof STORED_KINDS)[number];
+
+/** Where the project files of a mode are: the context, ADRs and personas the setup, the architect and the person write. */
+export function storageDirs(root: string, key: string, mode: StorageMode, env: NodeJS.ProcessEnv): Record<StoredKind, string> {
   const base = mode === 'repo' ? join(root, REIN_DIR) : projectKeyDir(key, env);
-  return { context: contextFolder(base), adr: join(base, 'adr') };
+  return { context: contextFolder(base), adr: join(base, 'adr'), personas: join(base, 'personas') };
 }
 
 /** Every file below `dir`, as paths relative to it. A symbolic link is refused: rein does not move one. */
@@ -633,14 +637,18 @@ export function filesBelow(dir: string, path = '', t: StorageTexts = EN_STORAGE_
 }
 
 /**
- * The files of the project's `kind` that follow the storage mode. The folder of the context files holds personas too,
- * and a persona stays where it is: only a complement (a built-in's name, or `all`) moves (ADR 0017).
+ * The files of the project's `kind` that follow the storage mode. One folder holds context and personas: the name says
+ * which a file is, a complement (a built-in's name, or `all`) being context and any other a persona (ADR 0017). A
+ * persona is `<lang>/<name>.md`, in any language.
  */
-export function storedFiles(dirs: Record<'context' | 'adr', string>, kind: 'context' | 'adr', t: StorageTexts): string[] {
+export function storedFiles(dirs: Record<StoredKind, string>, kind: StoredKind, t: StorageTexts): string[] {
   const files = filesBelow(dirs[kind], '', t);
   if (kind === 'adr') return files;
   const names = new Set([ALL_COMPLEMENT, ...builtinPersonaNames()]);
-  return files.filter((file) => file.endsWith('.md') && names.has(file.slice(0, -3)));
+  const isComplement = (file: string): boolean => names.has(basename(file).slice(0, -3));
+  const md = files.filter((file) => file.endsWith('.md'));
+  if (kind === 'context') return md.filter((file) => dirname(file) === '.' && isComplement(file));
+  return md.filter((file) => dirname(dirname(file)) === '.' && dirname(file) !== '.' && !isComplement(file));
 }
 
 export function movedHint(moved: NonNullable<ProjectLookup['moved']>, texts: MenuTexts = MENU_TEXTS.en): string {

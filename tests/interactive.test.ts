@@ -790,7 +790,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     answers = around('ignore');
     await runInteractive(catalog, 'claude', cwd);
     expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes (by another rule)' });
-    expect(notes.join('\n')).toContain("rein: git ignores .rein/ by a rule that is not rein's (.gitignore:1); rein does not edit it");
+    expect(notes.join('\n')).toContain("git ignores .rein/ by a rule that is not rein's (.gitignore:1); rein does not edit it");
     expect(existsSync(join(cwd, '.rein', '.gitignore'))).toBe(false);
 
     notes.length = 0;
@@ -798,7 +798,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     answers = around('ignore');
     await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
     expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignora .rein/: sim (por outra regra)' });
-    expect(notes.join('\n')).toContain('o git ignora o .rein/ por uma regra que não é do rein (.gitignore:1)');
+    expect(notes.join('\n')).toContain('O git ignora o .rein/ por uma regra que não é do rein (.gitignore:1)');
   });
 
   it('when only a rule on this machine ignores .rein/, the label says so and Enter offers rein\'s own file', async () => {
@@ -845,7 +845,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     answers = around('ignore');
     await runInteractive(catalog, 'claude', cwd);
     expect(asked[1]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes' });
-    expect(notes.join('\n')).toContain(`rein: deleted ${IGNORE}, but git still ignores .rein/ by another rule (.gitignore:1)`);
+    expect(notes.join('\n')).toContain(`rein deleted ${IGNORE}, but git still ignores .rein/ by another rule (.gitignore:1)`);
     expect(asked[2]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes (by another rule)' });
   });
 
@@ -960,9 +960,10 @@ describe('Project settings (ADR 0007, step 3)', () => {
     writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
     answers = around('ignore', 'ignore', 'files', true);
     await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
-    expect(notes).toContain(`rein: escrevi ${join('.rein', '.gitignore')}: o git ignora o .rein/ agora.`);
-    expect(notes).toContain('rein: o git rastreia o .rein/ nesta máquina agora.');
-    expect(notes).toContain('rein: os arquivos deste projeto agora ficam no repositório (.rein/); não havia o que mover.');
+    const said = notes.join('\n');
+    expect(said).toContain(`O git ignora o .rein/ agora: o rein escreveu ${join('.rein', '.gitignore')}.`);
+    expect(said).toContain('O git vê o .rein/ nesta máquina agora.');
+    expect(said).toContain('Os arquivos deste projeto agora ficam no repositório (.rein/); não havia o que mover.');
     expect(notes.join('\n')).not.toMatch(/\b(wrote|deleted|kept|Nothing)\b/);
 
     notes.length = 0;

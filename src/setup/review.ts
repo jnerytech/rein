@@ -313,17 +313,18 @@ function deleted(world: PlanWorld, raw: string | undefined, { show, texts }: Rev
 }
 
 /** What was written, and what stopped it. */
-function sayApplied({ written, storageLines, stopped }: Applied, world: PlanWorld, { show, texts }: ReviewPorts): void {
+function sayApplied({ written, storage, stopped }: Applied, world: PlanWorld, { show, texts }: ReviewPorts): void {
   const t = texts.setup;
-  // The words of `rein project store`, which start as a line of a command does.
-  const moved = storageLines.map((line) => line.replace(/^rein: /, ''));
   const rows = written.map((path) => ({ cells: [pathOf(path, world.cwd)] }));
-  if (!stopped) return show({ mark: 'done', title: t.done(basename(checkoutRoot(world.cwd))), rows, text: moved });
+  if (!stopped) show({ mark: 'done', title: t.done(basename(checkoutRoot(world.cwd))), rows });
+  // What `rein project store` says of the files it moved.
+  storage.forEach(show);
+  if (!stopped) return;
   show({
     mark: 'failed',
     title: t.stopped(pathOf(stopped.at, world.cwd)),
     rows,
-    text: [stopped.why ?? t.changedNow, ...moved, written.length || storageLines.length ? t.written : t.nothingWritten, stopped.isKept ? t.rest : t.whole],
+    text: [stopped.why ?? t.changedNow, written.length || storage.length ? t.written : t.nothingWritten, stopped.isKept ? t.rest : t.whole],
     next: [{ say: t.again, commands: ['rein setup'] }],
   });
 }

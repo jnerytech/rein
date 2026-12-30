@@ -23,6 +23,7 @@ arquivos fora do repositório (`external`):
 | Arquivo | `repo` (padrão no git) | `external` |
 | --- | --- | --- |
 | O seu contexto para este projeto | `.rein/personas/en/` | `~/.config/rein/projects/<key>/personas/en/` |
+| As personas deste projeto | `.rein/personas/<lang>/` | `~/.config/rein/projects/<key>/personas/<lang>/` |
 | Os ADRs do arquiteto, quando o projeto não guarda os seus | `.rein/adr/` | `~/.config/rein/projects/<key>/adr/` |
 | O board de tarefas de uma equipe | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
 | O [board do projeto](#um-board-por-equipe-ou-por-projeto), quando as equipes dele compartilham um | `.rein/board/board.md` | `~/.config/rein/projects/<key>/board/board.md` |
@@ -56,12 +57,14 @@ contexto, as personas e as equipes salvas do checkout principal, e o arquiteto s
 máquina, que você versiona o `.rein/`; o rein não o escreve de volta. Quando uma equipe começa num projeto sem contexto,
 o rein pergunta uma vez, antes da sessão guiada, se o git deve versionar o `.rein/`; o padrão é não.
 
-**O contexto privado continua privado.** O contexto que o rein guarda fora do repositório pode ser privado de propósito
-(`rein context edit <all|persona> --project`), então onde o git o veria em `.rein/`, ele só vai com o seu sim. O
-`--no-gitignore` não sugere a mudança. O `rein project store repo`, e o menu **Configurações do projeto**, dizem quais
-são os arquivos e perguntam antes; sem terminal, ou de dentro de uma sessão, deixam-nos onde estão e avisam. Os ADRs
-vão como sempre. O `rein context promote <all|persona>` compartilha um de propósito. O contexto que já está em `.rein/`
-e que o git ainda não versiona é citado pelo `--no-gitignore`: o próximo commit o leva.
+**Os arquivos privados continuam privados.** O contexto e as personas que o rein guarda fora do repositório podem ser
+privados de propósito (`rein context edit <all|persona> --project`, `rein persona new --project`), então onde o git os
+veria em `.rein/`, eles só vão com o seu sim. O `rein project store repo`, e o menu **Configurações do projeto**, dizem
+quais são os arquivos e perguntam antes; sem terminal, ou de dentro de uma sessão, deixam-nos onde estão e avisam. Os
+ADRs vão como sempre. O `rein context promote <all|persona>` compartilha um arquivo de contexto de propósito. Um arquivo
+que ficou de fora é oferecido de novo na próxima vez que você rodar `rein project store repo`, inclusive um que uma
+troca anterior deixou lá. O contexto e as personas que já estão em `.rein/` e que o git ainda não versiona são citados
+pelo `--no-gitignore`: o próximo commit os leva.
 
 Os fatos da memória, arquivados também, entram na mesma pergunta, com a linha do que for pessoal. Um que tenha o que
 parece uma chave nunca vai. Um fato que fica fora não carrega até ser movido: o `rein memory status` diz quantos são.
@@ -77,7 +80,8 @@ estão. Um repositório não pode escolher por você: rode `rein project store -
 arquivo ou da chave significa `repo` no git e `external` fora dele.
 
 - `rein project store` mostra o modo, se o git ignora o `.rein/`, as configurações de specs e de board, [onde as worktrees ficam](worktrees.md#escolhendo-onde-as-worktrees-ficam) e o que cada lugar guarda.
-  `rein project store repo` ou `rein project store external` move os arquivos, depois de listar as mudanças.
+  `rein project store repo` ou `rein project store external` move os arquivos. Depois diz o que mudou de lugar, o que o git passa a
+  ver, como revisar e commitar, e como desfazer.
   `--gitignore` escreve o `.rein/.gitignore` de novo, e `--no-gitignore` o remove. O rein só remove um arquivo
   que ele mesmo escreveu, e nunca edita um `.gitignore` que você escreveu.
 - O item **Configurações do projeto** do primeiro passo do menu mostra o modo, o estado do ignore, se o git versiona
@@ -85,8 +89,8 @@ arquivo ou da chave significa `repo` no git e `external` fora dele.
   o que você escolher. Quando a única regra de ignore está nesta máquina, ele diz isso e oferece escrever o
   `.rein/.gitignore`. Ele não aparece fora de um projeto.
 
-Trocar de modo move o contexto, os ADRs, as specs, as notas da equipe, os relatórios de pesquisa, os boards arquivados e o board do projeto: ele copia cada arquivo, confere a
-cópia e só então apaga o original. Ele recusa e não move nada quando já existe um arquivo no
+Trocar de modo move o contexto, as personas do projeto, os ADRs, as specs, as notas da equipe, os relatórios de pesquisa, os boards arquivados e o board do projeto: ele copia cada arquivo, confere a
+cópia e só então apaga o original. Uma persona que o git versiona fica no repositório. Ele recusa e não move nada quando já existe um arquivo no
 destino (juntar dois arquivos é uma edição manual), e enquanto outra equipe do projeto está rodando (`rein team
 stop <run>` primeiro). A líder pode pedir uma troca de dentro da própria equipe: as specs, as notas da equipe, os relatórios de pesquisa e o board do projeto
 então ficam onde estão até você rodar o comando de novo com a equipe parada. Uma equipe iniciada antes de uma troca mantém o próprio board e as próprias specs onde estavam.

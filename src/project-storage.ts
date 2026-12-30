@@ -7,6 +7,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync, unli
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { isBelow } from './file-place.js';
 import { RefusedError } from './errors.js';
+import type { Message, Row } from './message.js';
 import { takeLock } from './file-lock.js';
 import { CONTEXT_SEGMENTS, projectName } from './context.js';
 import { comparable, git } from './locations.js';
@@ -23,6 +24,7 @@ import {
   inWorkTree,
   readStorage,
   keepsOut,
+  readBoardMode,
   prepareSelfIgnored,
   readSpecsMode,
   writeChoice,
@@ -32,6 +34,7 @@ import {
   unignoreSpecs,
   specsIgnoreRule,
   trackedSpecs,
+  trackedPersonas,
   trackedMemory,
   gitWouldSee,
   editedAttributes,
@@ -62,6 +65,7 @@ import {
   shown,
   specsTracked,
   storageDirs,
+  STORED_KINDS,
   type StorageTexts,
   storedFiles,
   writeRecord,
@@ -121,6 +125,24 @@ export interface StoragePlan {
 }
 
 
+type Step = NonNullable<Message['next']>[number];
+
+/** A change as it is told (ADR 0032): what was done, then each thing that needs a look, as it is found. */
+interface Told {
+  /** The files moved, and those git sees besides. */
+  rows: Row[];
+  text: string[];
+  next: Step[];
+  warnings: Message[];
+}
+
+const nothingTold = (): Told => ({ rows: [], text: [], next: [], warnings: [] });
+const step = (say: string, ...commands: string[]): Step => ({ say, commands });
+const fileRows = (files: readonly string[]): Row[] => files.map((file) => ({ cells: [file] }));
+/** The result and what needs a look; with no result, what needs a look alone. */
+const messagesOf = (title: string | undefined, { rows, text, next, warnings }: Told): Message[] =>
+  title === undefined ? warnings : [{ mark: 'done', title, rows, text, next }, ...warnings];
+
 /** `assertReinPath`, with the refusal in the user's language. */
 function inRein(t: StorageTexts, root: string, ...parts: string[]): void {
   try {
@@ -169,7 +191,7 @@ export function withProjectLock<T>(key: string, env: NodeJS.ProcessEnv, fn: () =
 /** Refuses a link in the way of anything the switch may read or write, and a file of the repository's own it cannot change. */
 function refuseUnsafe(root: string, gitignore: boolean | undefined, t: StorageTexts): void {
   inRein(t, root);
-  for (const parts of [CONTEXT_SEGMENTS, ['adr'], ['config.json']]) inRein(t, root, ...parts);
+  for (const parts of [['personas'], CONTEXT_SEGMENTS, ['adr'], ['config.json']]) inRein(t, root, ...parts);
   for (const folder of SELF_IGNORED_FOLDERS) inRein(t, root, folder, '.gitignore');
   const config = readStorage(root);
   if (config.problem) throw new RefusedError(`${t.configInvalid(problemText(t, config.problem))} ${t.nothingChanged}`);
@@ -200,16 +222,19 @@ function onAYes(found: Found, move: StorageMove, share: StorageOptions['share'])
   if (share?.includes(move.from)) found.moves.push(move);
 }
 
-/** Adds the context and the ADRs that go from where `source` keeps them to `to`. */
+/** Adds the context, the ADRs and the personas that go from where `source` keeps them to `to`. */
 function placedMoves(found: Found, asked: Switch, source: StorageMode, to: StorageMode): void {
   const { root, key, tracking, opts, env, t } = asked;
   const sources = storageDirs(root, key, source, env);
   const target = storageDirs(root, key, to, env);
-  for (const kind of ['context', 'adr'] as const) {
+  // A persona git tracks is the repository's own: it stays in `.rein/`.
+  const theirs = new Set(source === 'repo' ? trackedPersonas(root).map((file) => comparable(join(root, file))) : []);
+  for (const kind of STORED_KINDS) {
     for (const file of storedFiles(sources, kind, t)) {
       const move = { from: join(sources[kind], file), to: join(target[kind], file) };
-      // Context kept outside may be private on purpose (`rein context edit --project`): a commit must not take it along.
-      const shows = kind === 'context' && to === 'repo' && gitWouldSee(root, move.to, opts.gitignore, tracking);
+      if (kind === 'personas' && theirs.has(comparable(move.from))) continue;
+      // Context and personas kept outside may be private on purpose (`--project`): a commit must not take them along.
+      const shows = kind !== 'adr' && to === 'repo' && gitWouldSee(root, move.to, opts.gitignore, tracking);
       if (shows) onAYes(found, move, opts.share);
       else found.moves.push(move);
     }
@@ -321,7 +346,7 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   const { moves, exposed, held } = found;
   refuseTaken(root, moves, t);
   const lines = moves.length ? [t.toMove(moves.length, t.where[placed ? place.to : mode]), ...moves.map((move) => moveLine(root, move))] : [];
-  if (stays.length) lines.push(t.staysWhileRunning(stays.join(', '), mode));
+  if (stays.length) lines.push(t.staysWhileRunning(stays.join(', ')));
   lines.push(...privateLines(root, exposed, held, moves, t));
   if (attributes) lines.push(t.attributesStay(shown(root, attributes)));
   return { from, mode, place, moves, placed, stays, exposed, held, attributes, lines };
@@ -352,9 +377,9 @@ function moveLine(root: string, move: StorageMove): string {
   return `  ${shown(root, move.from)} -> ${shown(root, move.to)}`;
 }
 
-/** Removes `dir` and its parents up to `stop`, while they are empty. */
-function removeEmptyDirs(dir: string, stop: string): void {
-  for (let at = dir; isBelow(stop, at); at = dirname(at)) {
+/** Removes `dir` and its parents below one of `stops`, while they are empty, never one of `stops` itself. */
+function removeEmptyDirs(dir: string, stops: readonly string[]): void {
+  for (let at = dir; !stops.includes(at) && stops.some((stop) => isBelow(stop, at)); at = dirname(at)) {
     try {
       rmdirSync(at);
     } catch {
@@ -397,7 +422,7 @@ function removeCopies(made: string[]): void {
  * files are copied and checked, the choice is written, and only then are the old ones deleted, so
  * a failure never leaves the project without them. Runs under the project's lock.
  */
-export function setStorage(root: string, mode: StorageMode, opts: StorageOptions): string[] {
+export function setStorage(root: string, mode: StorageMode, opts: StorageOptions): Message[] {
   const env = opts.env ?? process.env;
   if (!isProject(root)) planStorage(root, mode, opts); // Refuses, naming why.
   const project = lookupProject(root, env);
@@ -407,7 +432,7 @@ export function setStorage(root: string, mode: StorageMode, opts: StorageOptions
 type ChoiceOptions = Pick<StorageOptions, 'activeRuns' | 'env' | 'lockTimeoutMs' | 'texts'>;
 
 /** Runs `apply` under the project's lock, once nothing stands in the way of changing `config.json`. */
-function changeConfig(root: string, opts: ChoiceOptions, apply: (project: ProjectLookup, env: NodeJS.ProcessEnv, t: StorageTexts) => string[]): string[] {
+function changeConfig(root: string, opts: ChoiceOptions, apply: (project: ProjectLookup, env: NodeJS.ProcessEnv, t: StorageTexts) => Message[]): Message[] {
   const env = opts.env ?? process.env;
   const t = opts.texts ?? EN_STORAGE_TEXTS;
   if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
@@ -424,11 +449,14 @@ function changeConfig(root: string, opts: ChoiceOptions, apply: (project: Projec
 }
 
 /** Records which board the project's teams get from now on. Refused while another team of the project runs. */
-export function setBoardMode(root: string, board: BoardMode, opts: ChoiceOptions): string[] {
+export function setBoardMode(root: string, board: BoardMode, opts: ChoiceOptions): Message[] {
   return changeConfig(root, opts, (_project, env, t) => {
+    const was = readBoardMode(root).mode;
     ignoreReinDir(root, env);
     writeChoice(root, { board });
-    return [`rein: ${t.boardLine(board)}.`];
+    const told = nothingTold();
+    if (was !== board) told.next.push(step(t.undo, `rein project store --board ${was}`));
+    return messagesOf(`${t.boardLine(board)}.`, told);
   });
 }
 
@@ -437,12 +465,13 @@ export function setBoardMode(root: string, board: BoardMode, opts: ChoiceOptions
  * and writes the `.gitignore` files to match (ADR 0011, section 3). `tracked` is refused outside the
  * repository mode, and when a rule rein did not write would still hide the specs.
  */
-export function setSpecsMode(root: string, specs: SpecsMode, opts: ChoiceOptions): string[] {
+export function setSpecsMode(root: string, specs: SpecsMode, opts: ChoiceOptions): Message[] {
   return changeConfig(root, opts, (project, env, t) => {
     inRein(t, root, '.gitignore');
     inRein(t, root, 'specs', '.gitignore');
     const inRepo = readStorage(root).mode === 'repo' && inWorkTree(root);
     const tracked = specs === 'tracked';
+    const was = readSpecsMode(root).mode;
     if (tracked && !inRepo) throw new RefusedError(`${t.specsNeedRepo} ${t.nothingChanged}`);
     ignoreReinDir(root, env);
     if (tracked) trackSpecs(root, t);
@@ -452,10 +481,17 @@ export function setSpecsMode(root: string, specs: SpecsMode, opts: ChoiceOptions
     }
     writeChoice(root, { specs });
     recordTracking(env, project, 'specs', tracked);
-    const lines = [`rein: ${t.specsLine(tracked, shown(root, projectPaths(root, env, () => {}).specs))}`];
-    if (!tracked && inRepo && trackedSpecs(root).length) lines.push(t.specsStillTracked);
-    return lines;
+    const told = nothingTold();
+    if (tracked) told.next.push(step(t.reviewAndCommit, 'git status .rein/specs', 'git add .rein/specs', 'git commit'));
+    else if (inRepo && trackedSpecs(root).length) stopTrackingSpecs(told, t);
+    if (was !== specs) told.next.push(step(t.undo, `rein project store --specs ${was}`));
+    return messagesOf(t.specsLine(tracked, shown(root, projectPaths(root, env, () => {}).specs)), told);
   });
+}
+
+function stopTrackingSpecs(told: Told, t: StorageTexts): void {
+  told.text.push(t.specsStillTracked);
+  told.next.push(step(t.stopTracking, 'git rm --cached -r .rein/specs'));
 }
 
 /** Lets git see `.rein/specs/`, or puts its `.gitignore` files back and names the rule that still hides them. */
@@ -470,35 +506,41 @@ function trackSpecs(root: string, t: StorageTexts): void {
   throw new RefusedError(`${t.specsIgnoredBy(rule)} ${t.nothingChanged}`);
 }
 
-/** Writes `.rein/.gitignore` (ADR 0007, section 3) and says what it did and what git still tracks. */
-function hideReinDir(root: string, t: StorageTexts, specs: boolean): string[] {
+/** Writes `.rein/.gitignore` (ADR 0007, section 3): returns what it did, and tells what git still tracks. */
+function hideReinDir(root: string, t: StorageTexts, specs: boolean, told: Told): string {
   const reinDir = join(root, REIN_DIR);
   const file = join(REIN_DIR, '.gitignore');
-  const lines = [writeReinIgnore(root, specs) ? t.wroteIgnore(file) : t.ignoreExists(file)];
+  const did = writeReinIgnore(root, specs) ? t.wroteIgnore(file) : t.ignoreExists(file);
   syncReinIgnore(root, specs);
   // Specs this machine tracks on purpose are not to be taken out.
   const tracked = [...trackedReinFiles(root), ...(specs ? [] : trackedSpecs(root))];
-  if (tracked.length) lines.push(t.stillTracked, ...tracked.map((name) => `  ${plain(name)}`), t.untrack);
-  if (['teams', 'personas'].some((name) => existsSync(join(reinDir, name)))) lines.push(t.teamsPersonasLeave);
-  return lines;
+  if (tracked.length) told.warnings.push({ mark: 'attention', title: t.stillTracked, rows: fileRows(tracked.map(plain)), next: [step(t.untrack, 'git rm -r --cached .rein')] });
+  if (['teams', 'personas'].some((name) => existsSync(join(reinDir, name)))) told.text.push(t.teamsPersonasLeave);
+  return did;
 }
 
-/** Deletes rein's own `.gitignore` of `.rein/`, and says what git now sees. */
-function showReinDir(root: string, t: StorageTexts): string[] {
+/**
+ * Deletes rein's own `.gitignore` of `.rein/`: returns what it did, and tells what git now sees. Undefined when git
+ * still ignores it. `moved` are the files that came with this change, told already.
+ */
+function showReinDir(root: string, t: StorageTexts, told: Told, moved: readonly StorageMove[] = []): string | undefined {
   const reinDir = join(root, REIN_DIR);
   const file = join(REIN_DIR, '.gitignore');
   const ours = ignoreFileOf(root) === 'rein';
   if (ours) unlinkSync(join(root, file));
   // Another rule (the user's own .gitignore, a global one) can ignore .rein/ still: say so, not "tracks".
-  if (ignoreState(root) !== 'tracked') return [ours ? t.deletedStillIgnored(file, ignoreRule(root)) : t.ignoredByOther(ignoreRule(root))];
-  const lines = [ours ? t.deletedIgnore(file) : t.tracksNow];
+  if (ignoreState(root) !== 'tracked') {
+    told.warnings.push({ mark: 'attention', title: ours ? t.deletedStillIgnored(file, ignoreRule(root)) : t.ignoredByOther(ignoreRule(root)) });
+    return undefined;
+  }
   // A fact accepted while git saw none of it may hold what only this machine should.
   const unfit = unfitFacts(join(reinDir, 'memory'), thisMachine(root));
-  if (unfit.length) lines.push(t.unfitFacts, ...unfit.map((name) => `  ${REIN_DIR}/memory/${name}`));
+  if (unfit.length) told.warnings.push({ mark: 'attention', title: t.unfitFacts, rows: fileRows(unfit.map((name) => `${REIN_DIR}/memory/${name}`)) });
   // Context written there while git saw none of it goes with the next commit, private or not.
-  const context = unseenContext(root);
-  if (context.length) lines.push(t.contextNowSeen, ...context.map((name) => `  ${shown(root, join(root, name))}`));
-  return lines;
+  const came = new Set(moved.map((move) => comparable(move.to)));
+  const there = unseenContext(root).filter((name) => !came.has(comparable(join(root, name))));
+  told.rows.push(...there.map((name) => ({ cells: [plain(relative(REIN_DIR, name)), ...(moved.length ? [t.wasThere] : [])] })));
+  return ours ? t.deletedIgnore(file) : t.tracksNow;
 }
 
 /** The context and persona files of `.rein/`, in every language, that git sees and does not track yet. */
@@ -518,15 +560,27 @@ function recordTracking(env: NodeJS.ProcessEnv, { root, key, moved }: ProjectLoo
 }
 
 /** What rein kept outside while nothing was chosen stays there until asked for: says what, now that git sees `.rein/`. */
-function leftOutside(root: string, key: string, env: NodeJS.ProcessEnv, t: StorageTexts): string[] {
+function leftOutside(root: string, key: string, env: NodeJS.ProcessEnv, t: StorageTexts, told: Told): void {
   const kept = storageDirs(root, key, 'external', env);
   const adrs = filesBelow(kept.adr, '', t).length;
-  if (ignoreState(root) !== 'tracked') return filesBelow(kept.context, '', t).length + adrs > 0 ? [t.stillOutside] : [];
+  const bring = [step(t.toBringThem, 'rein project store repo')];
+  if (ignoreState(root) !== 'tracked') {
+    if (filesBelow(kept.context, '', t).length + adrs > 0) told.warnings.push({ mark: 'attention', title: t.stillOutside, next: bring });
+    return;
+  }
   // git sees `.rein/`: the private context is not to be moved on rein's word.
-  const lines = adrs ? [t.adrStillOutside] : [];
-  const context = storedFiles(kept, 'context', t);
-  if (context.length) lines.push(t.privateStays, ...context.map((file) => `  ${shown(root, join(kept.context, file))}`));
-  return lines;
+  if (adrs) told.warnings.push({ mark: 'attention', title: t.adrStillOutside, next: bring });
+  const context = (['context', 'personas'] as const).flatMap((kind) => storedFiles(kept, kind, t).map((file) => shown(root, join(kept[kind], file))));
+  if (context.length) told.warnings.push({ mark: 'attention', title: t.privateStays, rows: fileRows(context), next: [step(t.toShare, 'rein project store repo')] });
+}
+
+/**
+ * The flag that takes back what `gitignore` changes of this machine's choice to track `.rein/`; empty when it changes
+ * nothing. Not by what git sees: a `.rein/` with no file yet is one rein would ignore.
+ */
+function wayBack(wasTracking: boolean, gitignore: boolean | undefined): '' | ' --gitignore' | ' --no-gitignore' {
+  if (gitignore === undefined || wasTracking !== gitignore) return '';
+  return wasTracking ? ' --no-gitignore' : ' --gitignore';
 }
 
 /**
@@ -534,7 +588,7 @@ function leftOutside(root: string, key: string, env: NodeJS.ProcessEnv, t: Stora
  * `storage` choice and the files stay as they are. Refuses a `.gitignore` of the user's, and a link
  * in the way.
  */
-export function setGitignore(root: string, on: boolean, opts: Pick<StorageOptions, 'env' | 'lockTimeoutMs' | 'texts'> = {}): string[] {
+export function setGitignore(root: string, on: boolean, opts: Pick<StorageOptions, 'env' | 'lockTimeoutMs' | 'texts'> = {}): Message[] {
   const env = opts.env ?? process.env;
   const t = opts.texts ?? EN_STORAGE_TEXTS;
   if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
@@ -545,10 +599,19 @@ export function setGitignore(root: string, on: boolean, opts: Pick<StorageOption
     if (!on && ignoreFileOf(root) === 'edited') {
       throw new RefusedError(`${t.gitignoreEdited(join(REIN_DIR, '.gitignore'))} ${t.nothingChanged}`);
     }
-    const lines = on ? hideReinDir(root, t, specsTracked(root, env)) : showReinDir(root, t);
+    const told = nothingTold();
+    const flag = wayBack(choseToTrack(env, project.key), on);
+    const title = on ? hideReinDir(root, t, specsTracked(root, env), told) : showReinDir(root, t, told);
+    if (title !== undefined) {
+      if (told.rows.length) {
+        told.text.push(t.gitSeesThem);
+        told.next.push(step(t.reviewAndCommit, ...COMMIT));
+      }
+      if (flag) told.next.push(step(t.undo, `rein project store${flag}`));
+    }
     recordTracking(env, project, 'rein', !on);
-    if (!on) lines.push(...leftOutside(root, project.key, env, t));
-    return lines;
+    if (!on) leftOutside(root, project.key, env, t, told);
+    return messagesOf(title, told);
   };
   return withProjectLock(project.key, env, apply, t, opts.lockTimeoutMs);
 }
@@ -564,9 +627,10 @@ function membersToTell(opts: StorageOptions, own: string | undefined): number {
 }
 
 /** Has git leave out what must be left out before a file gets to `.rein/`, and says whether it is to see the specs. */
-function prepareRein(root: string, mode: StorageMode, moves: readonly StorageMove[], opts: StorageOptions, env: NodeJS.ProcessEnv, key: string, t: StorageTexts): { lines: string[]; tracked: boolean } {
+function prepareRein(root: string, mode: StorageMode, moves: readonly StorageMove[], opts: StorageOptions, key: string, t: StorageTexts, told: Told): boolean {
+  const env = opts.env ?? process.env;
   // Before anything is written in `.rein/`.
-  const lines = opts.gitignore === true ? hideReinDir(root, t, specsTracked(root, env)) : [];
+  if (opts.gitignore === true) told.text.push(hideReinDir(root, t, specsTracked(root, env), told));
   if (opts.gitignore === undefined) ignoreReinDir(root, env);
   // As the new mode has it: specs can only be tracked in the repository.
   const tracked = mode === 'repo' && readSpecsMode(root).mode === 'tracked' && inWorkTree(root) && choseToTrack(env, key, 'specs');
@@ -575,7 +639,7 @@ function prepareRein(root: string, mode: StorageMode, moves: readonly StorageMov
     const dir = join(root, REIN_DIR, folder);
     if (moves.some((move) => isBelow(dir, move.to)) && !(folder === 'specs' && tracked)) prepareSelfIgnored(root, folder);
   }
-  return { lines, tracked };
+  return tracked;
 }
 
 /** Writes the indexes of both memory folders again when notes or facts went from one to the other. */
@@ -598,47 +662,95 @@ function dropOld(root: string, moves: readonly StorageMove[], to: StorageMode, k
     ...Object.values(storageDirs(root, key, source, env)),
     ...SELF_IGNORED_FOLDERS.flatMap((folder) => [join(root, REIN_DIR, folder), join(projectKeyDir(key, env), folder)]),
   ];
-  for (const { from: file } of moves) for (const stop of stops) removeEmptyDirs(dirname(file), stop);
+  for (const { from: file } of moves) removeEmptyDirs(dirname(file), stops);
 }
 
-/** What is left for a commit to do after context or ADRs moved to `to`. */
-function commitNotes(root: string, to: StorageMode, ignoreBefore: ReturnType<typeof ignoreState>, t: StorageTexts): string[] {
-  if (to === 'repo') return ignoreState(root) === 'tracked' ? [t.reviewBeforeCommit] : [];
-  return to === 'external' && ignoreBefore !== 'ignored' ? [t.commitRemoval] : [];
+/** Looks at what is to be committed, then commits it. */
+const COMMIT = ['git status .rein', 'git add .rein', 'git commit'] as const;
+
+/** The files moved, each once, under the two folders they went between. */
+function movedRows(root: string, own: string, moves: readonly StorageMove[], told: Told, t: StorageTexts): void {
+  const rein = join(root, REIN_DIR);
+  const into = (move: StorageMove): boolean => isBelow(rein, move.to);
+  const isMixed = moves.some(into) && !moves.every(into);
+  const rows = moves.map((move) => {
+    const file = plain(relative(into(move) ? rein : own, move.to));
+    return { cells: isMixed ? [file, t.went[into(move) ? 'repo' : 'external']] : [file] };
+  });
+  told.rows.unshift(...rows);
+  const folders = [shown(root, own), `${REIN_DIR}/`] as const;
+  // Before what git now sees, which the `.gitignore` change left first.
+  told.text.unshift(...(moves.some(into) ? [t.fromTo(...folders)] : []), ...(moves.every(into) ? [] : [t.fromTo(folders[1], folders[0])]));
 }
 
-/** What a switch that is done says, around the lines of the `.gitignore` it wrote or deleted. */
-function switchedLines(root: string, plan: StoragePlan, ignored: readonly string[], ignoreBefore: ReturnType<typeof ignoreState>, t: StorageTexts): string[] {
-  const { from, mode, place, moves, placed, stays, exposed, held, attributes } = plan;
-  const lines = [...ignored];
-  if (mode === 'external' && moves.some((move) => isBelow(join(root, REIN_DIR, 'specs'), move.from)) && trackedSpecs(root).length) {
-    lines.push(t.specsStillTracked);
+/** What stays outside because git would see it where it was to go, told apart from what moved. */
+function stayingPrivate(root: string, { exposed, held, moves }: StoragePlan, t: StorageTexts, told: Told): void {
+  const left = exposed.filter((move) => !moves.some((made) => made.from === move.from));
+  if (left.length) {
+    const rows = left.map((move) => ({ cells: [shown(root, move.from), ...(move.personal ? [t.personalAt(move.personal)] : [])] }));
+    told.warnings.push({ mark: 'attention', title: t.privateStays, rows, next: [step(t.toShare, 'rein project store repo')] });
   }
-  if (mode === 'repo' && place.to === 'external') lines.push(t.keptOutside);
-  if (stays.length) lines.push(t.staysWhileRunning(stays.join(', '), mode));
-  if (moves.length) {
-    lines.unshift(t.moved(moves.length, t.where[placed ? place.to : mode]), ...moves.map((move) => moveLine(root, move)));
-  } else {
-    lines.unshift(from === mode ? t.keptAlready(t.where[mode]) : t.keptNow(t.where[mode]));
+  if (held.length) told.warnings.push({ mark: 'attention', title: t.unfitStays, rows: fileRows(held.map((fact) => heldLine(root, fact).trim())) });
+  // Sessions read the facts of one folder, so one left behind loads in none until it is moved.
+  if (held.length > 0 || left.some((move) => basename(dirname(move.from)) === FACTS)) {
+    told.warnings.push({ mark: 'attention', title: t.factsDoNotLoad, next: [step(t.toSeeFacts, 'rein memory status')] });
   }
-  if (placed) lines.push(...commitNotes(root, place.to, ignoreBefore, t));
-  lines.push(...privateLines(root, exposed, held, moves, t));
-  if (attributes) lines.push(t.attributesStay(shown(root, attributes)));
-  return lines;
 }
 
-function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, project: ProjectLookup): string[] {
+/** What is left for git and the person to do once the files are where `plan` put them. */
+function afterSwitch(root: string, plan: StoragePlan, ignoreBefore: ReturnType<typeof ignoreState>, flag: string, told: Told, t: StorageTexts): void {
+  const { from, mode, place, moves, placed } = plan;
+  const isSeen = ignoreState(root) === 'tracked';
+  // Only context, ADRs and personas are files git may see: specs, boards and notes leave themselves out.
+  const came = placed > 0 && place.to === 'repo';
+  const left = placed > 0 && place.to === 'external' && ignoreBefore !== 'ignored';
+  // Rows beyond the moves are what was in `.rein/` already and git sees now.
+  const taken = isSeen && (came || told.rows.length > moves.length);
+  const isCommit = taken || left;
+  if (taken) told.text.push(t.gitSeesThem);
+  if (left) told.text.push(t.commitRemoval);
+  if (isCommit) told.next.push(step(t.reviewAndCommit, ...COMMIT));
+  if (mode === 'external' && moves.some((move) => isBelow(join(root, REIN_DIR, 'specs'), move.from)) && trackedSpecs(root).length) stopTrackingSpecs(told, t);
+  // The way back: the mode there was, and this machine's choice where this changed it.
+  const was = from === mode ? '' : ` ${from}`;
+  const back = `${was}${flag}`;
+  if (back) told.next.push(step(isCommit ? t.undoBeforeCommit : t.undo, `rein project store${back}`));
+}
+
+/** The repository keeps `.rein/` in git and this machine did not choose that: what to do about it. */
+export const keptOutsideMessage = (t: StorageTexts): Message => ({
+  mark: 'attention',
+  title: t.keptOutsideTitle,
+  next: [step(t.workInIt, 'rein project store --no-gitignore'), step(t.thenShare, 'rein project store repo')],
+});
+
+/** What a switch that is done says, with what the `.gitignore` it wrote or deleted left in `told`. */
+function switched(root: string, plan: StoragePlan, own: string, ignoreBefore: ReturnType<typeof ignoreState>, flag: string, told: Told, t: StorageTexts): Message[] {
+  const { from, mode, place, moves, placed, stays, attributes } = plan;
+  if (moves.length) movedRows(root, own, moves, told, t);
+  if (mode === 'repo' && place.to === 'external') told.warnings.push(keptOutsideMessage(t));
+  afterSwitch(root, plan, ignoreBefore, flag, told, t);
+  if (stays.length) told.warnings.push({ mark: 'attention', title: t.staysWhileRunning(stays.join(', ')), next: [step(t.afterItStops, `rein project store ${mode}`)] });
+  stayingPrivate(root, plan, t, told);
+  if (attributes) told.warnings.push({ mark: 'attention', title: t.attributesStay(shown(root, attributes)) });
+  if (moves.length) return messagesOf(t.moved(moves.length, t.where[placed ? place.to : mode]), told);
+  return messagesOf(from === mode ? t.keptAlready(t.where[mode]) : t.keptNow(t.where[mode]), told);
+}
+
+function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, project: ProjectLookup): Message[] {
   const env = opts.env ?? process.env;
   const t = opts.texts ?? EN_STORAGE_TEXTS;
   // Checked again under the lock: what it saw may have changed while the lock was waited for.
   const plan = planStorage(root, mode, opts);
   const { place, moves } = plan;
   const ignoreBefore = ignoreState(root);
+  const flag = wayBack(choseToTrack(env, project.key), opts.gitignore);
   const changed = place.from !== place.to || moves.length > 0;
   // Asked before anything moves: only the note at the end depends on it.
   const own = env.REIN_TEAM_RUN;
   const members = changed ? membersToTell(opts, own) : 0;
-  const { lines, tracked } = prepareRein(root, mode, moves, opts, env, project.key, t);
+  const told = nothingTold();
+  const tracked = prepareRein(root, mode, moves, opts, project.key, t, told);
   const made = copyMoves(root, moves, t);
 
   // From here the new mode is the project's, and the old files are only duplicates.
@@ -649,7 +761,10 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
     removeCopies(made); // The choice is not written: the old files are still the project's.
     throw err;
   }
-  if (opts.gitignore === false) lines.push(...showReinDir(root, t));
+  if (opts.gitignore === false) {
+    const did = showReinDir(root, t, told, moves);
+    if (did !== undefined) told.text.push(did);
+  }
   if (opts.gitignore !== undefined) recordTracking(env, project, 'rein', !opts.gitignore);
   if (mode === 'repo') {
     syncReinIgnore(root, tracked);
@@ -657,7 +772,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   }
 
   dropOld(root, moves, place.to, project.key, env);
-  const said = switchedLines(root, plan, lines, ignoreBefore, t);
-  if (members > 0 && own) said.push(t.refresh(own));
+  const said = switched(root, plan, projectKeyDir(project.key, env), ignoreBefore, flag, told, t);
+  if (members > 0 && own) said.push({ mark: 'attention', title: t.refresh(own), next: [step(t.updateThem, 'rein team refresh --all')] });
   return said;
 }

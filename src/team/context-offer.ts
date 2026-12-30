@@ -74,7 +74,7 @@ export async function offerSetup(personas: readonly string[], deps: OfferDeps, p
   const root = gitQuestionRoot(cwd, env);
   if (root && (await yes(t.git))) {
     try {
-      for (const line of setGitignore(root, false, { env, texts: words.storage })) out.info(line);
+      for (const message of setGitignore(root, false, { env, texts: words.storage })) out.show(message);
       out.info(t.gitDone);
     } catch (err) {
       if (!(err instanceof RefusedError)) throw err;

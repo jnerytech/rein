@@ -325,6 +325,11 @@ function listTracked(root: string, ...paths: string[]): string[] {
   return run.ok ? run.out.split('\0').filter(Boolean) : [];
 }
 
+/** The files of `.rein/personas` that git tracks, from `root`. */
+export function trackedPersonas(root: string): string[] {
+  return listTracked(root, `${process.platform === 'win32' ? ':(icase)' : ''}${REIN_DIR}/personas`);
+}
+
 /** The files of `.rein/specs` that git tracks, from `root`. */
 export function trackedSpecs(root: string): string[] {
   // On Windows git keeps the capitals a file was added with, while the disk finds it under any.

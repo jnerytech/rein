@@ -62,7 +62,8 @@ being saved inside it, with the option of putting `.rein/` in `.gitignore`.
 | Project context written by the setup | `projects/<key>/context/` (layer 2) | `.rein/context/` (layer 3) |
 | ADRs, when the project has no convention of its own | `projects/<key>/adr/` | `.rein/adr/` |
 | Task board and specs of a run | `<stateDir>/<run>/` | `.rein/runs/<run>/` |
-| Saved teams, personas | unchanged: user folder, or `.rein/teams` and `.rein/personas` as today | unchanged |
+| Personas of the project | `projects/<key>/personas/<lang>/` | `.rein/personas/<lang>/` (moved with the context since 2026-12-30, ADR 0017) |
+| Saved teams | unchanged: user folder, or `.rein/teams` as today | unchanged |
 | Run record, lock, session records, `project.json` (worktrees: ADR 0005, section 9) | always `<stateDir>` or `projects/<key>/` | the same: never in the repository (user, 2026-12-11) |
 
 Why the last row never moves:

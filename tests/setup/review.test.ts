@@ -4,14 +4,14 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } f
 import { join, normalize } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userSettingsFile } from '../../src/connection.js';
-import type { Message } from '../../src/message.js';
+import { messagesText, type Message } from '../../src/message.js';
 import { askOnScreen, type Part, type Question } from '../../src/question-screen.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { lookupProject, projectKeyDir, readRecord, recordFile } from '../../src/project.js';
 import { applyPlan, type Preview, previewPlan } from '../../src/setup/apply.js';
 import { toldLang, waitingTexts } from '../../src/setup/offer.js';
-import { contextPath, hasPlan, type PlanWorld, savePlan, type SetupPlan } from '../../src/setup/plan.js';
+import { contextPath, hasPlan, maintainerPath, type PlanWorld, savePlan, type SetupPlan } from '../../src/setup/plan.js';
 import { readPlanText } from '../../src/setup/plan-text.js';
 import { type Reviewed, reviewPlan, type ReviewPorts } from '../../src/setup/review.js';
 import { sh, write } from '../fakes/repo.js';
@@ -126,7 +126,8 @@ describe('the review of a setup', () => {
     const plan = draft(at, WHOLE);
     const { got, said } = await review(at, ['apply']);
     expect(got).toEqual({ kind: 'applied', plan });
-    expect(said).toMatchObject([{ mark: 'done', title: 'The setup of shop is in place.' }]);
+    console.log(said.map((message) => messagesText([message])).join('\n=====\n'));
+    expect(said).toMatchObject([{ mark: 'done', title: 'The setup of shop is in place.' }, { mark: 'done' }]);
     expect(read(contextPath(at, { name: 'all', layer: 'repo' }))).toBe('Tests: npm test\nNever run npm publish.\n');
     expect(read(join(at.cwd, '.rein', 'personas', 'en', 'maintainer.md'))).toBe(MAINTAINER);
     expect(JSON.parse(read(join(at.cwd, '.rein', 'teams', 'app-build.json')))).toEqual(plan.team!.def);
@@ -406,8 +407,9 @@ describe('a write that fails', () => {
     const { got, said } = await review(at, ['apply']);
     chmodSync(join(at.cwd, '.rein', 'teams'), 0o700);
     expect(got).toEqual({ kind: 'stopped' });
-    expect(said[0]).toMatchObject({ mark: 'failed', next: [{ commands: ['rein setup'] }] });
-    expect(said[0]!.text).toContain(t.rest);
+    // What was moved is said first; the failure ends what is on the screen.
+    expect(said.at(-1)).toMatchObject({ mark: 'failed', next: [{ commands: ['rein setup'] }] });
+    expect(said.at(-1)!.text).toContain(t.rest);
     rmSync(join(at.cwd, '.rein', 'teams'), { recursive: true });
     // What is left is a plan of its own.
     expect((await review(at, ['apply'])).got.kind).toBe('applied');
@@ -421,6 +423,17 @@ describe('a write that fails', () => {
     write(path, 'theirs\n');
     expect(run(at, preview).stopped).toEqual({ at: path, why: undefined, isKept: true });
     expect(read(path)).toBe('theirs\n');
+  });
+
+  it('finds the text of a maintainer that moves with the files, and keeps its own yes for what git would see', () => {
+    const at = world();
+    const before = '---\nname: maintainer\ndescription: Keeps the shop\n---\nThe old one.\n';
+    const from = maintainerPath(at, 'project');
+    write(from, before);
+    const preview = previewOf(at, draft(at, `plan: 1\nfiles: repo\ngit: yes\n=== persona maintainer ===\n${MAINTAINER}`));
+    const file = preview.files.find((one) => one.name === 'maintainer');
+    expect(file).toMatchObject({ path: maintainerPath(at, 'repo'), before, isShared: true, isSeen: true });
+    expect(preview.storage?.exposed.map((move) => move.from)).toEqual([from]);
   });
 
   it('writes through no link', () => {

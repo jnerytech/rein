@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { showMessage } from './terminal.js';
 import { withPersonaTuning } from './launch.js';
 import { saidIn } from './say.js';
-import { messageLines } from './message.js';
+import { messageLines, messagesText } from './message.js';
 import { withSetupSkill, withSoloHub } from './solo-hub.js';
 import { notedNames } from './solo-notes.js';
 import { plain, writeFileAtomic } from './fs-util.js';
@@ -195,7 +195,7 @@ async function changeIgnore(state: SettingsState, t: MenuTexts): Promise<void> {
   if (state.otherLocal) {
     note(t.storage.ignoredOnlyHere(state.otherRule ?? ''), t.settings.message);
     const yes = await askStep(confirm({ message: t.settings.writeIgnore, initialValue: true, active: t.yes, inactive: t.no }), t);
-    if (yes !== BACK && yes) note(setGitignore(state.root, true, { texts: t.storage }).join('\n'), t.settings.done);
+    if (yes !== BACK && yes) note(messagesText(setGitignore(state.root, true, { texts: t.storage })), t.settings.done);
     return;
   }
   // Not rein's rule: there is no file of rein's to write or delete, so say whose rule it is.
@@ -205,7 +205,7 @@ async function changeIgnore(state: SettingsState, t: MenuTexts): Promise<void> {
   }
   // Only .rein/.gitignore: the mode the file asks for, accepted or not, stays as it is. A file the user edited counts
   // as on: turning it off is refused, naming the file.
-  note(setGitignore(state.root, state.ignoreFile === 'none', { texts: t.storage }).join('\n'), t.settings.done);
+  note(messagesText(setGitignore(state.root, state.ignoreFile === 'none', { texts: t.storage })), t.settings.done);
 }
 
 /** Moves this project's files to the other place, after showing what moves. */
@@ -226,7 +226,7 @@ async function changeFiles(state: SettingsState, t: MenuTexts): Promise<void> {
     if (also === BACK) return;
     if (also) share = exposed.map((move) => move.from);
   }
-  note(setStorage(state.root, other, { activeRuns, texts: t.storage, share }).join('\n'), t.settings.done);
+  note(messagesText(setStorage(state.root, other, { activeRuns, texts: t.storage, share })), t.settings.done);
 }
 
 /** Does what the chosen item of the settings is for. */
@@ -248,10 +248,10 @@ async function changeSetting(item: SettingsItem, state: SettingsState, cwd: stri
       if (!setProjectIsolated(cwd, process.env, !state.isolated)) showMessage(t.bring.notKept(plain(tildePath(bringDir(cwd, process.env), homedir()))));
       break;
     case 'specs':
-      note(setSpecsMode(state.root, state.specs ? 'ignored' : 'tracked', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
+      note(messagesText(setSpecsMode(state.root, state.specs ? 'ignored' : 'tracked', { activeRuns, texts: t.storage })), t.settings.done);
       break;
     case 'board':
-      note(setBoardMode(state.root, state.board === 'run' ? 'project' : 'run', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
+      note(messagesText(setBoardMode(state.root, state.board === 'run' ? 'project' : 'run', { activeRuns, texts: t.storage })), t.settings.done);
       break;
     case 'memory':
       await changeMemory(state.memory, cwd, t);

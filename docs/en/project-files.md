@@ -23,6 +23,7 @@ files outside the repository (`external`):
 | File | `repo` (default in git) | `external` |
 | --- | --- | --- |
 | Your context for this project | `.rein/personas/en/` | `~/.config/rein/projects/<key>/personas/en/` |
+| The personas of this project | `.rein/personas/<lang>/` | `~/.config/rein/projects/<key>/personas/<lang>/` |
 | The architect's ADRs, when the project keeps none of its own | `.rein/adr/` | `~/.config/rein/projects/<key>/adr/` |
 | A team's task board | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
 | The [project's board](#one-board-per-team-or-per-project), when its teams share one | `.rein/board/board.md` | `~/.config/rein/projects/<key>/board/board.md` |
@@ -56,12 +57,13 @@ context, personas and saved teams of the main checkout, and the architect saves 
 machine, that you track `.rein/`; rein does not write it back. When a team starts in a project with no context,
 rein asks you once, before the guided session, whether git should track `.rein/`; the default is no.
 
-**Private context stays private.** The context rein keeps outside the repository may be private on purpose
-(`rein context edit <all|persona> --project`), so where git would see it in `.rein/`, it moves only on your yes.
-`--no-gitignore` does not suggest the move. `rein project store repo`, and the **Project settings** menu, name the files
+**Private files stay private.** The context and the personas rein keeps outside the repository may be private on
+purpose (`rein context edit <all|persona> --project`, `rein persona new --project`), so where git would see them in
+`.rein/`, they move only on your yes. `rein project store repo`, and the **Project settings** menu, name the files
 and ask first; with no terminal, or from inside a session, they leave them and say so. ADRs move as usual.
-`rein context promote <all|persona>` shares one on purpose. Context that is in `.rein/` already and that git does not
-track yet is named by `--no-gitignore`: the next commit takes it.
+`rein context promote <all|persona>` shares one context file on purpose. A file that stayed outside is offered again
+the next time you run `rein project store repo`, also one that an earlier switch left there. Context and personas that
+are in `.rein/` already and that git does not track yet are named by `--no-gitignore`: the next commit takes them.
 
 The memory's facts, archived ones too, are asked about in the same question, with the line of anything personal. One
 that holds what looks like a key never moves. A fact that stays outside does not load until it is moved:
@@ -78,7 +80,8 @@ It is the `storage` key of `.rein/config.json`: `"repo"` or `"external"`. A miss
 file or key means `repo` in git and `external` outside it.
 
 - `rein project store` shows the mode, whether git ignores `.rein/`, the specs and board settings, [where worktrees go](worktrees.md#choosing-where-worktrees-go) and what each place holds.
-  `rein project store repo` or `rein project store external` moves the files, after listing the moves.
+  `rein project store repo` or `rein project store external` moves the files. It then says what moved, what git
+  sees now, how to review and commit it, and how to undo.
   `--gitignore` writes `.rein/.gitignore` again, and `--no-gitignore` removes it. rein only removes a file
   it wrote, and never edits your own `.gitignore`.
 - The **Project settings** item of the first menu step shows the mode, the ignore state, whether git tracks
@@ -86,8 +89,8 @@ file or key means `repo` in git and `external` outside it.
   the one you pick. When the only ignore rule is on this machine, it says so and offers to write
   `.rein/.gitignore`. It is not shown outside a project.
 
-Switching moves the context, the ADRs, the specs, the team notes, the research reports, the archived boards and the project's board: it copies each file, checks the
-copy and only then deletes the original. It refuses and moves nothing when a file is already at the
+Switching moves the context, the project's personas, the ADRs, the specs, the team notes, the research reports, the archived boards and the project's board: it copies each file, checks the
+copy and only then deletes the original. A persona that git tracks stays in the repository. It refuses and moves nothing when a file is already at the
 destination (merging two files is a hand edit), and while another team of the project is running (`rein team
 stop <run>` first). The lead may ask for a switch from inside its own team: the specs, the team notes, the research reports and the project's board
 then stay until you run the command again with the team stopped. A team started before a switch keeps its own board and specs where they were.

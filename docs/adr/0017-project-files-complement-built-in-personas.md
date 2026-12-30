@@ -157,7 +157,7 @@ yet, so nothing old needs a migration.
 |---|---|
 | `contextDirs`, `contextPaths`, `readContextFile` (`src/context.ts`) | the three folders are the `personas/en/` of the layers; `isRepoContextFile` tests `.rein/personas/en/`; the digest of `team refresh` (`contextPaths` → `sessionContext`, `session-record.ts`) follows with no change of its own |
 | `contextTarget`, `contextFiles`, `defaultContextLayer`, `replaceContext`, `promote`, `link`, `edit` (`src/project.ts`) | paths and the folder name; `promote` copies a private file to `.rein/personas/en/` with `COPYFILE_EXCL`, as now |
-| storage switch (`storageDirs`, the move of `context` and `adr`) | moves the complement files only (the built-in names and `all`) between the private folder and `.rein/personas/en/`; new personas stay where they are, as they do today |
+| storage switch (`storageDirs`, the move of `context`, `adr` and `personas`) | moves the complements (the built-in names and `all`) between the private folder and `.rein/personas/en/`, and the project's new personas, in every language, between the two `personas/<lang>/` folders; where git would see them, both move on the same yes, and a persona git tracks stays in the repository. Until 2026-12-30 a new persona stayed where it was, so a project set up by the guided setup was left with its persona behind and nothing said so |
 | `pendingSetup`, `isUsed`, `contextNames`, `contextInUse`, `announceContextChanges`, `contextPrevDir`, `seenRepo` | read the `personas/en/` of each layer for the names of the rule; `seenRepo` keeps the text of the repository's complement files; new personas stay unrecorded, as ADR 0015 left them |
 | the list of the guided session (`creatorSession`, `src/context-new.ts`) | the targets are files of one folder; the guard still lists exact files (`realish`, exact equality) |
 | `Edit(<path>)` deny rules | one per file for `all` and every built-in name in each layer's folder that is not in the list; the folder cannot be denied as a whole, since a listed target is in it, so a new name is held by the guard and the hashes only (item 9) |
@@ -265,7 +265,7 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
    file, on `personas`, on `en` (and the root linked, which must pass) is refused in each of the three layers,
    as `tests/context.test.ts` does for the repository today; a file that is not regular; `all` and a built-in
    name only, and a new persona is not read as a complement; the digest changes when a complement does; each
-   command in each layer; the switch moves the complements and leaves a new persona; `persona new` with a
+   command in each layer; the switch moves the complements (and the new personas, since 2026-12-30); `persona new` with a
    built-in name refuses. A leak of a credential through a link blocks this step.
 4. **The guided sessions** (developer-01; security-01 verifies, since this is the guard). The guard's list
    and the `Edit` rules of the table above, the hashes and the review for the new folders, the

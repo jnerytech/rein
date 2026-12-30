@@ -59,6 +59,10 @@ const SAME = new Set([
   'teamStatus.worktrees',
   'storage.stop',
   'storage.configRead',
+  // Names of git's own and of the options, in the rows of `rein project store`.
+  'storage.rows.git', 'storage.rows.specs', 'storage.rows.board',
+  // Names and a path.
+  'storage.teamsRow',
   'setup.fields.effort', 'restart.keys.enter', 'setup.keys.enter',
   'memory.facts.keys.enter', 'memory.judge.keys.enter', 'contextReview.question.changed.keys.enter', 'contextReview.question.new.keys.enter', 'contextReview.question.removed.keys.enter', 'memory.judge.why.what', 'memory.preference.keys.enter',
   // For a provider, its variable and address as they are.
