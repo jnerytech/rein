@@ -5,6 +5,8 @@ import { LocalizedError } from '../src/args.js';
 import {
   CREDENTIAL_ENV,
   fixedSettings,
+  isSwitchOff,
+  isSwitchOn,
   joinSettings,
   NETWORK_ENV,
   PROXY_ENV,
@@ -12,6 +14,7 @@ import {
   resolveConnection,
   SETTINGS_FILE_PREFIX,
   shownSettings,
+  switchedOn,
   takeSettingsFlag,
   type ConnectionContext,
 } from '../src/connection.js';
@@ -448,5 +451,37 @@ describe('the proxies and certificates of a session (ADR 0012, section 10)', () 
     expect(team({ HTTPS_PROXY: 'http://shell:1' }, {}, {})).toMatchObject({ HTTPS_PROXY: '', https_proxy: '' });
     expect(team({ HTTPS_PROXY: 'http://shell:1' }, {}, { HTTPS_PROXY: 'http://rec:2' })).toMatchObject({ HTTPS_PROXY: 'http://rec:2', https_proxy: 'http://rec:2' });
     expect(team({}, env({ HTTPS_PROXY: 'http://folder:3' }), { HTTPS_PROXY: 'http://rec:2' })).toMatchObject({ HTTPS_PROXY: 'http://folder:3' });
+  });
+});
+
+describe('reading a settings value as an on/off switch', () => {
+  it('reads strings, numbers and booleans as Claude Code does', () => {
+    for (const on of ['1', 'true', 'yes', 'on', ' ON ', 1, true]) expect(isSwitchOn(on), String(on)).toBe(true);
+    for (const off of ['0', 'false', 'no', 'off', 0, false]) expect(isSwitchOff(off), String(off)).toBe(true);
+    for (const value of [1, true, '1']) expect(isSwitchOff(value), String(value)).toBe(false);
+  });
+
+  it('reads an array as its join, so [1] is on and [] is neither', () => {
+    expect(isSwitchOn([1])).toBe(true);
+    expect(isSwitchOn(['on'])).toBe(true);
+    expect(isSwitchOff([0])).toBe(true);
+    expect(isSwitchOn([])).toBe(false);
+    expect(isSwitchOff([])).toBe(false);
+  });
+
+  it('takes an object, null or undefined as neither on nor off', () => {
+    for (const value of [{}, { on: true }, [{}], null, undefined]) {
+      expect(isSwitchOn(value), String(value)).toBe(false);
+      expect(isSwitchOff(value), String(value)).toBe(false);
+    }
+  });
+
+  it('turns a switch on from the env of a settings file, [1] included', () => {
+    expect(switchedOn({ env: { FLAG: '1' } }, 'FLAG')).toBe(true);
+    expect(switchedOn({ env: { FLAG: [1] } }, 'FLAG')).toBe(true);
+    expect(switchedOn({ env: { FLAG: 0 } }, 'FLAG')).toBe(false);
+    expect(switchedOn({ env: { FLAG: null } }, 'FLAG')).toBe(false);
+    expect(switchedOn({ env: {} }, 'FLAG')).toBe(false);
+    expect(switchedOn({}, 'FLAG')).toBe(false);
   });
 });
