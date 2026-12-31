@@ -99,6 +99,9 @@ describe('the language rein keeps for its screens', () => {
   });
 });
 
+/** With `/` for every run of `\`: JSON writes a path of Windows with two, or four inside JSON. */
+const slashed = (text: string): string => text.replaceAll(/\\+/g, '/');
+
 /** What a team starts its sessions with, from a terminal of a person, and what that terminal is told. */
 function startedTeam(config: string): { launches: string; said: string } {
   const base = realpathSync(tmpDir('rein-screens-team-'));
@@ -111,7 +114,7 @@ function startedTeam(config: string): { launches: string; said: string } {
   startTeam(teamFromPersonas(['tester']), 'team', loadPersonas(builtinPersonaDir(), '/nonexistent'), { cwd, interactive: true }, ports);
   const launches = ports.host.starts.map(({ id, spec }) => ({ id, argv: spec.argv, env: spec.env }));
   return {
-    launches: JSON.stringify(launches).replaceAll(base, '<base>').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '<id>'),
+    launches: slashed(JSON.stringify(launches)).replaceAll(slashed(base), '<base>').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '<id>'),
     said: [...ports.info, ...ports.warnings].join('\n'),
   };
 }

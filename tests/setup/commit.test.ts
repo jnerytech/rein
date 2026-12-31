@@ -58,7 +58,8 @@ async function review(at: PlanWorld, text: string, answers: string[], more: Part
     keepTexts: true,
     activeRuns: () => [],
     ask: <T extends string>(question: Question<T>) => {
-      screens.push(linesOf(question.parts));
+      // With `/` wherever it runs: the screen writes a path as the system does.
+      screens.push(linesOf(question.parts).replaceAll('\\', '/'));
       options.push(question.options.map((option) => option.label));
       return Promise.resolve((answers.shift() ?? 'later') as T);
     },
@@ -124,11 +125,13 @@ describe('the commit', () => {
 
   it('takes a name with a space, an accent and a star as it is', async () => {
     const at = world();
-    const files = written(at, 'a b.md', 'ação.md', '*.md');
+    // Windows has no `*` in a name; `[` is read as a pattern too.
+    const starred = process.platform === 'win32' ? '[a].md' : '*.md';
+    const files = written(at, 'a b.md', 'ação.md', starred);
     write(join(at.cwd, 'other.md'), 'other\n');
     const done = await commitFiles(at, { files });
     expect(done).toMatchObject({ kind: 'done', count: 3, added: [], out: [] });
-    expect(committed(at)).toEqual(['*.md', 'a b.md', 'ação.md']);
+    expect(committed(at)).toEqual([starred, 'a b.md', 'ação.md']);
   });
 
   it('runs the hooks of the person, and says what one of them added', async () => {
@@ -153,16 +156,20 @@ describe('the commit', () => {
     expect(existsSync(contextPath(at, { layer: 'repo', name: 'all' }))).toBe(true);
   });
 
-  it('is given up when a hook does not end, and leaves no lock', async () => {
+  it('is given up when a hook does not end, and leaves no lock, or names the one Windows leaves', async () => {
     const at = world();
-    hook(at, 'pre-commit', 'sleep 20');
+    const isWindows = process.platform === 'win32';
+    // There the hook lives on after git is ended, and holds the folder until it is done.
+    hook(at, 'pre-commit', isWindows ? 'sleep 4' : 'sleep 20');
     const files = written(at, 'one.md');
     const from = Date.now();
     const done = await commitFiles(at, { files }, { limitMs: 1500, graceMs: 1000 });
     expect(Date.now() - from).toBeLessThan(10_000);
     expect(done).toMatchObject({ kind: 'failed', isSlow: true });
-    expect(done).not.toHaveProperty('lock');
     expect(log(at)).toEqual(['start']);
+    // Windows ends git with no chance to take its lock out, so nothing is reset under it.
+    if (isWindows) return void expect(done).toMatchObject({ lock: join(at.cwd, '.git', 'index.lock') });
+    expect(done).not.toHaveProperty('lock');
     expect(staged(at)).toBe('');
     expect(locked(at)).toBe(false);
   });
@@ -384,7 +391,7 @@ describe('what goes into the commit and what stays out', () => {
     const bring = JSON.stringify({ kind, name: kind === 'server' ? 'db' : 'CLAUDE.md', for: 'everyone', why: 'it is needed' });
     const { screens } = await review(at, `plan: 1\nfiles: repo\ngit: yes\n=== bring ===\n${bring}\n`, ['commit']);
     expect(screens[0]).toContain('Stays out of the commit');
-    expect(sh(at.cwd, 'status', '--porcelain', '-uall')).toContain(relative(at.cwd, target));
+    expect(sh(at.cwd, 'status', '--porcelain', '-uall')).toContain(relative(at.cwd, target).replaceAll('\\', '/'));
   });
 
   it('says a personal line an all.md of theirs already has, and keeps the steps to commit it', async () => {

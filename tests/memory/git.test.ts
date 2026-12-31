@@ -3,7 +3,7 @@
  * facts, their index and the two files that say so once the project lets git see `.rein/`.
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { messagesText } from '../../src/message.js';
 import { notesProblem } from '../../src/notes.js';
@@ -112,7 +112,7 @@ describe('when .rein/ is shown to git', () => {
     writeReinIgnore(p.root);
     const key = 'sk-' + 'a'.repeat(40);
     write(join(p.folder, 'archive', 'old.md'), `${key}\n`);
-    expect(() => setGitignore(p.root, false, { env: p.env })).toThrow('.rein/memory/archive/old.md:1');
+    expect(() => setGitignore(p.root, false, { env: p.env })).toThrow(normalize('.rein/memory/archive/old.md:1'));
     expect(sh(p.root, 'status', '--porcelain', '--untracked-files=all')).not.toContain('.rein/memory');
   });
 });

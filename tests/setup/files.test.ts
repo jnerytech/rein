@@ -58,7 +58,8 @@ async function review(at: PlanWorld, text: string, answers: string[] = ['later']
     keepTexts: true,
     activeRuns: () => [],
     ask: <T extends string>({ parts }: Question<T>) => {
-      screens.push(flat(linesOf(parts)));
+      // With `/` wherever it runs: the screen writes a path as the system does.
+      screens.push(flat(linesOf(parts)).replaceAll('\\', '/'));
       return Promise.resolve((answers.shift() ?? 'later') as T);
     },
     show: (message) => void said.push(JSON.stringify(message)),

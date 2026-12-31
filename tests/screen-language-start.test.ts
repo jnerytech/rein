@@ -21,7 +21,8 @@ const before = { cwd: process.cwd(), argv: process.argv, stdin: process.stdin.is
 const isTty = (stream: NodeJS.ReadStream | NodeJS.WriteStream, value: boolean): void => void Object.defineProperty(stream, 'isTTY', { value, configurable: true });
 
 function atTerminal(): void {
-  for (const name of ['CLAUDECODE', 'REIN_TEAM_MEMBER', 'REIN_TEAM_RUN', 'REIN_LANG']) vi.stubEnv(name, '');
+  // Under CI a start installs no memory, and says nothing of it.
+  for (const name of ['CI', 'CLAUDECODE', 'REIN_TEAM_MEMBER', 'REIN_TEAM_RUN', 'REIN_LANG']) vi.stubEnv(name, '');
   for (const stream of [process.stdin, process.stdout, process.stderr]) isTty(stream, true);
 }
 
@@ -51,7 +52,10 @@ function world(server = false) {
   return { base, cwd, claude, config, state };
 }
 
-const same = (text: string, base: string): string => text.replaceAll(base, '<base>').replace(/[0-9a-f]{8}-[0-9a-f-]{27}|\d{4}-\d\d-\d\d\/developer-\w+|prompts\/[\d-]+\.md|shop-[0-9a-f]{8}|rein-screens-start-\w+/g, '<id>');
+/** With `/` for every run of `\`: JSON writes a path of Windows with two, or four inside JSON. */
+const slashed = (text: string): string => text.replaceAll(/\\+/g, '/');
+
+const same = (text: string, base: string): string => slashed(text).replaceAll(slashed(base), '<base>').replace(/[0-9a-f]{8}-[0-9a-f-]{27}|\d{4}-\d\d-\d\d\/developer-\w+|prompts\/[\d-]+\.md|shop-[0-9a-f]{8}|rein-screens-start-\w+/g, '<id>');
 
 async function startedPersona(keep: boolean): Promise<{ args: string; said: string }> {
   const at = world();
