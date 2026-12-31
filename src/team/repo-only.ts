@@ -1,4 +1,5 @@
 /** What a team that takes its context from its repository alone reads differently (ADR 0028, ADR 0036). */
+import { recordedTexts } from '../menu-language.js';
 import { randomUUID } from 'node:crypto';
 import { bypassWarning, type BypassWarning } from '../claude-settings.js';
 import { claudeConfigDir } from '../claude-store.js';
@@ -115,7 +116,7 @@ export function noteTeamSession(run: TeamRun, resumeId: string | undefined, port
   try {
     recordRepoOnly(run.options.profile?.dir ?? claudeConfigDir(ports.env), id, ports.env);
   } catch (error) {
-    ports.out.show(attention(textsFor(run.options.lang).repoOnly.notRecorded(error instanceof Error ? error.message : String(error))));
+    ports.out.show(attention(recordedTexts(run.options).repoOnly.notRecorded(error instanceof Error ? error.message : String(error))));
   }
   return resumeId === undefined ? id : undefined;
 }
@@ -137,7 +138,7 @@ export function sayRepoOnlyTeam(run: TeamRun, catalog: PersonaCatalog, ports: Te
 export function sayLeftOutServers(run: TeamRun, member: RunMember, ports: TeamPorts): void {
   if (!run.options.repoOnly || member.program !== undefined) return;
   const [session] = sessionsIn(ports, run.options.profile ?? teamFolder(ports.env), [memberCwd(run, member)]);
-  const t = textsFor(run.options.lang);
+  const t = recordedTexts(run.options);
   const servers = session!.leftOutServers(t);
   if (servers.length) ports.out.show(attention(t.repoOnly.serversOut(member.name), ...servers));
 }

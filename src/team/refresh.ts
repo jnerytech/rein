@@ -1,3 +1,4 @@
+import { recordedTexts } from '../menu-language.js';
 import { existsSync } from 'node:fs';
 import { logSession } from './session-log.js';
 import type { HostProbe } from '../shared/host-probe.js';
@@ -20,7 +21,7 @@ import { canRefreshPrompt, forwardedEnv, memberCommand, sessionResumeId } from '
 import { requireCanStart } from './start-checks.js';
 import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
 import { drawnRefusal, refused as refusal, saidIn, drawnRefused } from '../say.js';
-import { type MenuTexts, textsFor } from '../menu-texts.js';
+import { type MenuTexts } from '../menu-texts.js';
 import { catalogFor } from './repo-only.js';
 
 /** How long a stopped member's Claude Code may take to leave the live sessions. */
@@ -49,7 +50,7 @@ export type RestartOutcome =
   | { kind: 'busy' | 'gone' | 'failed'; refused: string; startFailed?: true };
 
 /** What this file says of a team: in its language, as the refusals of its worktrees are. */
-const teamTexts = (run: TeamRun) => textsFor(run.options.lang);
+const teamTexts = (run: TeamRun) => recordedTexts(run.options);
 const words = (run: TeamRun) => teamTexts(run).teamErrors;
 
 /** The members `names` mean, checked before any session is touched. */

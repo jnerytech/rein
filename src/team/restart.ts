@@ -4,18 +4,19 @@
  * same conversation. The questions go to the person's terminal, before rein hands it to tmux (ADR 0027); where that
  * terminal is itself a tmux pane, a shell in tmux can type in it, as for rein's other questions.
  */
+import { toldLang, recordedTexts } from '../menu-language.js';
 import { markContextSeen, type UnseenContext, unseenContextChanges } from '../context-command.js';
 import { checkText } from '../context-review.js';
 import { shownOps } from '../context-view.js';
 import { UsageError } from '../errors.js';
 import { checkoutRoot } from '../locations.js';
 import { askOnScreen, type Part, quoted, wrapped } from '../question-screen.js';
-import { type MenuTexts, textsFor } from '../menu-texts.js';
+import { type MenuTexts } from '../menu-texts.js';
 import { attention } from '../message.js';
 import { askWaiting, hasDuePreference } from '../memory/start.js';
 import type { PersonaCatalog } from '../personas.js';
 import { saidIn } from '../say.js';
-import { canAnswer, offerPlan, projectCatalog, toldLang } from '../setup/offer.js';
+import { canAnswer, offerPlan, projectCatalog } from '../setup/offer.js';
 import { hasPlan } from '../setup/plan.js';
 import { escaped, hardChars, splitLines } from '../text-lines.js';
 import { shownPath } from '../terminal.js';
@@ -244,7 +245,7 @@ export function restartWaits(id: string, what: 'draft' | 'all', ports: TeamPorts
 export async function restartLead(from: RestartFrom, ports: TeamPorts): Promise<void> {
   const run = ports.runs.read(from.run);
   if (!canAnswer(ports.env)) return stay(run, from, false, ports);
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const catalog = catalogFor(run, projectCatalog(run.cwd, ports.env));
   const asking: Asking = { run, catalog, texts, ports, occasion: from.occasion };
   const verdict = await askWhatWaits(asking, from);

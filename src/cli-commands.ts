@@ -74,7 +74,8 @@ async function runMcp(argv: string[], entry: string): Promise<void> {
 /** `rein mcp config`: standard output holds only what is pasted, so it is not wrapped to the terminal. */
 async function runMcpConfig(client: McpClient, only: readonly string[] | undefined, entry: string): Promise<void> {
   const [{ buildConfig, configInputs }, { parseOnly }] = await Promise.all([import('./mcp/config.js'), import('./mcp/tools.js')]);
-  const menu = menuLanguage(languageFlag(process.argv.slice(2)));
+  // Standard output holds what is pasted: all that is said goes to the error output.
+  const menu = menuLanguage(languageFlag(process.argv.slice(2)), process.env, 'err');
   if (menu.notice) printErr(`rein: ${menu.notice}`);
   const warnings: string[] = [];
   const result = buildConfig(configInputs(client, only ? parseOnly(only) : [], entry, process.env, process.cwd(), warnings));

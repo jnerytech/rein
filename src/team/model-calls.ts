@@ -4,6 +4,7 @@
  * a Claude Code session, or a command with no terminal, is refused when it would loosen the limit), the lines of
  * `rein team status`, and the lead's process, which copies who went over the stop into the record and says so once in its pane.
  */
+import { recordedTexts } from '../menu-language.js';
 import { turnsDir } from '../run-paths.js';
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +14,6 @@ import { RefusedError } from '../errors.js';
 import { insideSession } from '../connection.js';
 import { replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { normalizeLang } from '../lang.js';
-import { textsFor } from '../menu-texts.js';
 import type { Words } from '../message.js';
 import {
   cleanOver,
@@ -90,7 +90,7 @@ function changedModelCalls(current: TeamRun, text: string, confined: boolean): N
     throw err;
   }
   const kind = modelCallsLoosening(before, limitsOf(next));
-  const t = textsFor(current.options.lang).modelCalls;
+  const t = recordedTexts(current.options).modelCalls;
   if (kind !== undefined && confined) throw new RefusedError(t.refused(t.loosens[kind]));
   return next;
 }
@@ -100,7 +100,7 @@ function changedModelCalls(current: TeamRun, text: string, confined: boolean): N
  * a Claude Code session and with no terminal to answer in; one that keeps or tightens it works anywhere.
  */
 export function setModelCalls(run: TeamRun, text: string, ports: TeamPorts): TeamRun {
-  const t = textsFor(run.options.lang).modelCalls;
+  const t = recordedTexts(run.options).modelCalls;
   const confined = insideSession(ports.env) || ports.ask === undefined;
   // Said before the lock too: a session that cannot write the record must hear why, not that it cannot write.
   if (confined) changedModelCalls(run, text, confined);
@@ -134,7 +134,7 @@ export function overNow(run: TeamRun, env: NodeJS.ProcessEnv): ModelCallsOver {
 
 /** What `rein team status` and `rein team calls` say: the limit, and each session that passed the stop. */
 export function modelCallsText(run: TeamRun, ports: Pick<TeamPorts, 'env'>): Words[] {
-  const t = textsFor(run.options.lang).modelCalls;
+  const t = recordedTexts(run.options).modelCalls;
   const limits = modelCallsOf(run);
   const lines: Words[] = [limits ? { shown: t.limitShown(limits.warn, limits.stop), piped: t.limitLine(limits.warn, limits.stop) } : { shown: t.limitOffShown, piped: t.limitOff }];
   for (const [name, entry] of Object.entries(overNow(run, ports.env))) lines.push(t.overLine(name, new Date(entry.at).toLocaleTimeString(normalizeLang(run.options.lang)), entry.paused === true));
@@ -144,7 +144,7 @@ export function modelCallsText(run: TeamRun, ports: Pick<TeamPorts, 'env'>): Wor
 /** `rein team calls` without a limit. */
 export function showModelCalls(run: TeamRun, ports: TeamPorts): void {
   const [title = '', ...text] = modelCallsText(run, ports);
-  const t = textsFor(run.options.lang).modelCalls;
+  const t = recordedTexts(run.options).modelCalls;
   ports.out.show({ title, text, next: [{ say: t.howToChange, commands: [`rein team calls ${run.run} --max-model-calls warn=80,stop=150`] }] });
 }
 
@@ -175,7 +175,7 @@ export function modelCallsWatcher(runId: string, who: string, ports: TeamPorts, 
     try {
       const run = ports.runs.read(runId);
       const now = overNow(run, ports.env);
-      const t = textsFor(run.options.lang).modelCalls.notice;
+      const t = recordedTexts(run.options).modelCalls.notice;
       const pane = paneOf(ports.env);
       const limits = modelCallsOf(run);
       // The limits file is the lead's to keep: members read it at every batch.

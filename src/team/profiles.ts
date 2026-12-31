@@ -4,6 +4,7 @@
  * (`options.gateway`, `options.gateways`, `gateway` of the lead and of each member), never a path or a key; the files are read again at
  * every start, and the member's process gets their paths on its command line.
  */
+import { recordedTexts } from '../menu-language.js';
 import { saidIn } from '../say.js';
 import { pairs } from '../shared/pairs.js';
 import { LocalizedError, UsageError } from '../errors.js';
@@ -127,7 +128,7 @@ export function startProfiles(
  * first-use question was asked at the start. `printCmd` keeps what it would ask.
  */
 export function recordedSession(run: TeamRun, name: string, files: ProfileFiles, env: NodeJS.ProcessEnv, printCmd = false, forContext = false): ProfileSession {
-  const session = namedProfileSession({ cwd: files.root, userFile: files.userFile, env, flags: {}, passthrough: [], texts: textsFor(run.options.lang), say: () => {}, printCmd, team: true }, name);
+  const session = namedProfileSession({ cwd: files.root, userFile: files.userFile, env, flags: {}, passthrough: [], texts: recordedTexts(run.options), say: () => {}, printCmd, team: true }, name);
   const was = run.options.gateways?.[name]?.host;
   if (was !== session.origin.text) {
     const now = session.origin.text;
@@ -146,7 +147,7 @@ export function sessionOf(run: TeamRun, who: { gateway?: string }, files: Profil
  * recorded only on a yes, and the command stops without it.
  */
 function changedAddress(run: TeamRun, name: string, session: ProfileSession, ports: TeamPorts, printCmd: boolean): RunGateway | undefined {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const was = run.options.gateways?.[name]?.host;
   const now = session.origin.text;
   const entry = gatewayOf(session);
@@ -172,7 +173,7 @@ function changedAddress(run: TeamRun, name: string, session: ProfileSession, por
  * that the files' profile is not used.
  */
 export function checkTeamProfiles(run: TeamRun, names: readonly string[], ports: TeamPorts, printCmd = false): Record<string, RunGateway> {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const files = profileFilesOf(run, ports.env);
   if (names.length === 0) {
     if (run.options.gateway === undefined && run.members.every((m) => m.gateway === undefined)) {

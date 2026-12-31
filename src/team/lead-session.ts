@@ -3,6 +3,7 @@
  * and environment that start it. As a member's process, it takes the account from the run record, never from the
  * tmux server, and asks nothing: a member could type the answer in its pane.
  */
+import { recordedTexts } from '../menu-language.js';
 import { fileURLToPath } from 'node:url';
 import { claudeBin, type SessionEnd } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
@@ -58,7 +59,7 @@ export function leadEnv(env: NodeJS.ProcessEnv): Record<string, string> {
 
 /** The lead's session: what `host.start(leadSessionId(run))` is given. */
 export function leadSpec(run: TeamRun, env: NodeJS.ProcessEnv, start: LeadStart = {}): HostSpec {
-  return { cwd: run.cwd, argv: leadCommand(run, env, start), env: leadEnv(env), view: leadView(textsFor(run.options.lang)) };
+  return { cwd: run.cwd, argv: leadCommand(run, env, start), env: leadEnv(env), view: leadView(recordedTexts(run.options)) };
 }
 
 /** The ticks that exist, as one; undefined when none does. */

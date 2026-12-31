@@ -2,6 +2,7 @@
  * What a team in auto mode is told before its first question, when its sessions do not go straight to Anthropic
  * (src/auto-check.ts). It reads the profile files and the folder's address as the start does, and asks nothing.
  */
+import { recordedTexts } from '../menu-language.js';
 import { join } from 'node:path';
 import { addressRoute, noticeOf, profileRoute, settingsAddress, type AutoNotice } from '../auto-check.js';
 import { readSettingsFile } from '../connection.js';
@@ -76,7 +77,7 @@ export function checkAutoAdd(run: TeamRun, gateway: string | undefined, printCmd
 export function sayAutoResume(run: TeamRun, printCmd: boolean, ports: TeamPorts): void {
   const notice = runNotice(run, [run.lead, ...activeMembers(run).filter((member) => member.program === undefined)], ports);
   if (!notice) return;
-  const text = notice.resumed(textsFor(run.options.lang));
+  const text = notice.resumed(recordedTexts(run.options));
   if (printCmd) ports.out.info(comment(text));
   else ports.out.show(attention(text));
 }

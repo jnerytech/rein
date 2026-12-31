@@ -3,6 +3,8 @@
  * what would refuse the member, the user's consent to its provider, and what the member will not be able to do. They
  * are for the person, who sees why in the terminal; those that protect are made again by the member's own process.
  */
+import { textsFor } from './opencode/texts.js';
+import { recordedLang } from '../menu-language.js';
 import { plain } from '../fs-util.js';
 import { textsFor as menuTexts } from '../menu-texts.js';
 import { attention } from '../message.js';
@@ -11,7 +13,6 @@ import { ownRepositoryFor, requireOpencodeMember, resolveAddTarget, type AddOpti
 import { allowProvider, type AllowOptions } from './opencode/allow.js';
 import { acceptUnisolated, canIsolate, isolationReasons, unfinished, type Reason } from './opencode/isolation.js';
 import { installedOpencode } from './opencode/login.js';
-import { textsFor } from './opencode/texts.js';
 import { openState } from './member-row.js';
 import { requireSessionsForOtherPrograms } from './other-programs.js';
 import { memberHost, type TeamPorts } from './ports.js';
@@ -53,7 +54,7 @@ export async function prepareOpencodeMember(
   const { permission, lang } = latest.options;
   if (permission !== 'yolo') ports.out.show(attention(menuTexts(lang).summary.modeNotOpencode(permission)));
   await askFor(latest, model, command, missing, ports, allow);
-  if (target === 'devops') ports.out.show(attention(textsFor(latest.options.lang).devopsWarning));
+  if (target === 'devops') ports.out.show(attention(textsFor(recordedLang(latest.options)).devopsWarning));
   return { ownRepository: isolated };
 }
 
@@ -63,7 +64,7 @@ function folderRefusal(run: TeamRun, member: RunMember, missing: readonly Reason
   // A folder that the sweep took is made again as this system asks.
   const own = member.worktree ? member.worktree.own === true : member.workedIn !== undefined && isolated;
   if (own === isolated) return undefined;
-  const t = textsFor(run.options.lang);
+  const t = textsFor(recordedLang(run.options));
   return own ? t.repositoryNeedsIsolation(plain(member.name)) : t.needsRepository(plain(member.name));
 }
 

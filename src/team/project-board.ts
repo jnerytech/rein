@@ -2,6 +2,7 @@
  * The one board a project's teams can share (ADR 0011, section 4): only one running team uses it at
  * a time, checked and recorded under the project's lock.
  */
+import { recordedTexts } from '../menu-language.js';
 import { basename, dirname } from 'node:path';
 import { RefusedError } from '../errors.js';
 import { isSessionAlive, procStartTime } from '../claude-store.js';
@@ -44,7 +45,7 @@ export function boardNote(run: TeamRun, ports: TeamPorts): string | undefined {
 /** Another team holds the project board that `run` recorded. */
 export class BoardTakenError extends RefusedError {
   constructor(other: string, run: TeamRun) {
-    super(textsFor(run.options.lang).storage.boardHeld(other, run.run));
+    super(recordedTexts(run.options).storage.boardHeld(other, run.run));
   }
 }
 
@@ -68,6 +69,6 @@ export function takeBoard(run: TeamRun, ports: TeamPorts, record: () => void): v
       refuseTakenBoard(run, ports);
       record();
     },
-    textsFor(run.options.lang).storage,
+    recordedTexts(run.options).storage,
   );
 }

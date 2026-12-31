@@ -1,4 +1,5 @@
 import { LocalizedError, MenuCancelled } from '../errors.js';
+import { menuLanguage, recordedTexts, toldLang } from '../menu-language.js';
 import { requireClaude } from '../claude-bin.js';
 import { nearCommand } from '../near-command.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -6,7 +7,6 @@ import { parseTeamArgs, type StartArgs, type TeamArgs } from './args.js';
 import { languageFlag } from '../args.js';
 import { intro, select } from '../clack.js';
 import { openSessionProject } from '../session-project.js';
-import { menuLanguage } from '../menu-language.js';
 import { ask, BACK, wordKeyHints } from '../prompts.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { dropGitRepositoryEnv } from '../locations.js';
@@ -67,7 +67,7 @@ import { tell } from './tell.js';
 import { atTerminal, dropTypedInput } from '../typed-input.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
 import { refused, usage } from '../say.js';
-import { offerPlan, projectCatalog, toldLang } from '../setup/offer.js';
+import { offerPlan, projectCatalog } from '../setup/offer.js';
 import { sayHooksOff } from './hooks-check.js';
 import { isolatedDef, sayLeftOutServers, teamCatalog } from './repo-only.js';
 import { decideAtResume, type IsolationAtResume } from './resume-isolation.js';
@@ -112,7 +112,7 @@ async function afterFirstStart(def: TeamDef, lang: string | undefined, catalog: 
 const startingProfile = (team: string, flags: ProfileFlags | undefined, lang: string) => (): ProfileSession | undefined => guidedProfile({ team, cwd: process.cwd(), flags: flags ?? {} }, realPorts(), textsFor(lang));
 
 /** The profile of the guided session of a team that comes back: its lead's. */
-const resumingProfile = (run: TeamRun) => (): ProfileSession | undefined => guidedProfile({ run }, realPorts(), textsFor(run.options.lang));
+const resumingProfile = (run: TeamRun) => (): ProfileSession | undefined => guidedProfile({ run }, realPorts(), recordedTexts(run.options));
 
 /** The personas a team of `def` has: the lead's and each member's. */
 const teamPersonas = (def: TeamDef): string[] => ['lead', ...def.members.map((m) => m.persona)];
@@ -285,7 +285,7 @@ async function chooseResumable(id: string | undefined): Promise<TeamRun> {
 function goBack(run: TeamRun): void {
   const ports = realPorts();
   if (isLeadInTmux(run, ports)) process.exitCode = attachMember(run, run.lead.session, ports);
-  else ports.out.show(textsFor(run.options.lang).leadTmux.inTerminalShown(run.run));
+  else ports.out.show(recordedTexts(run.options).leadTmux.inTerminalShown(run.run));
 }
 
 /**
@@ -365,7 +365,7 @@ async function resumeCommand(args: ArgsOf<'resume'>): Promise<void> {
   const recorded = await pickResumable(args.run);
   let catalog = projectCatalog(recorded.cwd);
   if (!args.printCmd) {
-    const waiting = await offerPlan({ cwd: recorded.cwd, catalog, texts: textsFor(recorded.options.lang), keepTexts: toldLang(recorded.options), starts: false });
+    const waiting = await offerPlan({ cwd: recorded.cwd, catalog, texts: recordedTexts(recorded.options), keepTexts: toldLang(recorded.options), starts: false });
     if (waiting.kind === 'cancel') throw new MenuCancelled();
     if (waiting.kind === 'stopped') return endLike({ code: 1 });
     // The plan may have written a persona.

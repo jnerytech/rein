@@ -36,6 +36,14 @@ export function reinConfigDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(folderOf(env, 'XDG_CONFIG_HOME') ?? join(home(), '.config'), 'rein');
 }
 
+/**
+ * True inside an agent's session, where nothing that only a person may do is done: Claude Code's `Bash` tool and what a
+ * hook runs have `CLAUDECODE`, and a team's session has the run's id and, on another program, the member's name.
+ */
+export function insideSession(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(env.CLAUDECODE || env.REIN_TEAM_MEMBER || env.REIN_TEAM_RUN);
+}
+
 /** rein's folder in the user's state: `teams/` below it holds the team runs (`stateDir` in `team/registry.ts`). */
 export function reinStateDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(folderOf(env, 'XDG_STATE_HOME') ?? join(home(), '.local', 'state'), 'rein');

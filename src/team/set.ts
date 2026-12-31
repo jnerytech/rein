@@ -4,12 +4,13 @@
  * as `refresh` does; worktrees change for members new to the team only, and the limit counts from the
  * next `rein team add`, which only the user at a terminal may raise.
  */
+import { recordedTexts } from '../menu-language.js';
 import { RefusedError } from '../errors.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { insideSession } from '../connection.js';
 import { claudeBin } from '../launch.js';
 import type { Message, Words } from '../message.js';
-import { textsFor, type MenuTexts } from '../menu-texts.js';
+import { type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_TIER, type Tier } from '../options.js';
 import { pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';
 import { checkTeamAccount } from './account.js';
@@ -131,7 +132,7 @@ export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): vo
   }
   const base = worktreeBase(run.cwd, true, ports.git);
   if ('reason' in base) {
-    const why = textsFor(run.options.lang).change.noWorktrees;
+    const why = recordedTexts(run.options).change.noWorktrees;
     throw new RefusedError(why[base.reason as Exclude<NoWorktrees, 'off'>](run.cwd));
   }
   const place = choosePlace(run.run, run.options.lang, ports, { cwd: run.cwd, repo: base.repo, members: [], claude: run.options.profile?.dir });
@@ -181,7 +182,7 @@ export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatal
   const { run: latest, result: retuned } = ports.runs.update(run.run, (latest) => {
     if (latest.stoppedAt) throw stoppedRefusal(latest.run);
     if (change.max !== undefined) {
-      const texts = textsFor(latest.options.lang).change;
+      const texts = recordedTexts(latest.options).change;
       const { dynamic } = latest.options;
       if (!dynamic) throw new RefusedError(texts.notDynamic(latest.run));
       // Against the number under the lock, so two commands at once cannot go around the check.
@@ -196,7 +197,7 @@ export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatal
     requirePlaces(latest, result.members, ports);
     return result;
   });
-  const texts = textsFor(latest.options.lang);
+  const texts = recordedTexts(latest.options);
   // Outside the lock: restarting a member takes seconds.
   if (retuned && retuned.members.length > 1) ports.out.info(texts.refresh.restarting(false));
   const tier = retuned && { tier: change.tier!, retuned, restarts: noRestarts() };

@@ -1,6 +1,6 @@
 /** What `rein team status` and `rein team list` print. */
-import { menuLanguage } from '../menu-language.js';
-import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
+import { menuLanguage, recordedTexts } from '../menu-language.js';
+import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import type { Message, Words } from '../message.js';
 import { withPath } from '../terminal.js';
 import { localDate, timeAgo } from '../session-name.js';
@@ -52,7 +52,7 @@ const asSentence = (text: string): Words => ({ shown: `${text.charAt(0).toUpperC
 function workplaceText(run: TeamRun, said: Words, ports: TeamPorts): Words[] {
   const { worktrees } = run.options;
   if (!worktrees) return [said];
-  const t = textsFor(run.options.lang).teamStatus;
+  const t = recordedTexts(run.options).teamStatus;
   const places = run.members.flatMap((m) => (m.worktree ? [{ name: m.name, ...placeState(run, m.worktree.root, ports) }] : []));
   const count = places.filter((p) => p.state === 'there').length;
   const away = places.flatMap((p) => (p.state === 'unavailable' ? [`${p.name} (${whyUnavailable(p, t)})`] : [])).join(', ');
@@ -66,7 +66,7 @@ function workplaceText(run: TeamRun, said: Words, ports: TeamPorts): Words[] {
 
 /** What `status` says of the run as a whole, under its sessions. */
 function runText(run: TeamRun, workplace: readonly Words[], ports: TeamPorts): Words[] {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const t = texts.teamStatus;
   const tier = run.options.tier ?? DEFAULT_TIER;
   const active = activeMembers(run).length;
@@ -103,7 +103,7 @@ type Session = TeamRun['lead'] | RunMember;
 
 /** `rein team status` of one team: a row for each session, what holds for the team, and what to type. */
 export function statusMessage(run: TeamRun, ports: TeamPorts): Message {
-  const t = textsFor(run.options.lang).teamStatus;
+  const t = recordedTexts(run.options).teamStatus;
   const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.
   const hosted = isLeadInTmux(run, ports);
   const lead = shownState(states.get(run.lead.session) ?? (hosted ? 'running' : 'not running'));
@@ -124,7 +124,7 @@ export function statusMessage(run: TeamRun, ports: TeamPorts): Message {
     const other = others.get(m);
     const state = m.removedAt ? undefined : other?.state ?? shownState(memberState(m, ports, states));
     const cell = (): Words => {
-      if (state === undefined) return t.removed(timeAgo(new Date(m.removedAt!), ports.now(), textsFor(run.options.lang).ago));
+      if (state === undefined) return t.removed(timeAgo(new Date(m.removedAt!), ports.now(), recordedTexts(run.options).ago));
       if (!other) return stateCell(state, t.stateWords.states);
       const now = ports.now().getTime();
       return { shown: programState(other, now, t.stateWords), piped: programState(other, now) };
@@ -201,7 +201,7 @@ function columnsOf(run: TeamRun, others: ReadonlyMap<Session, ProgramRow>): (ses
 
 /** How the sessions that started with an older context take the current one. */
 function outOfDateNext(run: TeamRun, isLeadOld: boolean, members: readonly string[]): Next {
-  const t = textsFor(run.options.lang).teamStatus;
+  const t = recordedTexts(run.options).teamStatus;
   return [
     ...(members.length ? [{ say: t.outOfDate(members.join(', ')), commands: [`rein team refresh ${members.join(' ')} --run ${run.run}`] }] : []),
     ...(isLeadOld ? [{ say: t.leadOutOfDate, commands: [`rein team resume ${run.run}`] }] : []),
@@ -210,7 +210,7 @@ function outOfDateNext(run: TeamRun, isLeadOld: boolean, members: readonly strin
 
 /** How to let each stuck session go on: a session host runs no shell to type `fg` in, so it takes a signal. */
 function stuckNext(run: TeamRun, ports: TeamPorts, states: LiveStates, others: ReadonlyMap<Session, ProgramRow>): Next {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const claude = [{ name: 'lead', session: run.lead.session }, ...activeMembers(run).filter((m) => m.program === undefined)].filter((s) => states.get(s.session) === 'stuck');
   const open = claude.length > 0 ? ports.claude.liveSessions() : [];
   const stuck = [

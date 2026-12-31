@@ -3,9 +3,10 @@
  * record when it starts with the current prompt, the lead only with the hub loaded. `rein team add --program` asks before
  * it changes anything, and again under the run's lock.
  */
+import { textsFor } from './opencode/texts.js';
+import { recordedLang } from '../menu-language.js';
 import { RefusedError } from '../errors.js';
 import { plain } from '../fs-util.js';
-import { textsFor } from './opencode/texts.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { activeMembers, type TeamRun } from './registry.js';
 import { canRefreshPrompt } from './session-args.js';
@@ -21,7 +22,7 @@ export function requireSessionsForOtherPrograms(run: TeamRun, ports: TeamPorts):
     .filter((member) => member.program === undefined && memberHost(member, ports).probe(member.host.id) === 'running' && unmarked(member.session))
     .map((member) => member.name);
   if (!lead && members.length === 0) return;
-  const t = textsFor(run.options.lang);
+  const t = textsFor(recordedLang(run.options));
   if (!canRefreshPrompt(ports)) throw new RefusedError(t.claudeTooOld);
   // The lead first: closing and resuming it is the step that cannot wait.
   const steps = [...(lead ? [t.leadWithoutMark(run.run)] : []), ...(members.length > 0 ? [t.membersWithoutMark(plain(members.join(', ')))] : [])];

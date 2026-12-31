@@ -2,8 +2,8 @@ import { UsageError } from '../errors.js';
 import { logSession } from './session-log.js';
 import { runFolderName } from '../place-rules.js';
 import { heldByWindows } from '../fs-util.js';
-import { menuLanguage } from '../menu-language.js';
-import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
+import { menuLanguage, recordedTexts } from '../menu-language.js';
+import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
 import { findTeam } from './definition.js';
 import { hostMissing } from './host.js';
@@ -162,7 +162,7 @@ function stopLead(run: TeamRun, ports: TeamPorts): 'stopped' | 'up' | 'open' | '
   const elsewhere = (): 'open' | 'none' => (isOpenInClaude(run, run.lead.session, ports) ? 'open' : 'none');
   if (probe === 'absent') return elsewhere();
   if (!isLeadThere(run.run, ports.host)) {
-    ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.leftAlone(id)}`);
+    ports.out.warn(`rein: ${recordedTexts(run.options).leadTmux.leftAlone(id)}`);
     return elsewhere();
   }
   if (probe === 'running' && ports.env[RUN_ENV] === run.run) return 'up';
@@ -207,11 +207,11 @@ function goesOn(run: TeamRun, ports: TeamPorts): void {
 }
 
 /** The command that brings a stopped team back, unless its record is of a newer rein, which this one cannot open. */
-const resumeNext = (run: TeamRun & { readonly newer?: true }) => (run.newer ? [] : [{ say: textsFor(run.options.lang).stopTeam.resume, commands: [`rein team resume ${run.run}`] }]);
+const resumeNext = (run: TeamRun & { readonly newer?: true }) => (run.newer ? [] : [{ say: recordedTexts(run.options).stopTeam.resume, commands: [`rein team resume ${run.run}`] }]);
 
 /** The result of a stop: the sessions, then what became of the folders (spec output-texts, screen 1). */
 function showStopped(run: TeamRun, { stopped, lead, left, elsewhere }: Stopped, entries: readonly SweepEntry[], ports: TeamPorts): void {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const t = texts.stopTeam;
   const said = swept(entries, texts);
   if (elsewhere.length > 0) {
@@ -243,7 +243,7 @@ function closeMembers(run: TeamRun, ports: TeamPorts): Omit<Stopped, 'lead'> {
   for (const m of run.members) {
     const host = availableHost(m, ports);
     if (!host) {
-      ports.out.warn(`rein: ${textsFor(run.options.lang).removeMember.notStopped(m.name, hostMissing(m.host.kind))}`);
+      ports.out.warn(`rein: ${recordedTexts(run.options).removeMember.notStopped(m.name, hostMissing(m.host.kind))}`);
       left = true;
       continue;
     }
@@ -252,7 +252,7 @@ function closeMembers(run: TeamRun, ports: TeamPorts): Omit<Stopped, 'lead'> {
       stopped++;
       logSession(run, m, 'stop', 'tmux', ports.env);
     } else if (closed === 'other') {
-      ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.memberLeftAlone(m.name, m.host.id)}`);
+      ports.out.warn(`rein: ${recordedTexts(run.options).leadTmux.memberLeftAlone(m.name, m.host.id)}`);
       left = true;
     } else if (runsElsewhere(run, m, ports)) elsewhere.push(m.name);
   }
@@ -273,7 +273,7 @@ export function stopSessions(run: TeamRun & { readonly newer?: true }, ports: Te
   refuseOlder(run);
   let latest: TeamRun = run;
   if (run.newer) {
-    ports.out.warn(`rein: ${textsFor(run.options.lang).stopTeam.newer(run.run)}`);
+    ports.out.warn(`rein: ${recordedTexts(run.options).stopTeam.newer(run.run)}`);
   } else {
     // Marked stopped under the lock first, so a concurrent add is either seen here or refused after.
     try {
@@ -283,7 +283,7 @@ export function stopSessions(run: TeamRun & { readonly newer?: true }, ports: Te
     } catch (err) {
       // A stop must work: with the lock stuck, or Windows still refusing it or the record, the sessions end and the record stays as it is.
       if (!(err instanceof RunBusyError) && !heldByWindows(err, ports.platform)) throw err;
-      const texts = textsFor(run.options.lang);
+      const texts = recordedTexts(run.options);
       ports.out.warn(`rein: ${texts.stopTeam.notMarked(saidIn(err, texts).replace(/\.?$/, '.'), run.run)}`);
     }
   }
@@ -308,20 +308,20 @@ export function isAlreadyStopped(run: TeamRun & { readonly newer?: true }, ports
 
 /** What `rein team stop` says of a team that was already stopped. */
 export function alreadyStopped(run: TeamRun): Message {
-  return { mark: 'done', title: textsFor(run.options.lang).stopTeam.already(run.run), next: resumeNext(run) };
+  return { mark: 'done', title: recordedTexts(run.options).stopTeam.already(run.run), next: resumeNext(run) };
 }
 
 /** A lead that is closed: the command that starts it again, which rein leaves to the person (a resume may ask about the account and starts sessions). */
 const leadClosed = (run: TeamRun): UsageError =>
   drawnError(
-    () => textsFor(run.options.lang).leadTmux.closed(run.run),
-    () => textsFor(run.options.lang).leadTmux.closedShown(run.run),
+    () => recordedTexts(run.options).leadTmux.closed(run.run),
+    () => recordedTexts(run.options).leadTmux.closedShown(run.run),
   );
 
 /** `rein team attach [lead]`: only a lead in tmux can be opened from here (ADR 0027, sections 4 and 5). */
 function attachLead(run: TeamRun, ports: TeamPorts, isTerminal: boolean): number {
   const id = leadSessionId(run.run);
-  const texts = textsFor(run.options.lang).leadTmux;
+  const texts = recordedTexts(run.options).leadTmux;
   const probe = ports.host.probe(id);
   if (probe === 'absent') {
     if (ports.claude.liveState(run.lead.session) !== undefined) throw drawnRefusal(texts.inTerminal(run.run), () => texts.inTerminalShown(run.run));
@@ -332,7 +332,7 @@ function attachLead(run: TeamRun, ports: TeamPorts, isTerminal: boolean): number
   if (probe === 'exited') throw leadClosed(run);
   // A pipe or an agent's shell has no terminal to give the lead, and from a session inside tmux a switch would move the person's screen.
   if (!isTerminal) {
-    const t = textsFor(run.options.lang).teamStart;
+    const t = recordedTexts(run.options).teamStart;
     ports.out.show({ mark: 'attention', title: t.leadInTmux, next: [{ say: t.openLead, commands: [attachCommands(run, ports)('lead')] }] });
     return 1;
   }
@@ -403,7 +403,7 @@ export function removeMember(
     kill ??
     ((id: string) => {
       const host = availableHost(member, ports);
-      const t = textsFor(run.options.lang);
+      const t = recordedTexts(run.options);
       if (!host) ports.out.warn(`rein: ${t.removeMember.notStopped(member.name, t.teamErrors.noHost(member.host.kind))}`);
       else {
         const closed = closeMemberSession(run.run, member.name, id, host);
@@ -413,7 +413,7 @@ export function removeMember(
     });
   // The record is read again right before the kill: a member brought back since is no longer the one removed here.
   if (runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt !== member.removedAt) {
-    ports.out.warn(`rein: ${textsFor(run.options.lang).removeMember.broughtBack(member.name)}`);
+    ports.out.warn(`rein: ${recordedTexts(run.options).removeMember.broughtBack(member.name)}`);
     return member;
   }
   // What it left is counted once it is stopped, so that what it was sending is counted too. One that removes itself dies
@@ -466,7 +466,7 @@ export function withMail<T>(run: TeamRun, ports: TeamPorts, work: () => T): T | 
   try {
     return work();
   } catch (err) {
-    const texts = textsFor(run.options.lang);
+    const texts = recordedTexts(run.options);
     ports.out.warn(`rein: ${texts.removeMember.messagesLeft(saidIn(err, texts))}`);
     return undefined;
   }
@@ -482,7 +482,7 @@ export function removeCommand(run: TeamRun, memberName: string, discard: boolean
   const leftRunning = isLeftRunning(found, ports);
   // Asked before anything changes.
   const confirmed = discard ? confirmDiscard(run.run, ports, [found.name]) : undefined;
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const t = texts.removeMember;
   let member = discard && !leftRunning && found.removedAt && found.worktree ? found : undefined;
   let title = member ? t.alreadyRemoved(member.name, run.run) : '';

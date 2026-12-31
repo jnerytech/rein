@@ -1,3 +1,4 @@
+import { recordedTexts } from '../menu-language.js';
 import { UsageError } from '../errors.js';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -72,12 +73,12 @@ function warnNoWorktrees(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, po
 /** Says once that uncommitted work of the main checkout is not in the members' worktrees; rein's own files are none. */
 function warnUncommitted(run: TeamRun, ports: TeamPorts): void {
   if (!missingWorktrees(run, run.members).length) return;
-  if (hasUncommittedWork(run.cwd, ports.git, ports.env)) ports.out.show(attention(withPath(textsFor(run.options.lang).teamStart.uncommitted, run.cwd)));
+  if (hasUncommittedWork(run.cwd, ports.git, ports.env)) ports.out.show(attention(withPath(recordedTexts(run.options).teamStart.uncommitted, run.cwd)));
 }
 
 /** The last line before the lead takes this terminal. */
 export function sayOpening(run: TeamRun, ports: TeamPorts): void {
-  ports.out.info(`\n  ${textsFor(run.options.lang).leadTmux.opening}\n`);
+  ports.out.info(`\n  ${recordedTexts(run.options).leadTmux.opening}\n`);
 }
 
 /**
@@ -123,7 +124,7 @@ export function warnNoHost(run: TeamRun, ports: TeamPorts): void {
     ports.host.check?.();
   } catch (err) {
     // A host that says why, in the user's language, is quoted; anything else is a missing tmux.
-    const texts = textsFor(run.options.lang);
+    const texts = recordedTexts(run.options);
     ports.out.show(attention(err instanceof UsageError && err.localized ? saidIn(err, texts) : texts.launch.noTmux));
   }
 }

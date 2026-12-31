@@ -1,3 +1,4 @@
+import { recordedLang } from '../menu-language.js';
 import { RefusedError } from '../errors.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -158,7 +159,7 @@ function recordNew(run: TeamRun, persona: string, opts: AddOptions, now: Date, {
   const added = newMember(run, persona, opts.name, now, tuningOf, { hostKind: ports.host.kind, env: ports.env, autocompact: opts.autocompact, workspaceOf: own ? ALL_WORKTREES : workspaceOf, repoOf, gateway: profile.gateway });
   if (opts.program) onOpencode(added, opts.program, own);
   // Worktrees may have been switched off since it was asked for: it would be recorded with no folder to start in.
-  if (own && !added.worktree) throw new RefusedError(textsFor(run.options.lang).worktreesOff(persona, run.run));
+  if (own && !added.worktree) throw new RefusedError(textsFor(recordedLang(run.options)).worktreesOff(persona, run.run));
   run.members.push(added);
   return added;
 }
@@ -298,7 +299,7 @@ export function describeAdd(
   const returning = latest.members.some((m) => m.name === target && m.removedAt && m.program !== undefined);
   // Its checks start a server and ask, so they are not made here: said, and shown as this system would start it.
   if (returning && !opts.program) opts = { ...opts, ownRepository: canIsolate(reasons()) };
-  const unchecked = returning && !opts.program ? [comment(textsFor(latest.options.lang).notChecked(target))] : [];
+  const unchecked = returning && !opts.program ? [comment(textsFor(recordedLang(latest.options)).notChecked(target))] : [];
   const account = describeTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run: latest });
   const profile = addProfile(latest, target, opts, new Set(catalog.keys()), ports, true);
   const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), { tuningOf: catalogTuning(catalog, ports), ports, workspaceOf: catalogWorkspace(catalog), profile });

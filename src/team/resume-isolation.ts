@@ -1,7 +1,7 @@
 /** What `rein team resume` decides of a team's isolation (ADR 0036, section 2, "Teams from before"). */
+import { recordedTexts } from '../menu-language.js';
 import { insideSession } from '../connection.js';
 import { whyNotIsolated } from '../isolation.js';
-import { textsFor } from '../menu-texts.js';
 import type { PersonaCatalog } from '../personas.js';
 import { refused } from '../say.js';
 import { folderEnv, teamFolder } from './account.js';
@@ -55,12 +55,12 @@ function onRecord(run: TeamRun, withMySetup: boolean, ports: TeamPorts): Isolati
     return true;
   };
   stillDown(run);
-  return { ...decided(run, keepOwnSetup, stillDown), would: textsFor(run.options.lang).isolation.wouldGoBack };
+  return { ...decided(run, keepOwnSetup, stillDown), would: recordedTexts(run.options).isolation.wouldGoBack };
 }
 
 /** For a record from before isolation, where nobody decided. */
 function firstDecision(run: TeamRun, withMySetup: boolean, catalog: PersonaCatalog, ports: TeamPorts): IsolationAtResume {
-  const t = textsFor(run.options.lang).isolation;
+  const t = recordedTexts(run.options).isolation;
   const keep = { ...decided(run, keepOwnSetup), would: t.wouldKeepOwn };
   if (withMySetup) return keep;
   const why = whyNotIsolatedTeam(run, ports);

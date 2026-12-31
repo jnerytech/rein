@@ -1,10 +1,10 @@
 /** What must hold before a member's session starts, for every command that starts one (ADR 0005, section 9.4). */
+import { recordedTexts } from '../menu-language.js';
 import { repositoryRoot } from '../locations.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { memberCwd, refuseProgram, type RunMember, type TeamRun } from './registry.js';
 import { requirePlaces } from './workspace.js';
 import { drawnError } from '../say.js';
-import { textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
 import type { BypassWarning } from '../claude-settings.js';
 import type { RunProfile } from '../shared/run-record.js';
@@ -32,7 +32,7 @@ function requireBypassAccepted(run: TeamRun, members: readonly RunMember[], port
   const folders = claudeFolders(run, members, ports);
   if (folders.length === 0) return;
   const found = bypassOf(run.options.profile ?? teamFolder(ports.env), run.cwd, folders, ports, run.options.repoOnly);
-  if (warn && found.has('unknown')) ports.out.show(attention(textsFor(run.options.lang).teamErrors.bypassUnknown(run.cwd)));
+  if (warn && found.has('unknown')) ports.out.show(attention(recordedTexts(run.options).teamErrors.bypassUnknown(run.cwd)));
 }
 
 /** Where the Claude Code members work: a worktree that is not made yet will be a checkout of the team's folder. */

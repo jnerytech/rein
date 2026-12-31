@@ -1,4 +1,5 @@
 /** The person's yes to a setup, and what it writes (ADR 0033, section 4). */
+import { toldLang } from '../../src/menu-language.js';
 import { setProjectIsolated } from '../../src/isolation.js';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join, normalize } from 'node:path';
@@ -10,7 +11,7 @@ import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { lookupProject, projectKeyDir, readRecord, recordFile } from '../../src/project.js';
 import { applyPlan, type Preview, previewPlan } from '../../src/setup/apply.js';
-import { toldLang, waitingTexts } from '../../src/setup/offer.js';
+import { waitingTexts } from '../../src/setup/offer.js';
 import { contextPath, hasPlan, maintainerPath, type PlanWorld, savePlan, type SetupPlan } from '../../src/setup/plan.js';
 import { readPlanText } from '../../src/setup/plan-text.js';
 import { type Reviewed, reviewPlan, type ReviewPorts } from '../../src/setup/review.js';

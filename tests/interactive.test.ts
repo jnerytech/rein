@@ -1,5 +1,6 @@
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { isProjectIsolated } from '../src/isolation.js';
+import { keptScreens } from '../src/menu-language.js';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -609,6 +610,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Isolated from your own setup: yes',
       'What comes in from outside',
       'Memory curator: on',
+      "Language of rein's screens: English",
       'Profiles',
     ]);
     expect(hasEscHint(screen)).toBe(true);
@@ -849,6 +851,17 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(asked[2]!.options![1]).toMatchObject({ label: 'Git ignores .rein/: yes (by another rule)' });
   });
 
+  it("sets the language of rein's screens as the person's own choice, and says it in that language", async () => {
+    project();
+    for (const name of ['CLAUDECODE', 'REIN_TEAM_MEMBER', 'REIN_TEAM_RUN']) vi.stubEnv(name, '');
+    answers = around('screens', 'pt-BR');
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[1]!.options!.map((o) => o.label)).toContain("Language of rein's screens: English");
+    expect(keptScreens(process.env)).toEqual({ lang: 'pt-BR', chosen: true });
+    expect(notes.join('\n')).toContain('As telas do rein ficam em Português (Brasil)');
+    vi.unstubAllEnvs();
+  });
+
   it('switches the specs and the board, and shows the new state', async () => {
     execFileSync('git', ['init', '-q'], { cwd });
     project();
@@ -950,6 +963,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'O que entra de fora',
       'Curador da memória: ligado',
       'Documentos traduzidos para você ler: sim',
+      'Idioma das telas do rein: English',
       'Perfis',
     ]);
   });

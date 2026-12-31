@@ -4,6 +4,7 @@
  * stops the start), and that the project's own settings do not change where the session goes (asked once, or
  * stopped). The command checked the rest first (`checkTeamAccount`).
  */
+import { recordedTexts } from '../menu-language.js';
 import { LocalizedError } from '../errors.js';
 import { textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
@@ -39,7 +40,7 @@ export function checkProjectUnasked(run: TeamRun, cwd: string, ports: TeamPorts)
     team: true,
     network: run.options.network,
     repoOnly: run.options.repoOnly,
-    texts: textsFor(run.options.lang),
+    texts: recordedTexts(run.options),
     unasked: (file) =>
       new LocalizedError(`${file} sets its own gateway, credential, proxy or certificate, and a session of a team asks nothing: run "rein team resume ${run.run}" in your own terminal.`, (t) => t.connection.projectSession(file, run.run)),
     say: (line) => ports.out.show(attention(line)),
