@@ -26,7 +26,7 @@ import { catalogFor, catalogForAdd } from './repo-only.js';
 async function askFor(run: TeamRun, model: string, command: string, missing: readonly Reason[], ports: TeamPorts, allow: (options: AllowOptions) => Promise<void>): Promise<void> {
   const { cwd } = run;
   const { env, ask } = ports;
-  const { lang } = run.options;
+  const lang = recordedLang(run.options);
   if (!canIsolate(missing)) acceptUnisolated({ cwd, env, lang, ask, command }, missing);
   await allow({ cwd, provider: model.split('/')[0]!, env, lang, ask, command });
 }
@@ -51,7 +51,8 @@ export async function prepareOpencodeMember(
   // What this system can hide decides the folder the member gets: settled before anything is recorded.
   const missing = reasons();
   const isolated = ownRepositoryFor(latest, target, missing);
-  const { permission, lang } = latest.options;
+  const { permission } = latest.options;
+  const lang = recordedLang(latest.options);
   if (permission !== 'yolo') ports.out.show(attention(menuTexts(lang).summary.modeNotOpencode(permission)));
   await askFor(latest, model, command, missing, ports, allow);
   if (target === 'devops') ports.out.show(attention(textsFor(recordedLang(latest.options)).devopsWarning));
@@ -73,7 +74,7 @@ export function unaskedRefusal(run: TeamRun, member: RunMember, ports: TeamPorts
   const missing = reasons();
   const { cwd } = run;
   const { env } = ports;
-  const { lang } = run.options;
+  const lang = recordedLang(run.options);
   try {
     requireSessionsForOtherPrograms(run, ports);
     if (!canIsolate(missing)) acceptUnisolated({ cwd, env, lang, command: `rein team resume ${run.run}` }, missing);
@@ -109,7 +110,7 @@ async function checkStarts(
   };
   for (const member of members) {
     // The folder was made for one of the two, as the member's guards find too. A trial that ran out of time tells neither.
-    const folder = unfinished(missing, run.options.lang, command) ?? folderRefusal(run, member, missing);
+    const folder = unfinished(missing, recordedLang(run.options), command) ?? folderRefusal(run, member, missing);
     if (folder !== undefined) {
       checked.set(member.name, folder);
       continue;

@@ -5,7 +5,7 @@
  * no terminal to answer in, cannot loosen a limit: the menu and a saved team file reach the record through
  * it too, so none of them goes around the rule.
  */
-import { recordedTexts } from '../menu-language.js';
+import { recordedTexts, recordedLang } from '../menu-language.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isAbsolute, join } from 'node:path';
@@ -400,7 +400,7 @@ function stillHeld(run: TeamRun, quota: QuotaOptions, now: number): string | und
   const verdict = resumeVerdict(recorded, quota, now);
   if (!verdict.go) return t.blockedWhy[verdict.reason];
   // The watchers look every 15 s: in the first minute after the reset, none is late.
-  return now - reset < 60_000 ? undefined : t.notResumed(run.run, new Date(reset).toLocaleString(normalizeLang(run.options.lang)));
+  return now - reset < 60_000 ? undefined : t.notResumed(run.run, new Date(reset).toLocaleString(normalizeLang(recordedLang(run.options))));
 }
 
 const sentenceOf = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
@@ -435,7 +435,7 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
   const more = [
     money ? incomplete(run, ports) : '',
     stillHeld(run, quota, ports.now().getTime()) ?? '',
-    ...notWokenNow(recorded).map(([name, entry]) => t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleTimeString(normalizeLang(run.options.lang)))),
+    ...notWokenNow(recorded).map(([name, entry]) => t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleTimeString(normalizeLang(recordedLang(run.options))))),
   ].filter(Boolean);
   const level = levelWords(state, t);
   return {
@@ -453,7 +453,7 @@ function quotaRows(run: TeamRun, state: QuotaState): Row[] {
     const seen = state.windows[window];
     if (!seen) continue;
     const now = seen.pct === undefined ? t.noReading : t.used(Math.round(seen.pct * 10) / 10);
-    const resets = seen.resetsAt === undefined ? [] : [t.resets(new Date(seen.resetsAt).toLocaleString(normalizeLang(run.options.lang)))];
+    const resets = seen.resetsAt === undefined ? [] : [t.resets(new Date(seen.resetsAt).toLocaleString(normalizeLang(recordedLang(run.options))))];
     // A window with no reading has no level to show: its second cell says why.
     const level = seen.pct === undefined && seen.level === 'ok' ? '' : t.levels[seen.level];
     rows.push({ cells: [window, now, t.limit(`${seen.limit}%`), ...(level || resets.length > 0 ? [level] : []), ...resets] });
@@ -514,7 +514,7 @@ function checkpointsText(run: TeamRun, level: QuotaState['level'], ports: TeamPo
 
 /** `rein team quota <run>` without a change: each limit with its share, level and steps, what holds the team, and the files it ignored. */
 export function showQuota(run: TeamRun, ports: TeamPorts): void {
-  const lang = normalizeLang(run.options.lang);
+  const lang = normalizeLang(recordedLang(run.options));
   const t = recordedTexts(run.options).quota;
   const quota = quotaOf(run);
   if (!quota) {

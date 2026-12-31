@@ -1,4 +1,4 @@
-import { recordedTexts } from '../menu-language.js';
+import { recordedTexts, recordedLang } from '../menu-language.js';
 import { existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { RefusedError } from '../errors.js';
@@ -135,7 +135,7 @@ export function worktreeSpec(run: TeamRun, member: RunMember, ports: TeamPorts):
   if (!worktrees || !member.worktree) return undefined;
   const spec = { repo: repoRootOf(run.cwd, ports), path: member.worktree.root, branch: member.worktree.branch, base: worktrees.base };
   const own = ownSpecOf(run, member, ports.env);
-  return own ? { ...spec, own: ownFolder(own, ports.env, run.options.lang) } : spec;
+  return own ? { ...spec, own: ownFolder(own, ports.env, recordedLang(run.options)) } : spec;
 }
 
 /** A worktree rein could not make: refused like a usage error, for the person to fix, with no pointer to the help. */
@@ -401,7 +401,7 @@ export function discardDoubt(run: TeamRun, member: string, spec: WorktreeSpec, p
  * 9.5). Asked before a reset, a removal or a discard, and before git's entry is dropped. A member can write
  * the record, so it is not enough that the record agrees with itself.
  */
-export function ownWorktree(run: TeamRun, member: string, spec: WorktreeSpec, ports: TeamPorts, git: Git, lang = 'en'): string | undefined {
+export function ownWorktree(run: TeamRun, member: string, spec: WorktreeSpec, ports: TeamPorts, git: Git, lang = recordedLang(run.options)): string | undefined {
   const texts = textsFor(lang).place;
   let dir: string;
   try {
@@ -427,8 +427,8 @@ export function startRefusal(run: TeamRun, member: RunMember, ports: TeamPorts):
   const spec = worktreeSpec(run, member, ports);
   if (!spec) return undefined;
   const why = existsSync(spec.path) && !spec.own
-    ? deniedByGit(run, spec, ports.git, run.options.lang)
-    : (ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang) ?? makingRefusal(run, member, spec, ports).refusal);
+    ? deniedByGit(run, spec, ports.git, recordedLang(run.options))
+    : (ownWorktree(run, member.name, spec, ports, ports.git, recordedLang(run.options)) ?? makingRefusal(run, member, spec, ports).refusal);
   return why && `${member.name}: ${why}`;
 }
 
@@ -441,7 +441,7 @@ function makingRefusal(run: TeamRun, member: RunMember, spec: WorktreeSpec, port
   if (inRepo) return { refusal: inRepo, warnings: [] };
   // git would record another path than the one the run has, and rein refuses that one afterwards.
   if (throughLink(folder)) return { refusal: texts.linked(plain(folder)), warnings: [] };
-  const at = { lang: run.options.lang, cwds: [member.worktree!.cwd], repo: spec.repo, claude: run.options.profile?.dir };
+  const at = { lang: recordedLang(run.options), cwds: [member.worktree!.cwd], repo: spec.repo, claude: run.options.profile?.dir };
   return judgeRunFolder(folder, at, ports);
 }
 
@@ -499,7 +499,7 @@ export function mayReadFolder(run: TeamRun, member: RunMember, ports: TeamPorts)
 /** Refuses to copy from a member's worktree, at `root`, where git may not run or has nothing to take. */
 function requireCopyable(run: TeamRun, root: string, spec: WorktreeSpec | undefined, ports: TeamPorts): void {
   // Its repository opens only inside its isolation, so there is nothing for git to take here.
-  if (spec?.own) throw new WorktreeError(opencodeTextsFor(run.options.lang).noCopyOfOwnFolder(plain(root), spec.branch));
+  if (spec?.own) throw new WorktreeError(opencodeTextsFor(recordedLang(run.options)).noCopyOfOwnFolder(plain(root), spec.branch));
   const refused = spec && gitRefusal(ports.git, spec);
   if (refused) {
     const texts = recordedTexts(run.options).place;
@@ -556,7 +556,7 @@ function warnOfFiles(run: TeamRun, member: string, { copied, skipped }: { copied
 
 /** Drops what git still lists of a worktree whose folder was deleted by hand, so it can be made again. */
 function forgetDeleted(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: TeamPorts): void {
-  const why = ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang);
+  const why = ownWorktree(run, member.name, spec, ports, ports.git, recordedLang(run.options));
   if (why) throw new WorktreeError(`${member.name}: ${why}`);
   if (!spec.own) {
     // Only this member's entry: `git worktree prune` would drop the user's own worktrees with a missing folder too.

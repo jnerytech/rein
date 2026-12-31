@@ -1,5 +1,5 @@
 import { LocalizedError, MenuCancelled } from '../errors.js';
-import { menuLanguage, recordedTexts, toldLang } from '../menu-language.js';
+import { menuLanguage, recordedTexts, toldLang, definedLang, recordedLang } from '../menu-language.js';
 import { requireClaude } from '../claude-bin.js';
 import { nearCommand } from '../near-command.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -78,6 +78,7 @@ import { restartLead, restartWaits } from './restart.js';
 const offerDeps = (catalog: PersonaCatalog, lang: string, profileOf: () => ProfileSession | undefined, chosen: boolean): OfferDeps => ({
   catalog,
   lang,
+  said: recordedLang(chosen ? { lang, langChosen: true } : { lang }),
   session: (names) => guidedContextSession(names, catalog, lang, profileOf, chosen),
   drop: dropTypedInput,
 });
@@ -184,7 +185,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   const all = catalog;
   catalog = teamCatalog(def, catalog, projectFile);
   // A team that would not start stops here, before anything is saved or installed; startTeam prints the warnings.
-  validateTeam(def, new Set(catalog.keys()), textsFor(def.lang ?? DEFAULT_LANG).problems);
+  validateTeam(def, new Set(catalog.keys()), textsFor(definedLang(def)).problems);
   // What starts now; what is saved keeps what was asked for.
   let starting = def;
   if (!args.printCmd) {
@@ -192,7 +193,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     if (ended) return endLike(ended);
     requireNoQuestionsYet(def, process.cwd());
     checkAutoStart(def, { team: args.team ?? args.save ?? args.name ?? '', cwd: process.cwd(), profile: args.profile }, realPorts());
-    ({ def: starting, catalog } = await afterFirstStart(def, def.lang, catalog, all));
+    ({ def: starting, catalog } = await afterFirstStart(def, definedLang(def), catalog, all));
   }
   // Before the team is saved, or anything of it is made: a no leaves nothing behind.
   const programs = args.printCmd ? undefined : await prepareProgramStart(starting, { team: args.team ?? '', cwd: process.cwd(), projectFile }, realPorts());
@@ -200,15 +201,15 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   if (args.save) {
     const where = sourceAsked(args);
     const path = saveTeam(args.save, def, where);
-    const texts = textsFor(def.lang ?? DEFAULT_LANG);
+    const texts = textsFor(definedLang(def));
     printErr(`rein: ${texts.teamStart.saved(args.save, path)}`);
     if (args.project && isIgnored(path)) printErr(texts.storage.onlyHere);
     name = args.save;
   }
   if (!args.printCmd) {
-    await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG, { repoOnly: starting.repoOnly });
-    await askAboutServers(starting.repoOnly, process.cwd(), def.lang);
-    const ended = await offerSetup(teamPersonas(def), offerDeps(catalog, def.lang ?? DEFAULT_LANG, startingProfile(name, args.profile, def.lang ?? DEFAULT_LANG), def.lang !== undefined));
+    await openSessionProject(process.cwd(), catalog, definedLang(def), { repoOnly: starting.repoOnly });
+    await askAboutServers(starting.repoOnly, process.cwd(), definedLang(def));
+    const ended = await offerSetup(teamPersonas(def), offerDeps(catalog, def.lang ?? DEFAULT_LANG, startingProfile(name, args.profile, definedLang(def)), def.lang !== undefined));
     if (ended) return endLike(ended);
   }
   startTeam(starting, name, catalog, { printCmd: args.printCmd, projectFile, profile: args.profile, programs });
@@ -300,9 +301,9 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   } else if (result.kind === 'resume') {
     const isolation = decideAtResume(result.run, false, catalog, realPorts());
     const { run } = isolation;
-    await choseOwnSetup(run.options.repoOnly, run.cwd, run.options.lang, () => run.members.some((member) => member.program !== undefined), true, run.options.profile);
-    await openSessionProject(run.cwd, catalog, run.options.lang, { repoOnly: run.options.repoOnly });
-    await askAboutServers(run.options.repoOnly, run.cwd, run.options.lang);
+    await choseOwnSetup(run.options.repoOnly, run.cwd, recordedLang(run.options), () => run.members.some((member) => member.program !== undefined), true, run.options.profile);
+    await openSessionProject(run.cwd, catalog, recordedLang(run.options), { repoOnly: run.options.repoOnly });
+    await askAboutServers(run.options.repoOnly, run.cwd, recordedLang(run.options));
     if (result.context) {
       const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang, resumingProfile(run), run.options.langChosen === true));
       if (ended) return endLike(ended);
@@ -318,13 +319,13 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
     if (left) return endLike(left);
     requireNoQuestionsYet(asked, process.cwd());
     checkAutoStart(asked, { team: result.name, cwd: process.cwd(), profile: result.profile }, realPorts());
-    const after = await afterFirstStart(asked, asked.lang ?? lang, catalog, all);
+    const after = await afterFirstStart(asked, definedLang(asked, lang), catalog, all);
     const { def } = after;
     catalog = after.catalog;
     const programs = await prepareProgramStart(def, { team: result.name, cwd: process.cwd(), projectFile: result.projectFile }, realPorts());
-    await openSessionProject(process.cwd(), catalog, asked.lang ?? lang, { repoOnly: def.repoOnly });
-    await askAboutServers(def.repoOnly, process.cwd(), asked.lang ?? lang);
-    const ended = await offerSetup(teamPersonas(asked), offerDeps(catalog, asked.lang ?? lang, startingProfile(result.name, result.profile, asked.lang ?? lang), asked.lang !== undefined));
+    await openSessionProject(process.cwd(), catalog, definedLang(asked, lang), { repoOnly: def.repoOnly });
+    await askAboutServers(def.repoOnly, process.cwd(), definedLang(asked, lang));
+    const ended = await offerSetup(teamPersonas(asked), offerDeps(catalog, asked.lang ?? lang, startingProfile(result.name, result.profile, definedLang(asked, lang)), asked.lang !== undefined));
     if (ended) return endLike(ended);
     startTeam(def, result.name, catalog, { lang, projectFile: result.projectFile, profile: result.profile, programs });
   }
@@ -374,9 +375,9 @@ async function resumeCommand(args: ArgsOf<'resume'>): Promise<void> {
   const isolation = decideAtResume(recorded, args.withMySetup === true, catalog, realPorts());
   const { run } = isolation;
   if (!args.printCmd) {
-    await choseOwnSetup(run.options.repoOnly, run.cwd, run.options.lang, () => run.members.some((member) => member.program !== undefined), true, run.options.profile);
-    await openSessionProject(run.cwd, catalog, run.options.lang, { repoOnly: run.options.repoOnly });
-    await askAboutServers(run.options.repoOnly, run.cwd, run.options.lang);
+    await choseOwnSetup(run.options.repoOnly, run.cwd, recordedLang(run.options), () => run.members.some((member) => member.program !== undefined), true, run.options.profile);
+    await openSessionProject(run.cwd, catalog, recordedLang(run.options), { repoOnly: run.options.repoOnly });
+    await askAboutServers(run.options.repoOnly, run.cwd, recordedLang(run.options));
   }
   if (args.context) {
     const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang, resumingProfile(run), run.options.langChosen === true));
@@ -414,7 +415,7 @@ async function addCommand(args: ArgsOf<'add'>): Promise<void> {
     for (const line of describeAdd(run, args.target, opts, catalog)) printOut(line);
     return;
   }
-  await askAboutServers(run.options.repoOnly, run.cwd, run.options.lang);
+  await askAboutServers(run.options.repoOnly, run.cwd, recordedLang(run.options));
   const prepared = opts.program
     ? await prepareOpencodeMember(run, args.target, { ...opts, program: opts.program }, catalog, realPorts())
     : await prepareOpencodeRevival(run, args.target, opts, catalog, realPorts());
@@ -479,7 +480,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     case 'refresh': {
       const run = await pickRun(args.run, 'rein team refresh');
-      await askAboutServers(run.options.repoOnly, run.cwd, run.options.lang);
+      await askAboutServers(run.options.repoOnly, run.cwd, recordedLang(run.options));
       // The team's project personas, wherever this was typed (ADR 0007).
       catalog = projectCatalog(run.cwd);
       const programs = await checkOpencodeRefresh(run, args.members, { all: args.all, force: args.force }, realPorts());

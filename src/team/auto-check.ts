@@ -2,14 +2,13 @@
  * What a team in auto mode is told before its first question, when its sessions do not go straight to Anthropic
  * (src/auto-check.ts). It reads the profile files and the folder's address as the start does, and asks nothing.
  */
-import { recordedTexts } from '../menu-language.js';
+import { recordedTexts, definedLang, recordedLang } from '../menu-language.js';
 import { join } from 'node:path';
 import { addressRoute, noticeOf, profileRoute, settingsAddress, type AutoNotice } from '../auto-check.js';
 import { readSettingsFile } from '../connection.js';
 import { chooseProfile, readEnvProfiles, type EnvProfiles } from '../env-profile.js';
 import { textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
-import { DEFAULT_LANG } from '../options.js';
 import { savedProfile, teamProfileChoice } from '../project-answers.js';
 import { refused } from '../say.js';
 import { comment } from '../terminal.js';
@@ -49,12 +48,12 @@ function tell(notice: AutoNotice | undefined, lang: string, printCmd: boolean, p
 
 /** Says it before the first question of a start, or refuses the start. */
 export function checkAutoStart(def: TeamDef, place: Parameters<typeof startNotice>[1], ports: TeamPorts): void {
-  tell(startNotice(def, place, ports.env), def.lang ?? DEFAULT_LANG, false, ports);
+  tell(startNotice(def, place, ports.env), definedLang(def), false, ports);
 }
 
 /** The same for `--print-cmd`: a comment line, and nothing stops. */
 export function describeAutoStart(def: TeamDef, place: Parameters<typeof startNotice>[1], ports: TeamPorts): void {
-  tell(startNotice(def, place, ports.env), def.lang ?? DEFAULT_LANG, true, ports);
+  tell(startNotice(def, place, ports.env), definedLang(def), true, ports);
 }
 
 /** What to say of sessions of a run: by the profile names given, or of its lead and members. */
@@ -67,7 +66,7 @@ function runNotice(run: TeamRun, sessions: readonly Pick<RunMember, 'gateway'>[]
 /** A new member with a profile of its own: refused where auto cannot work, else said. One on the team's profile was told of at the start. */
 export function checkAutoAdd(run: TeamRun, gateway: string | undefined, printCmd: boolean, ports: TeamPorts): void {
   if (gateway === run.options.gateway) return;
-  tell(runNotice(run, [{ gateway }], ports), run.options.lang, printCmd, ports);
+  tell(runNotice(run, [{ gateway }], ports), recordedLang(run.options), printCmd, ports);
 }
 
 /**

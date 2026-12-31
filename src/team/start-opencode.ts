@@ -3,9 +3,9 @@
  * would refuse such a member, and the yes of the person to where its provider sends. A team file only asks for the program:
  * nothing in it accepts a provider, whoever wrote it. The member's own process checks again.
  */
+import { definedLang } from '../menu-language.js';
 import { textsFor as menuTexts } from '../menu-texts.js';
 import { plain } from '../fs-util.js';
-import { DEFAULT_LANG } from '../options.js';
 import { refused, saidIn } from '../say.js';
 import { numberMembers, type MemberDef, type TeamDef } from './definition.js';
 import { hubPluginArgs } from './hub.js';
@@ -35,7 +35,7 @@ export const programMembers = (def: TeamDef): MemberDef[] => numberMembers(def.m
 
 /** What can be told with no server and no question: the lead needs the hub, and an isolated member a worktree's place. */
 export function settleProgramStart(def: TeamDef, cwd: string, ports: TeamPorts, missing: readonly Reason[] = isolationReasons()): ProgramStart {
-  const t = textsFor(def.lang ?? DEFAULT_LANG);
+  const t = textsFor(definedLang(def));
   const ownRepository = canIsolate(missing);
   const [first] = programMembers(def);
   if (first && hubPluginArgs(ports.env).length === 0) throw refused(() => t.startNeedsHub(first.name));
@@ -76,7 +76,7 @@ export async function prepareProgramStart(
 ): Promise<ProgramStart | undefined> {
   const members = programMembers(def);
   if (members.length === 0) return undefined;
-  const lang = def.lang ?? DEFAULT_LANG;
+  const lang = definedLang(def);
   const t = textsFor(lang);
   const { env, ask, out } = ports;
   const missing = reasons();

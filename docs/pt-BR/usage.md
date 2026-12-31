@@ -418,7 +418,10 @@ aquele em que o plano foi mostrado. Ele é mudado, ou definido sem configuraçã
 "Idioma das telas do rein", e uma escolha feita ali não é trocada por uma configuração posterior. Fica em
 `~/.config/rein/config.json`, nunca num repositório, e muda só as palavras do próprio rein: nem o idioma em que as
 sessões respondem, nem uma persona ou uma equipe. Vale para uma pessoa num terminal: uma sessão, um pipe, um arquivo e
-`--json` leem o que leriam sem nada guardado. Para uma execução em inglês, `--lang en`.
+`--json` e `-p` leem o que leriam sem nada guardado. Para uma execução em inglês, `--lang en`.
+
+O que o rein pergunta e diz quando inicia ou retoma uma persona ou uma equipe também o segue, a não ser que você
+tenha escolhido um idioma para aquela sessão ou equipe: aí vale esse.
 
 Com uma tag que o menu não tem, ele aparece em inglês, com um aviso, e a tag ainda vale para as respostas do Claude.
 
@@ -440,9 +443,8 @@ Um idioma dado por `--pt`, `--lang` ou `REIN_LANG` é uma escolha: é a resposta
 é o idioma em que o Claude responde, também nas equipes salvas sem idioma. Código, comentários, mensagens de
 commit e arquivos continuam no idioma que o projeto já usa.
 
-Fora dos menus, o que o terminal diz depois que uma equipe começa ou é retomada está no idioma da equipe, e
-a pergunta sobre um projeto que mudou de lugar está no da sessão. Uma equipe sem idioma definido usa o guardado
-para as telas do rein. A pergunta **Qual equipe?** e o erro de um
+Fora dos menus, o que o terminal diz sobre uma equipe ou sessão para a qual você escolheu um idioma sai nesse
+idioma. A pergunta **Qual equipe?** e o erro de um
 `REIN_AUTOCOMPACT` inválido escolhem o idioma como o menu. A maioria dos erros e dos relatórios, o
 `rein --help` e o `rein team --help` também saem nesse idioma, e uma equipe em execução responde no dela.
 Ficam em inglês: o `rein mcp`, as linhas `Usage:`, as mensagens do próprio git, as palavras de estado do `rein team status` num pipe, o relatório do `rein team copy`, e alguns erros e

@@ -1,4 +1,5 @@
 /** What a team's start, its resume and `rein team add` show (ADR 0032): who is there, where members work, and what to type. */
+import { recordedLang } from '../menu-language.js';
 import { plain } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import type { Message, Row, Words } from '../message.js';
@@ -25,7 +26,8 @@ function envMissed(run: TeamRun, ports: TeamPorts): string | undefined {
 
 /** A team that has just started, before its lead opens. */
 export function startedMessage(run: TeamRun, ports: TeamPorts): Message {
-  const { lang, permission, dynamic } = run.options;
+  const { permission, dynamic } = run.options;
+  const lang = recordedLang(run.options);
   const t = textsFor(lang).teamStart;
   const members = activeMembers(run);
   const command = attachCommands(run, ports);
@@ -78,7 +80,7 @@ export function isInRow(e: SweepEntry): boolean {
 
 /** A team that is running again. */
 export function resumedMessage(run: TeamRun, { kept, resumed, fresh, swept, hasLead, quota }: Resumed, ports: TeamPorts): Message {
-  const { lang } = run.options;
+  const lang = recordedLang(run.options);
   const t = textsFor(lang).teamStart;
   const members = activeMembers(run);
   const command = attachCommands(run, ports);
@@ -105,7 +107,7 @@ export function resumedMessage(run: TeamRun, { kept, resumed, fresh, swept, hasL
 
 /** What a new member does first; a pipe names the lead's session and says how to write to the member. */
 function whatNext(run: TeamRun, { member, revived, resumes }: Pick<AddResult, 'member' | 'revived' | 'resumes'>): Words {
-  const { lang } = run.options;
+  const lang = recordedLang(run.options);
   const t = textsFor(lang).addMember;
   const lead = run.lead.session;
   // Nothing is sent to one on another program that has its conversation: it waits.
@@ -117,7 +119,7 @@ function whatNext(run: TeamRun, { member, revived, resumes }: Pick<AddResult, 'm
 
 /** A member that `rein team add` added or brought back. */
 export function addedMessage(run: TeamRun, { member, revived, removedAt, resumes }: AddResult, ports: TeamPorts): Message {
-  const { lang } = run.options;
+  const lang = recordedLang(run.options);
   const texts = textsFor(lang);
   const t = texts.addMember;
   const command = attachCommands(run, ports)(member.name);

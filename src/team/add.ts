@@ -244,17 +244,17 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
   // A new member's worktree is new, a brought-back member's is made again from its own branch if it is gone.
   if (member.worktree) steps.push({ kind: 'create-worktree', run, member, mode: revived ? 'again' : 'new' });
   if (revived && host.probe(hostId) !== 'absent') {
-    steps.push({ kind: 'stop-session', member, hostId, run: run.run, lang: run.options.lang, note: `${member.name}: end the leftover ${host.kind} session ${hostId}` });
+    steps.push({ kind: 'stop-session', member, hostId, run: run.run, lang: recordedLang(run.options), note: `${member.name}: end the leftover ${host.kind} session ${hostId}` });
   }
   const revival = revived ? { removedAt } : undefined;
   steps.push({
     kind: 'start-session',
     member,
-    lang: run.options.lang,
+    lang: recordedLang(run.options),
     network: run.options.network,
     repoOnly: run.options.repoOnly,
     hostId,
-    spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
+    spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env), view: viewOfMember(recordedLang(run.options)) },
     note: `${member.name} (${member.persona}): ${revived ? 'brought back' : 'new member'}, ${host.kind} session ${hostId}`,
     shows: () =>
       member.program !== undefined
@@ -270,7 +270,8 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
  */
 export function ownRepositoryFor(run: TeamRun, persona: string, reasons: readonly Reason[]): boolean {
   if (!canIsolate(reasons)) return false;
-  const { worktrees, lang } = run.options;
+  const { worktrees } = run.options;
+  const lang = recordedLang(run.options);
   if (!worktrees) throw new RefusedError(textsFor(lang).needsWorktree(persona));
   if (worktrees.newMembers === false) throw new RefusedError(textsFor(lang).worktreesOff(persona, run.run));
   return true;
@@ -300,7 +301,7 @@ export function describeAdd(
   // Its checks start a server and ask, so they are not made here: said, and shown as this system would start it.
   if (returning && !opts.program) opts = { ...opts, ownRepository: canIsolate(reasons()) };
   const unchecked = returning && !opts.program ? [comment(textsFor(recordedLang(latest.options)).notChecked(target))] : [];
-  const account = describeTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run: latest });
+  const account = describeTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: recordedLang(run.options), run: latest });
   const profile = addProfile(latest, target, opts, new Set(catalog.keys()), ports, true);
   const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), { tuningOf: catalogTuning(catalog, ports), ports, workspaceOf: catalogWorkspace(catalog), profile });
   const what = added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`;
@@ -333,7 +334,7 @@ function startRecorded(run: TeamRun, result: Omit<AddResult, 'resumes'>, unrecor
     try {
       unrecord();
     } catch (undoErr) {
-      const texts = rosterTexts(run.options.lang);
+      const texts = rosterTexts(recordedLang(run.options));
       ports.out.show(attention(texts.addMember.staysRecorded(result.member.name, run.run, saidIn(undoErr, texts))));
     }
     throw err;
@@ -365,7 +366,7 @@ export function addMember(
   catalog = catalogForAdd(run, target, catalog, ports.env);
   const at = now ?? ports.now();
   // Before the record changes or a session starts (ADR 0012, section 10).
-  checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
+  checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: recordedLang(run.options), run });
   ports.host.check?.();
   const tuningOf = catalogTuning(catalog, ports);
   // Before anything changes.

@@ -1,3 +1,4 @@
+import { menuLanguage, recordedLang, recordedTexts } from './menu-language.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { claudeDebugFile } from './log-place.js';
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs';
@@ -244,7 +245,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       program = claudeProgram(bin, env);
     } catch (err) {
       // No claude that rein may start (native Windows): said before any file is written.
-      printErr(`rein: ${saidIn(err, textsFor(env.REIN_LANG ?? DEFAULT_LANG))}`);
+      printErr(`rein: ${saidIn(err, menuLanguage(undefined, env, 'err').texts)}`);
       hooks.onNotStarted?.();
       void (hooks.close?.() ?? Promise.resolve()).catch(() => {}).then(() => resolve({ code: 127 }));
       return;
@@ -329,7 +330,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       // An error of a claude that did start says nothing of what it left.
       if (child.pid === undefined) settleDetached(false);
       if (err.code === 'ENOENT') {
-        printErr(`rein: ${textsFor(env.REIN_LANG || DEFAULT_LANG).claudeBin.notFound(bin)}`);
+        printErr(`rein: ${menuLanguage(undefined, env, 'err').texts.claudeBin.notFound(bin)}`);
       } else {
         printErr(`rein: could not start ${bin}: ${err.message}`);
       }
@@ -355,7 +356,7 @@ export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): vo
     if (!hooks.follow?.()) endLike(how);
   };
   void runSession(bin, args, hooks).then(end, (err: unknown) => {
-    printErr(`rein: ${saidIn(err, textsFor(process.env.REIN_LANG ?? DEFAULT_LANG))}`);
+    printErr(`rein: ${saidIn(err, menuLanguage(undefined, process.env, 'err').texts)}`);
     process.exit(1);
   });
 }
@@ -389,17 +390,18 @@ function reinOwn(cwd: string, key: string, personas: readonly string[], env: Nod
 function withProjectContext(
   prompt: string,
   persona: string,
-  { lang, repoOnly }: LaunchOptions,
+  options: LaunchOptions,
   key: string,
   extras: PrepareExtras,
   tail = '',
 ): { prompt: string; files: string[] } {
   const env = extras.env ?? process.env;
+  const { repoOnly } = options;
   const preferences = preferencesBlock(key, env);
   const cwd = extras.cwd ?? process.cwd();
   // A team's member reads the project's folder, not its worktree's copy: what the person saw, which the member does not write.
   const project = extras.teamFolder ?? cwd;
-  const { files, warnings } = loadContext(checkoutRoot(project), key, persona, extras.env, textsFor(lang).problems.repoFile, globalInstructions(repoOnly, project, env));
+  const { files, warnings } = loadContext(checkoutRoot(project), key, persona, extras.env, recordedTexts(options, process.env, 'err').problems.repoFile, globalInstructions(repoOnly, project, env));
   for (const warning of warnings) printErr(`rein: ${warning}`);
   const compose = (taken: ContextFile[]) =>
     [prompt, preferences, contextBlock(taken), extras.appendix, tail].filter(Boolean).join('\n\n');
@@ -658,9 +660,10 @@ export function repoOnlyTeamMessages(
 }
 
 /** The one line a quiet start says of a persona's session. */
-function quietLine({ quiet }: PrepareExtras, { persona, lang, repoOnly }: LaunchOptions, files: readonly string[], fromProject: boolean): string | undefined {
+function quietLine({ quiet }: PrepareExtras, options: LaunchOptions, files: readonly string[], fromProject: boolean): string | undefined {
   if (!quiet) return undefined;
-  const { atStart } = textsFor(lang);
+  const { persona, repoOnly } = options;
+  const { atStart } = recordedTexts(options, process.env, 'err');
   return atStart.session(fromProject ? atStart.projectPersona(persona!) : persona!, files.length, repoOnly === true);
 }
 
@@ -671,7 +674,8 @@ const sayStart = (line: string | undefined): void => {
 /** What the start of an isolated session says (ADR 0028, section 7). */
 function sayRepoOnly(repoOnly: RepoOnlySession | undefined, options: LaunchOptions, extras: PrepareExtras, flag: object | undefined, own: (ReinOwn & { personas: number }) | undefined): void {
   if (!repoOnly) return;
-  const texts = textsFor(options.lang);
+  const lang = recordedLang(options, process.env, 'err');
+  const texts = textsFor(lang);
   // A team's lines are its command's, said of the team's folder; the servers that stay out of a worktree of another are said here.
   if (extras.connection?.team) {
     const servers = extras.teamFolder !== undefined && extras.cwd !== extras.teamFolder ? repoOnly.leftOutServers(texts) : [];
@@ -681,7 +685,7 @@ function sayRepoOnly(repoOnly: RepoOnlySession | undefined, options: LaunchOptio
   const start = {
     cwd: extras.cwd ?? process.cwd(),
     env: extras.env ?? process.env,
-    lang: options.lang,
+    lang,
     quiet: extras.quiet === true,
     typed: typedAdditions(extras.typed ?? options.passthrough),
     flag: flag as Record<string, unknown> | undefined,
@@ -812,7 +816,7 @@ function withGuardKept(settings: Record<string, unknown>, options: LaunchOptions
   const cwd = extras.cwd ?? process.cwd();
   const off = settings.disableAllHooks === true ? TYPED_OFF : hooksOff({ cwd, env, repoOnly, passthrough });
   if (!off) return { ...settings, disableAllHooks: false };
-  if (extras.connection?.team !== true) showMessage(hooksOffMessage(off, textsFor(options.lang).secret));
+  if (extras.connection?.team !== true) showMessage(hooksOffMessage(off, recordedTexts(options, process.env, 'err').secret));
   return added(settings, { permissions: { deny: envDenyRules(cwd, env) } });
 }
 
@@ -831,7 +835,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   const dropped: string[] = [];
   const own = taken.file === undefined ? taken.object : anchorSettings(taken.object!, folderOf(taken.file), (rule) => dropped.push(rule));
   const flag = team ? undefined : own;
-  if (!team && dropped.length > 0) printErr(`rein: ${textsFor(options.lang).connection.allowLeftOut(taken.file!, dropped.join(', '))}`);
+  if (!team && dropped.length > 0) printErr(`rein: ${recordedTexts(options, process.env, 'err').connection.allowLeftOut(taken.file!, dropped.join(', '))}`);
   const fromFile = taken.file !== undefined && !team;
   const repoOnly = options.repoOnly ? repoOnlySession(extras.cwd ?? process.cwd(), env) : undefined;
   const resolved = resolveConnection(env, user, flag, extras.connection);

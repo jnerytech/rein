@@ -64,24 +64,43 @@ export function keepScreens(env: NodeJS.ProcessEnv, lang: string, chosen = false
 /** Where the words go: what rein prints to a person, or what it says of an error. */
 type Output = 'out' | 'err';
 
+/** The language `--lang`, `--pt` or `REIN_LANG` names, before the `--` after which the words are claude's. */
+function namedToRein(env: NodeJS.ProcessEnv, args: readonly string[]): string | undefined {
+  if (args.includes('--pt')) return 'pt-BR';
+  const at = args.findIndex((arg) => arg === '--lang' || arg.startsWith('--lang='));
+  if (at === -1) return env.REIN_LANG === '' ? undefined : env.REIN_LANG;
+  return args[at] === '--lang' ? args[at + 1] : args[at]!.slice('--lang='.length);
+}
+
 /**
- * The kept language, where it counts: for a person in a terminal. A session, a pipe, a file and `--json` read what rein
- * said before there was one.
+ * The language of what rein prints where no session or team has one of its own: the one rein is told, else the kept one.
+ * For a person in a terminal alone: a session, a pipe, a file, `--json` and `-p` read what rein said before there was one.
  */
 function shownIn(env: NodeJS.ProcessEnv, output: Output): string | undefined {
-  if (insideSession(env) || process.argv.includes('--json') || !(output === 'err' ? process.stderr : process.stdout).isTTY) return undefined;
-  return keptScreens(env)?.lang;
+  const end = process.argv.indexOf('--');
+  const args = end === -1 ? process.argv : process.argv.slice(0, end);
+  if (insideSession(env) || args.some((arg) => arg === '--json' || arg === '-p' || arg === '--print') || !(output === 'err' ? process.stderr : process.stdout).isTTY) return undefined;
+  const named = namedToRein(env, args);
+  if (named === undefined) return keptScreens(env)?.lang;
+  return matchLang(named, Object.keys(MENU_TEXTS));
 }
 
 /** Whether a team was told its language; one that was not is recorded with English. */
 export const toldLang = ({ lang, langChosen }: { lang: string; langChosen?: true }): boolean => langChosen === true || lang !== DEFAULT_LANG;
 
-/** The language of a recorded team's screens: the team's when it was told one, else that of rein's screens. */
-export function recordedLang(options: { lang: string; langChosen?: true }, env: NodeJS.ProcessEnv = process.env): string {
-  return (toldLang(options) ? undefined : shownIn(env, 'out')) ?? options.lang;
+/**
+ * The language of what rein prints about a session or a team, whose own language stays what it is for claude: that one
+ * when it was chosen, else that of rein's screens.
+ */
+export function recordedLang(options: { lang: string; langChosen?: true }, env: NodeJS.ProcessEnv = process.env, output: Output = 'out'): string {
+  return (toldLang(options) ? undefined : shownIn(env, output)) ?? options.lang;
 }
 
-export const recordedTexts = (options: { lang: string; langChosen?: true }, env: NodeJS.ProcessEnv = process.env): MenuTexts => textsFor(recordedLang(options, env));
+export const recordedTexts = (options: { lang: string; langChosen?: true }, env: NodeJS.ProcessEnv = process.env, output: Output = 'out'): MenuTexts => textsFor(recordedLang(options, env, output));
+
+/** `recordedLang` of a team not started yet: its definition's language, else `fallback`, the one the command was given. */
+export const definedLang = (def: { lang?: string }, fallback: string = DEFAULT_LANG): string =>
+  recordedLang(def.lang === undefined ? { lang: fallback } : { lang: def.lang, langChosen: true });
 
 export function menuLanguage(flag?: string, env: NodeJS.ProcessEnv = process.env, output: Output = 'out'): MenuLanguage {
   const given = flag || env.REIN_LANG || undefined;

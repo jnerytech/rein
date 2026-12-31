@@ -1,5 +1,5 @@
 /** What `rein team status` and `rein team list` print. */
-import { menuLanguage, recordedTexts } from '../menu-language.js';
+import { menuLanguage, recordedTexts, recordedLang } from '../menu-language.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import type { Message, Words } from '../message.js';
 import { withPath } from '../terminal.js';
@@ -83,7 +83,7 @@ function runText(run: TeamRun, workplace: readonly Words[], ports: TeamPorts): W
     ...modelCallsText(run, ports),
     ...(quota ? [quota] : []),
     ...(quota ? silentWatchers(run.run, ports.env, ports.now().getTime()).map(({ who, seconds }) => ({ shown: t.silentWatcher(who, seconds), piped: texts.quota.watcherSilent(who, seconds) })) : []),
-    ...(failed ? [asSentence(opencodeTexts(run.options.lang).failedNotices(failed.count, failed.folder))] : []),
+    ...(failed ? [asSentence(opencodeTexts(recordedLang(run.options)).failedNotices(failed.count, failed.folder))] : []),
   ];
 }
 
@@ -139,7 +139,7 @@ export function statusMessage(run: TeamRun, ports: TeamPorts): Message {
     };
   });
   const row = (session: Session, cells: readonly Words[], attach: string | undefined) => ({ cells, piped: [session.session, ...(attach === undefined ? [] : [attach])] });
-  const stopped = run.stoppedAt && localDate(run.stoppedAt, run.options.lang);
+  const stopped = run.stoppedAt && localDate(run.stoppedAt, recordedLang(run.options));
   // Not a command: the member's host is not one this rein has.
   const unopened = members.filter(({ member, attach }) => attach !== undefined && attach !== command(member.name));
   const opened = members.find(({ member, attach }) => attach === command(member.name));

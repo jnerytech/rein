@@ -4,7 +4,7 @@
  * as `refresh` does; worktrees change for members new to the team only, and the limit counts from the
  * next `rein team add`, which only the user at a terminal may raise.
  */
-import { recordedTexts } from '../menu-language.js';
+import { recordedTexts, recordedLang } from '../menu-language.js';
 import { RefusedError } from '../errors.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { insideSession } from '../connection.js';
@@ -135,7 +135,7 @@ export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): vo
     const why = recordedTexts(run.options).change.noWorktrees;
     throw new RefusedError(why[base.reason as Exclude<NoWorktrees, 'off'>](run.cwd));
   }
-  const place = choosePlace(run.run, run.options.lang, ports, { cwd: run.cwd, repo: base.repo, members: [], claude: run.options.profile?.dir });
+  const place = choosePlace(run.run, recordedLang(run.options), ports, { cwd: run.cwd, repo: base.repo, members: [], claude: run.options.profile?.dir });
   run.options.worktrees = { base: base.base, ...place };
 }
 
@@ -219,10 +219,10 @@ export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatal
 
 /** What a new tier asks of the account and of the folders, looked at before anything is written. */
 function checkRestarts(run: TeamRun, ports: TeamPorts): void {
-  checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
+  checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: recordedLang(run.options), run });
   // The files of each member's folder too: a stop there must leave the record as it was.
   // One whose worktree rein runs no git in is left out: the restart refuses it, and says why.
-  for (const member of activeMembers(run)) if (mayReadFolder(run, member, ports)) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network, run.options.repoOnly);
+  for (const member of activeMembers(run)) if (mayReadFolder(run, member, ports)) checkConnection(ports, memberCwd(run, member), recordedLang(run.options), run.options.network, run.options.repoOnly);
 }
 
 /** What `rein team set`, or a resume with a change, did to the team, for its message. */

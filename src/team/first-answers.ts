@@ -3,6 +3,7 @@
  * login, the trust in the folder and the warning about skipped permission checks. rein says which are missing, opens
  * Claude Code for them and goes on after it. It reads whether they were answered, and answers none.
  */
+import { definedLang } from '../menu-language.js';
 import { claudeBin } from '../claude-bin.js';
 import { insideSession, isAccountVar } from '../connection.js';
 import { MenuCancelled } from '../errors.js';
@@ -72,8 +73,10 @@ export async function askInClaude(def: TeamDef, cwd: string, lang: string = def.
   const { missing, login } = missingFor(def, cwd, ports);
   if (missing.length === 0) return undefined;
   // Answering would be for nothing: the start stops at such a file.
-  refuseProjectFiles(ports, cwd, lang, def.repoOnly);
-  const words = textsFor(lang);
+  // What is said here; `en` that nobody chose follows rein's screens.
+  const said = definedLang(def, lang);
+  refuseProjectFiles(ports, cwd, said, def.repoOnly);
+  const words = textsFor(said);
   const t = words.firstAnswers;
   const answer = await deps.ask({
     about: 'claude',

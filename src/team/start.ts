@@ -1,4 +1,4 @@
-import { recordedTexts } from '../menu-language.js';
+import { recordedTexts, definedLang, recordedLang } from '../menu-language.js';
 import { UsageError } from '../errors.js';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -65,7 +65,7 @@ function warnNoWorktrees(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, po
   const base = worktreeBase(run.cwd, true, ports.git);
   if (!('reason' in base) || base.reason === 'off') return;
   if (base.reason === 'not-git' && !existsSync(join(findProjectRoot(run.cwd), '.git'))) return;
-  const texts = textsFor(lang);
+  const texts = recordedTexts(run.options);
   const why = base.reason === 'not-git' ? texts.place.gitRefused : texts.change.noWorktrees[base.reason];
   ports.out.show(attention(withPath(texts.place.shared, run.cwd), withPath(why, run.cwd)));
 }
@@ -91,11 +91,11 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
   const sessions: Step[] = run.members.map((m) => ({
     kind: 'start-session',
     member: m,
-    lang: run.options.lang,
+    lang: recordedLang(run.options),
     network: run.options.network,
     repoOnly: run.options.repoOnly,
     hostId: m.host.id,
-    spec: { cwd: memberCwd(run, m), argv: memberCommand(run, m, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
+    spec: { cwd: memberCwd(run, m), argv: memberCommand(run, m, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(recordedLang(run.options)) },
     // Some other process took a session with this name since createRun checked.
     ifExists: (t) => t.teamErrors.notStarted(run.run),
     shows: () => (m.program !== undefined ? programShows(m) : { bin, args: memberArgs(run, m, catalog, undefined, undefined, ports, { printCmd }), label: `${m.persona} persona + team preamble` }),
@@ -146,21 +146,22 @@ const claudeMembers = (def: TeamDef) => numberMembers(def.members).filter((membe
 function printStart(def: TeamDef, team: string, catalog: PersonaCatalog, cwd: string, opts: StartOptions, ports: TeamPorts): void {
   const { out } = ports;
   const lang = def.lang ?? opts.lang ?? DEFAULT_LANG;
-  const profiles = startProfiles(team, claudeMembers(def), cwd, opts.profile ?? {}, ports, textsFor(lang), true);
+  const said = definedLang(def, opts.lang);
+  const profiles = startProfiles(team, claudeMembers(def), cwd, opts.profile ?? {}, ports, textsFor(said), true);
   const others = programMembers(def).map((member) => member.name);
   const programs = others.length > 0 ? settleProgramStart(def, cwd, ports) : undefined;
   const run = createRun(def, team, cwd, { lang, programs, tuningOf: catalogTuning(catalog, ports), workspaceOf: catalogWorkspace(catalog), profiles }, ports);
-  const account = describeTeamAccount(ports, { kind: 'new', cwd, lang });
+  const account = describeTeamAccount(ports, { kind: 'new', cwd, lang: said });
   if (account) out.info(comment(account));
   for (const line of profiles.lines) out.info(comment(line));
   describeAutoStart(def, { team, cwd, profile: opts.profile }, ports);
-  if (others.length > 0) out.info(comment(opencodeTexts(lang).notChecked(others.join(', '))));
+  if (others.length > 0) out.info(comment(opencodeTexts(said).notChecked(others.join(', '))));
   sayRepoOnlyTeam(run, catalog, ports, true);
   sayHooksOff(run, [], ports);
   // Or the commands would leave the worktrees out with no word of why.
   warnNoWorktrees(run, def, catalog, ports);
   // As the command would do it from a terminal, which is where the printed lines are meant to be run.
-  const inTmux = opensInTmux(lang, printedSource(run, ports.env), opts.interactive ?? true, ports);
+  const inTmux = opensInTmux(said, printedSource(run, ports.env), opts.interactive ?? true, ports);
   for (const line of describePlan(planStart(run, catalog, ports, true, inTmux), ports)) out.info(line);
 }
 
@@ -219,22 +220,24 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   const cwd = opts.cwd ?? process.cwd();
   catalog = teamCatalog(def, catalog, opts.projectFile);
   const lang = def.lang ?? opts.lang ?? DEFAULT_LANG;
-  warnDefinition(def, lang, catalog, opts.projectFile, ports);
+  // `lang` is what the sessions get; what is said here follows rein's screens where nobody chose it.
+  const said = definedLang(def, opts.lang);
+  warnDefinition(def, said, catalog, opts.projectFile, ports);
   if (opts.printCmd) {
     printStart(def, team, catalog, cwd, opts, ports);
     return;
   }
 
   // Before anything is made: the folder's account, and what the terminal exports that the team will not use (ADR 0012, section 10).
-  const { account } = checkTeamAccount(ports, { kind: 'new', cwd, lang });
+  const { account } = checkTeamAccount(ports, { kind: 'new', cwd, lang: said });
 
   // The profiles are read and checked once, with the first-use question, before any record or session is made (ADR 0018, item 8).
-  const profiles = startProfiles(team, claudeMembers(def), cwd, opts.profile ?? {}, ports, textsFor(lang));
+  const profiles = startProfiles(team, claudeMembers(def), cwd, opts.profile ?? {}, ports, textsFor(said));
   for (const line of profiles.lines) out.show(attention(line));
 
   // The limit's hooks need hooks on: a setting that turns them off stops the start, before any record is made (ADR 0013).
-  refuseHooksOff(def.quota !== undefined, cwd, lang, ports.env);
-  const inTmux = opensInTmux(lang, account.source, opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY), ports);
+  refuseHooksOff(def.quota !== undefined, cwd, said, ports.env);
+  const inTmux = opensInTmux(said, account.source, opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY), ports);
 
   const tuningOf = catalogTuning(catalog, ports);
   const workspaceOf = catalogWorkspace(catalog);

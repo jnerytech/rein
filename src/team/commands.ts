@@ -2,7 +2,7 @@ import { UsageError } from '../errors.js';
 import { logSession } from './session-log.js';
 import { runFolderName } from '../place-rules.js';
 import { heldByWindows } from '../fs-util.js';
-import { menuLanguage, recordedTexts } from '../menu-language.js';
+import { menuLanguage, recordedTexts, recordedLang } from '../menu-language.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
 import { findTeam } from './definition.js';
@@ -344,7 +344,7 @@ function attachLead(run: TeamRun, ports: TeamPorts, isTerminal: boolean): number
     return 0;
   }
   // As after a start: the terminal says whether the lead goes on, or how it ended.
-  return openLead({ run: run.run, hostId: id, lang: run.options.lang }, ports);
+  return openLead({ run: run.run, hostId: id, lang: recordedLang(run.options) }, ports);
 }
 
 /** `rein team attach`; `isTerminal` says whether there is a terminal for the lead. */

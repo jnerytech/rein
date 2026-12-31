@@ -1,4 +1,4 @@
-import { recordedTexts } from '../menu-language.js';
+import { recordedTexts, recordedLang } from '../menu-language.js';
 import { type Accepted, checkTeamAccount, describeTeamAccount } from './account.js';
 import { sayAutoResume } from './auto-check.js';
 import { checkConnection } from './connection-check.js';
@@ -181,19 +181,19 @@ export function planResumeSteps(
     if (action === 'keep') continue;
     const hostId = member.host.id;
     const id = resumeIds.get(member.name);
-    if (action === 'restart') steps.push({ kind: 'stop-session', member, hostId, run: run.run, lang: run.options.lang, onlyIfExited: true });
+    if (action === 'restart') steps.push({ kind: 'stop-session', member, hostId, run: run.run, lang: recordedLang(run.options), onlyIfExited: true });
     // A worktree that is gone (deleted by hand, or removed with the member) is made again from the member's branch.
     if (member.worktree) steps.push({ kind: 'create-worktree', run, member, mode: 'again' });
     const how = id ? `resuming session ${id}` : 'as a new session';
     steps.push({
       kind: 'start-session',
       member,
-      lang: run.options.lang,
+      lang: recordedLang(run.options),
       network: run.options.network,
       repoOnly: run.options.repoOnly,
       hostId,
       // The member process makes the same resume-or-new choice itself (sessionResumeId).
-      spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
+      spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(recordedLang(run.options)) },
       note: `${member.name}: ${action} (${state}), ${how}`,
       shows: () =>
         member.program !== undefined
@@ -210,7 +210,7 @@ export function planResumeSteps(
     if (!latest.stoppedAt) Object.assign(latest, before);
     return true;
   };
-  return { ...plan, takeBack: { run: run.run, lang: run.options.lang, change } };
+  return { ...plan, takeBack: { run: run.run, lang: recordedLang(run.options), change } };
 }
 
 /** Whether a specs folder holds anything but the `.gitignore` rein puts there. */
@@ -252,7 +252,7 @@ interface Asked {
 /** The first stage: the folder's account and the profiles, and what a session needs of them. With `printCmd`, nothing is asked. */
 function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
   // Before anything else: the folder, its account, and the question about what the terminal exports (ADR 0012, section 10).
-  const about = { cwd: given.cwd, lang: given.options.lang, run: given, leadRuns: () => isLeadInTmux(given, ports) };
+  const about = { cwd: given.cwd, lang: recordedLang(given.options), run: given, leadRuns: () => isLeadInTmux(given, ports) };
   let run = given;
   let source: AccountSource;
   let network: Record<string, string> | undefined;
@@ -276,7 +276,7 @@ function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
   const moved = checkTeamProfiles(run, profileNames(run), ports, printCmd);
   run = withHosts(run, moved);
   if (!printCmd) {
-    refuseHooksOff(quotaOf(run) !== undefined, run.cwd, run.options.lang, ports.env, run.options.profile?.dir, undefined, run.options.repoOnly);
+    refuseHooksOff(quotaOf(run) !== undefined, run.cwd, recordedLang(run.options), ports.env, run.options.profile?.dir, undefined, run.options.repoOnly);
     // The meter's status line too: on Windows it cannot name a path with a quote (team/quota.ts).
     meterSettings(run, 'lead', ports);
     const unmeasured = nodeMissing(run, ports);
@@ -329,7 +329,7 @@ function withoutOtherPrograms(run: TeamRun, planned: ResumePlan, printCmd: boole
   const down = planned.members.filter((p) => p.member.program !== undefined && p.action !== 'keep');
   const cleared = (name: string): boolean => checked?.has(name) === true && checked.get(name) === undefined;
   const leftDown = down.filter((p) => !cleared(p.member.name));
-  const t = opencodeTexts(run.options.lang);
+  const t = opencodeTexts(recordedLang(run.options));
   const notes = leftDown.map(({ member: { name } }) => {
     const why = checked?.get(name);
     return why === undefined ? t.leftDown(name) : t.staysDown(name, why);
@@ -419,7 +419,7 @@ function askProject({ run, source, plan }: Resume, interactive: boolean, ports: 
     checkConnection(ports, step.spec.cwd, step.lang, step.network, step.repoOnly);
   }
   // With no terminal the lead is not opened, and neither is one that is open elsewhere.
-  if (interactive && leadWay(run, source, interactive, ports).way !== 'elsewhere') checkConnection(ports, run.cwd, run.options.lang, run.options.network, run.options.repoOnly);
+  if (interactive && leadWay(run, source, interactive, ports).way !== 'elsewhere') checkConnection(ports, run.cwd, recordedLang(run.options), run.options.network, run.options.repoOnly);
 }
 
 /** Whether this terminal can hold the lead. */

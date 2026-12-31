@@ -3,7 +3,7 @@
  * and environment that start it. As a member's process, it takes the account from the run record, never from the
  * tmux server, and asks nothing: a member could type the answer in its pane.
  */
-import { recordedTexts } from '../menu-language.js';
+import { recordedTexts, recordedLang } from '../menu-language.js';
 import { fileURLToPath } from 'node:url';
 import { claudeBin, type SessionEnd } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
@@ -95,7 +95,7 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
   try {
     const run = first.runs.read(runId);
     refuseOlder(run);
-    lang = run.options.lang;
+    lang = recordedLang(run.options);
     const personas = catalogFor(run, catalog);
     const { folder, env } = sessionEnv(run, first.env, run.lead);
     ports = given ? { ...given, env } : realPorts(env);

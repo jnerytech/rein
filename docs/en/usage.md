@@ -408,7 +408,10 @@ rein keeps a language after a [setup with Claude](project-files.md#in-a-setup) i
 in. It is changed, or set without a setup, in **Project settings**, "Language of rein's screens", and a choice made
 there is not replaced by a later setup. It is kept in `~/.config/rein/config.json`, never in a repository, and changes
 rein's own words alone: not the language sessions answer in, a persona or a team. It counts for a person in a terminal:
-a session, a pipe, a file and `--json` read what they would with none kept. For one run in English, `--lang en`.
+a session, a pipe, a file, `--json` and `-p` read what they would with none kept. For one run in English, `--lang en`.
+
+What rein asks and says when it starts or resumes a persona or a team follows it too, unless you chose a language for
+that session or team: then it is that one.
 
 A tag the menu lacks shows it in English with a warning, and still applies to what Claude answers in.
 
@@ -430,10 +433,8 @@ A language given by `--pt`, `--lang` or `REIN_LANG` is a choice: it is the prese
 menus it is what Claude answers in, saved teams without a language included. Code, comments, commit messages
 and files stay in the language the project already uses.
 
-Outside the menus, what the terminal says after a team starts or resumes is in the team's language (a team told
-none uses the one kept for rein's screens), and
-the question about a moved project is in the session's. The **Which team?** question and the error for an
-invalid `REIN_AUTOCOMPACT` pick their language as the menu does. Most errors, `rein --help`, `rein team --help`
+Outside the menus, what the terminal says about a team or a session you chose a language for is in that language.
+The **Which team?** question and the error for an invalid `REIN_AUTOCOMPACT` pick their language as the menu does. Most errors, `rein --help`, `rein team --help`
 and most reports are in that language too, and a running team reports in its own. These stay in English: `rein mcp`,
 the `Usage:` lines, git's own messages, the state words of `rein team status` in a pipe, the report of
 `rein team copy`, and some errors and reasons, such as those of `rein team tell` outside a team.

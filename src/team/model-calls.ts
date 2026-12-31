@@ -4,7 +4,7 @@
  * a Claude Code session, or a command with no terminal, is refused when it would loosen the limit), the lines of
  * `rein team status`, and the lead's process, which copies who went over the stop into the record and says so once in its pane.
  */
-import { recordedTexts } from '../menu-language.js';
+import { recordedTexts, recordedLang } from '../menu-language.js';
 import { turnsDir } from '../run-paths.js';
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -137,7 +137,7 @@ export function modelCallsText(run: TeamRun, ports: Pick<TeamPorts, 'env'>): Wor
   const t = recordedTexts(run.options).modelCalls;
   const limits = modelCallsOf(run);
   const lines: Words[] = [limits ? { shown: t.limitShown(limits.warn, limits.stop), piped: t.limitLine(limits.warn, limits.stop) } : { shown: t.limitOffShown, piped: t.limitOff }];
-  for (const [name, entry] of Object.entries(overNow(run, ports.env))) lines.push(t.overLine(name, new Date(entry.at).toLocaleTimeString(normalizeLang(run.options.lang)), entry.paused === true));
+  for (const [name, entry] of Object.entries(overNow(run, ports.env))) lines.push(t.overLine(name, new Date(entry.at).toLocaleTimeString(normalizeLang(recordedLang(run.options))), entry.paused === true));
   return lines;
 }
 

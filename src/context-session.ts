@@ -171,7 +171,8 @@ export async function finishPendingReview(personas: ReadonlySet<string>, texts: 
  * `profileOf` gives the `.env` profile the session runs with (ADR 0018), asked once the session really starts; without one the session is as it was.
  */
 export async function guidedContextSession(names: string[], catalog: PersonaCatalog, lang: string | undefined, profileOf: () => ProfileSession | undefined | Promise<ProfileSession | undefined> = () => undefined, chosen = false): Promise<ContextSessionResult> {
-  const { texts } = menuLanguage(lang);
+  // `en` that nobody chose is not a language rein was told.
+  const { texts } = menuLanguage(chosen || lang !== DEFAULT_LANG ? lang : undefined);
   const personas = complementNames();
   await finishPendingReview(personas, texts);
   const bin = claudeBin();
