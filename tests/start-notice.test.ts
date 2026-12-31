@@ -68,6 +68,16 @@ function start(more: Partial<LaunchOptions> = {}, ran = true): string {
 }
 
 describe('a start at a terminal', () => {
+  it('names a guard that came, though its script already runs at that moment', () => {
+    const on = (matcher: string) => ({ matcher, hooks: [{ type: 'command', command: 'check --key abc123' }] });
+    user({ hooks: { PreToolUse: [on('Write')] } });
+    start();
+    expect(start()).toBe(LINE);
+    user({ hooks: { PreToolUse: [on('Write'), on('Edit')] } });
+    expect(start()).toContain(t.guardsOn('check (before an action)'));
+    expect(start()).toBe(LINE);
+  });
+
   it('says it all the first time, and then one line while nothing changes', () => {
     user({ hooks: WORKS, model: 'opus', enabledPlugins: {} });
     const first = start();

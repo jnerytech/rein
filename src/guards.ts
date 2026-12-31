@@ -9,7 +9,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { isAccountVar } from './connection.js';
 import { isUnder } from './file-place.js';
 import { safeRead } from './fs-util.js';
-import { commandWord, isSafeWord, shortWord } from './guard-names.js';
+import { canShow, commandWord, isSafeWord, shortWord } from './guard-names.js';
 import { physical } from './locations.js';
 import { oneLine } from './notes.js';
 import type { OwnFile } from './repo-only.js';
@@ -57,6 +57,8 @@ export type BrokenWhy = 'server' | 'off' | 'limited' | 'program' | 'options' | '
 export interface BrokenGuard {
   name: string;
   why: BrokenWhy;
+  /** The program that is not there, where it can be shown. */
+  missing?: string;
 }
 
 /** One hook or plugin of the person's as the list of `rein bring` knows it. It holds no command, address or value: a key can be in any. */
@@ -73,6 +75,7 @@ export interface OwnThing {
   /** It can stop or change an action, or rein cannot tell. */
   isGuard: boolean;
   why?: BrokenWhy;
+  missing?: string;
   /** A plugin with MCP servers of its own, which do not start in an isolated session: `--strict-mcp-config` keeps them out. */
   hasServers?: boolean;
   /** Of the hook, or of a plugin's hooks: another one is another thing to decide. */
@@ -239,27 +242,28 @@ function isLimited({ type, url, allowedEnvVars }: Json, limits: readonly Json[] 
 }
 
 /** Why a hook would not work. A call to a server that stays out does nothing. */
-function brokenHook(hook: Json, { servers, limits }: Choice): BrokenWhy | undefined {
-  if (hook.type === 'mcp_tool') return servers.has(String(hook.server)) ? undefined : 'server';
-  if (isLimited(hook, limits)) return 'limited';
-  return missingProgram(hook) === undefined ? undefined : 'program';
+function brokenHook(hook: Json, { servers, limits }: Choice): Pick<BrokenGuard, 'why' | 'missing'> | undefined {
+  if (hook.type === 'mcp_tool') return servers.has(String(hook.server)) ? undefined : { why: 'server' };
+  if (isLimited(hook, limits)) return { why: 'limited' };
+  const program = missingProgram(hook);
+  return program === undefined ? undefined : { why: 'program', ...(canShow(program) ? { missing: program } : {}) };
 }
 
 /** Sorts the hooks into those that work and those that do not, and gives those that pass. */
 function judgeHooks(files: readonly OwnFile[], guards: Guards, choice: Choice): Set<Json> {
   const judged = hookThings(files).map(({ hook, thing }) => {
     const broken = brokenHook(hook, choice);
-    return { hook, broken, thing: { ...thing, ...(broken ? { why: broken } : {}) } };
+    return { hook, broken, thing: { ...thing, ...broken } };
   });
   guards.things.push(...judged.map(({ thing }) => thing));
   const chosen = judged.filter(({ thing }) => choice.comesIn(thing));
   const guarding = judged.filter(({ thing }) => thing.isGuard);
   guards.moreHooksOut = guarding.length - chosen.length;
   for (const { broken, thing } of chosen.filter(({ thing }) => thing.isGuard)) {
-    if (broken) guards.broken.push({ name: thing.name, why: broken });
+    if (broken) guards.broken.push({ name: thing.name, ...broken });
     else guards.on.push(thing.name);
   }
-  return new Set(chosen.filter(({ broken }) => broken !== 'server').map(({ hook }) => hook));
+  return new Set(chosen.filter(({ broken }) => broken?.why !== 'server').map(({ hook }) => hook));
 }
 
 // ---- Plugins ----

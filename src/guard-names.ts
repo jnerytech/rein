@@ -7,9 +7,13 @@ import { existsSync } from 'node:fs';
 import { KEYS } from './fs-util.js';
 import type { MenuTexts } from './menu-texts.js';
 
-/** A word that names a program or a script, and holds no value set in it. */
-const NAMES_A_FILE = /^[\w@%+:,./~${}()\\ -]+$/;
-export const isSafeWord = (word: string): boolean => NAMES_A_FILE.test(word) && !KEYS.some((key) => key.test(word));
+const hasKey = (word: string): boolean => KEYS.some((key) => key.test(word));
+
+/** A word the list's name of a hook can hold: a program or a script, with no value set in it. Saved lists have it so. */
+export const isSafeWord = (word: string): boolean => /^[\w@%+:,./~${}()\\ -]+$/.test(word) && !hasKey(word);
+
+/** A word a person may be shown: with the letters of any language, as their folders have, and no address or user with a password. */
+export const canShow = (word: string): boolean => /^[\p{L}\p{M}\p{N}_@%+:,./~${}()\\ -]+$/u.test(word) && !hasKey(word) && !word.includes('://') && !/^[^\\/]*:[^\\/]*@/.test(word);
 
 /** A shell or a runner: what it runs says more than its own name. */
 const SHELL = /^(?:sh|bash|zsh|dash)$/;
@@ -142,15 +146,23 @@ function given(kind: string): Given | undefined {
   return INTERPRETER.test(kind) ? ofInterpreter(kind) : undefined;
 }
 
+/** `env` runs what follows its switches and variables. */
+function ofEnv(args: readonly string[], depth: number): string | undefined {
+  return firstPlain(args, (arg, at) => {
+    if (arg === '-S') return { found: inWords([...wordsOf(args[at + 1] ?? ''), ...args.slice(at + 2)], depth) };
+    if (/^(?:-u|-C|--unset|--chdir)$/.test(arg)) return 1;
+    return /^\w+=/.test(arg) ? 0 : undefined;
+  }, (at) => runs(args.slice(at), depth + 1));
+}
+
 /** The word that names what `words` runs: the script of a shell or a runner, else the program. */
 function runs(words: readonly string[], depth: number): string | undefined {
   const [program, ...args] = words;
   if (program === undefined || depth > DEEPEST) return program;
   const kind = lastPart(program).toLowerCase().replace(/\.(?:exe|cmd|bat)$/, '');
-  if (kind === 'env') return runs(args.slice(args.findIndex((arg) => !arg.startsWith('-') && !arg.includes('='))), depth + 1);
-  const found = given(kind)?.(args, depth);
+  const found = kind === 'env' ? ofEnv(args, depth) : given(kind)?.(args, depth);
   // What cannot be shown leaves the program to name it.
-  return found !== undefined && isSafeWord(found) && !found.includes('://') ? found : program;
+  return found !== undefined && canShow(found) ? found : program;
 }
 
 /** The last part of a script or program; a package keeps its scope. */
@@ -161,8 +173,12 @@ export function commandWord(command: string, args: unknown): string {
   // With `args`, `command` is the program alone, blanks and all. Without, `cmd /c ""x" y"` has an outer pair of quotes to take off.
   const words = Array.isArray(args) ? [command, ...args.map(String)] : wordsOf(command.replace(/(\/[ck]\s+)"(".*)"\s*$/i, '$1$2'));
   const found = runs(words, 0);
-  return found !== undefined && isSafeWord(found) ? found : 'command';
+  return found !== undefined && canShow(found) ? found : 'command';
 }
+
+/** Why one would not work, naming the program that is not there: a hook can be shown by its script, which is. */
+export const whyBroken = (t: MenuTexts, why: keyof MenuTexts['repoOnly']['guardWhy'], missing?: string): string =>
+  missing === undefined ? t.repoOnly.guardWhy[why] : t.repoOnly.programMissing(missing);
 
 /** `Event (matcher): runs #n`, as the list of `rein bring` finds a hook. */
 const HOOK_NAME = /^([A-Z][A-Za-z]+)(?: \((.*)\))?: (.*?)(?: #\d+)?$/s;
@@ -185,6 +201,7 @@ interface Named {
   name: string;
   shown?: string;
   why?: string;
+  missing?: string;
 }
 
 export const shownAs = ({ kind, name, shown }: Named): string => (kind === 'hook' ? shownName(name, shown) : name);
@@ -194,7 +211,7 @@ export const shownAs = ({ kind, name, shown }: Named): string => (kind === 'hook
  * a trouble the others do not.
  */
 export const asLines = <T extends Named>(things: readonly T[], said: (thing: T) => string = () => ''): [T, ...T[]][] =>
-  [...Map.groupBy(things, (thing) => (thing.kind === 'hook' ? `hook\0${shownAs(thing)}\0${thing.why ?? ''}\0${said(thing)}` : `${thing.kind}\0${thing.name}`)).values()] as [T, ...T[]][];
+  [...Map.groupBy(things, (thing) => (thing.kind === 'hook' ? `hook\0${shownAs(thing)}\0${thing.why ?? ''}\0${thing.missing ?? ''}\0${said(thing)}` : `${thing.kind}\0${thing.name}`)).values()] as [T, ...T[]][];
 
 /** When the hooks of `names` run, in few words: the one moment, or how many. '' for what is no hook. */
 export function whenOf(t: MenuTexts, names: readonly string[]): string {

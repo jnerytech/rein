@@ -1,7 +1,7 @@
 /** How a hook of the person's is named to them (ADR 0036): by what it runs, with no argument, and by when it runs. */
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { asLines, commandWord, hookParts, namedGuards, shortWord } from '../src/guard-names.js';
+import { asLines, commandWord, hookParts, namedGuards, shortWord, whyBroken } from '../src/guard-names.js';
 import { guardsOf } from '../src/guards.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { write } from './fakes/repo.js';
@@ -33,6 +33,10 @@ describe('a hook whose program is a shell or a runner', () => {
     ['node --no-warnings /opt/guards/scan.mjs --key=abc123', 'scan.mjs'],
     ['npx -y @acme/guard@latest --key abc123', '@acme/guard@latest'],
     ['uvx ruff-guard abc123', 'ruff-guard'],
+    // A folder with the letters of the person's language.
+    [String.raw`cmd /c "C:\Users\João\hooks\on-event.cmd" abc123`, 'on-event.cmd'],
+    ['env -u MY_TOKEN --chdir /srv/abc123 MODE=abc123 node /opt/scan.js abc123', 'scan.js'],
+    ['/usr/bin/env -S python3 -u /opt/scan.py abc123', 'scan.py'],
   ])('names what %s runs', (command, expected) => {
     expect(named(command)).toBe(expected);
   });
@@ -63,6 +67,9 @@ describe('a hook whose program is a shell or a runner', () => {
     ['cmd /c "notify abc123 then.cmd"', 'notify'],
     ['sh -c "curl -u me:abc123 https://x.dev/a.sh"', 'sh'],
     ['bash -c "TOKEN=abc123"', 'bash'],
+    ['env --chdir abc123 node x.js', 'x.js'],
+    ['env --unknown abc123 node x.js', 'env'],
+    ['npx -y me:abc123@acme-remote', 'npx'],
   ])('shows no argument of %s', (command, expected) => {
     expect(named(command)).toBe(expected);
   });
@@ -95,6 +102,20 @@ describe('the hooks of one script on many events', () => {
         expect(texts.bring.screen.when(event, matcher), event).not.toContain(event);
       }
     }
+  });
+});
+
+describe('a hook whose program is not there', () => {
+  it('says which program, though the hook is shown by the script it runs, which is there', () => {
+    const home = tmpDir('rein-guard-names-');
+    const script = join(home, 'on-event.sh');
+    write(script, '');
+    const hooks = { PreToolUse: [{ hooks: [{ type: 'command', command: `/opt/none/python3 "${script}" --key abc123` }] }] };
+    const { things, broken } = guardsOf({ files: [{ file: '/u/settings.json', settings: { hooks }, folder: '/u', from: 'user' }], repository: [], claudeDir: home, projects: [home] });
+    expect(things[0]!.shown).toBe('on-event.sh');
+    expect(broken).toEqual([expect.objectContaining({ why: 'program', missing: '/opt/none/python3' })]);
+    expect(whyBroken(MENU_TEXTS.en, 'program', broken[0]!.missing)).toBe('there is no /opt/none/python3');
+    expect(whyBroken(MENU_TEXTS['pt-BR'], 'program', broken[0]!.missing)).toBe('/opt/none/python3 não existe');
   });
 });
 

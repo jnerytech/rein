@@ -604,6 +604,15 @@ interface Isolation {
 }
 
 /**
+ * The line of the guards that came since the last start, where what is `said` does not hold it: one more of a script that
+ * already runs at the same moment leaves the line of those that are on as it was.
+ */
+function cameLine({ guardsOn, named }: RepoOnlySession, added: readonly string[], said: readonly string[], texts: MenuTexts): string[] {
+  const came = named(texts, added.filter((name) => guardsOn.includes(name)));
+  return came === undefined || said.includes(texts.repoOnly.guardsOn(named(texts, guardsOn)!)) ? [] : [texts.repoOnly.guardsOn(came)];
+}
+
+/**
  * What an isolated start says (ADR 0028, section 7). With `quiet`, at a terminal: what the last start of the project did not say,
  * and each time the person's guards that do not work (ADR 0036, note of 2026-12-30). The first start of a project says it all;
  * the note on a resumed conversation, which is about no change, only that one does.
@@ -624,8 +633,10 @@ function isolationMessages(session: RepoOnlySession, { cwd, env, lang, quiet, ty
   const now = facts(texts);
   // One they chose is named by its own line.
   const gone = session.named(texts, news.gone.filter((name) => !session.goneChosen.includes(name)));
+  const changed = now.filter((_, i) => news.lines[i]);
   const fresh = [
-    ...now.filter((_, i) => news.lines[i]),
+    ...changed,
+    ...cameLine(session, news.added, changed, texts),
     ...(news.lines.slice(now.length).some(Boolean) ? reinOwnLines(texts, own) : []),
     ...(gone === undefined ? [] : [texts.repoOnly.guardsGone(gone)]),
   ];

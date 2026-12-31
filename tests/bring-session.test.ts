@@ -155,8 +155,9 @@ describe('hooks', () => {
     const greet = join(tmpDir('rein-no-such-'), 'greet');
     const { answer, said, session } = world({ hooks: { SessionStart: hook(`"${greet}"`) } }, { '.claude.json': { mcpServers: { db: { command: `${greet}-db` } } } });
     answer({ kind: 'hook', name: `SessionStart (Bash): ${greet}` }, { kind: 'server', name: 'db' });
-    // The hook by its program's name, with no folder.
-    expect(said()).toContain('they do NOT work here: greet (when a session starts), db. The reason: that program does not exist.');
+    // The hook by its program's name, with no folder, and the path that is not there as the reason.
+    expect(said()).toContain('they do NOT work here: greet (when a session starts). The reason: there is no');
+    expect(said()).toContain('they do NOT work here: db. The reason: that program does not exist.');
     expect(said()).not.toContain('From your own setup');
     expect(session().ownServers).toEqual([]);
   });

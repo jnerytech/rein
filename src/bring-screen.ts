@@ -20,7 +20,7 @@ import { contextDirs } from './context.js';
 import { MenuCancelled } from './errors.js';
 import { tildePath } from './file-place.js';
 import { plain, safeRead } from './fs-util.js';
-import { asLines, hookParts, shownAs, whenOf } from './guard-names.js';
+import { asLines, hookParts, shownAs, whenOf, whyBroken } from './guard-names.js';
 import { repositoryRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { messageLines } from './message.js';
@@ -86,7 +86,7 @@ function noteOf(line: readonly Found[], things: readonly Found[], texts: MenuTex
     const name = hookParts(thing.name)?.runs ?? thing.name;
     const server = thing.why === 'server' && things.some((one) => one.kind === 'server' && one.name === name);
     if (server) return t.markServer;
-    return thing.why === 'server' ? t.serverStays : texts.repoOnly.guardWhy[thing.why];
+    return thing.why === 'server' ? t.serverStays : whyBroken(texts, thing.why, thing.missing);
   }
   return whenOfLine(line, texts) || (thing.runs ? texts.bring.state[thing.runs] : '');
 }

@@ -23,10 +23,11 @@ export interface Said {
   guards: readonly string[];
 }
 
-/** What the last start did not say, by position, and the guards it had that this one does not. */
+/** What the last start did not say, by position, the guards it had that this one does not, and those it did not have. */
 export interface News {
   lines: boolean[];
   gone: string[];
+  added: string[];
 }
 
 interface Kept {
@@ -72,7 +73,9 @@ export function newsOf(cwd: string, env: NodeJS.ProcessEnv, said: Said): News | 
   const before = read(cwd, env);
   const lines = said.lines.map(hashOf);
   pending = () => write(cwd, env, { lines, guards: [...said.guards] });
-  return before && { lines: lines.map((line) => !before.lines.includes(line)), gone: before.guards.filter((name) => !said.guards.includes(name)) };
+  if (!before) return undefined;
+  const without = (names: readonly string[], others: readonly string[]): string[] => names.filter((name) => !others.includes(name));
+  return { lines: lines.map((line) => !before.lines.includes(line)), gone: without(before.guards, said.guards), added: without(said.guards, before.guards) };
 }
 
 /** The start whose lines were said went on: they count as said. */

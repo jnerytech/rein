@@ -3,7 +3,7 @@
  * the repository's settings only (`--setting-sources project`), so rein passes what a session needs of the user's two settings
  * files, by a closed list of keys, and names what it leaves. What restricts is kept in doubt, what permits is dropped in doubt.
  */
-import { namedGuards } from './guard-names.js';
+import { namedGuards, whyBroken } from './guard-names.js';
 import { linkToOwnSetup } from './project-links.js';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -514,7 +514,7 @@ function guardLines({ on, broken, quiet, withoutServers, unsure, repositorySets,
   const names = namedSome(t, namedGuards(t, on, shown));
   return [
     ...(names === undefined ? [] : [t.repoOnly.guardsOn(names)]),
-    ...[...Map.groupBy(broken, ({ why }) => why)].map(([why, some]) => t.repoOnly.guardBroken(namedSome(t, namedGuards(t, some.map(({ name }) => name), shown))!, t.repoOnly.guardWhy[why])),
+    ...[...Map.groupBy(broken, ({ why, missing }) => whyBroken(t, why, missing))].map(([why, some]) => t.repoOnly.guardBroken(namedSome(t, namedGuards(t, some.map(({ name }) => name), shown))!, why)),
     ...(quiet.length > 0 ? [t.repoOnly.quietPlugins(namedSome(t, quiet)!)] : []),
     ...(withoutServers.length > 0 ? [t.repoOnly.pluginServersOut(namedSome(t, withoutServers)!)] : []),
     ...(unsure > 0 ? [t.repoOnly.guardsUnsure(unsure)] : []),
@@ -529,7 +529,7 @@ function broughtLines({ names, broken, gone }: Brought, replaced: readonly strin
   return [
     ...(names.length > 0 ? [t.repoOnly.brought(named(names))] : []),
     ...(replaced.length > 0 ? [t.repoOnly.ownServerStands(namedServers(t, replaced)!)] : []),
-    ...[...Map.groupBy(broken, ({ why }) => why)].map(([why, some]) => t.repoOnly.broughtBroken(named(some.map(({ name }) => name)), t.repoOnly.guardWhy[why])),
+    ...[...Map.groupBy(broken, ({ why, missing }) => whyBroken(t, why, missing))].map(([why, some]) => t.repoOnly.broughtBroken(named(some.map(({ name }) => name)), why)),
     ...(gone.length > 0 ? [t.repoOnly.broughtGone(named(gone))] : []),
   ];
 }
@@ -584,6 +584,8 @@ export interface RepoOnlySession {
   guardProblems: (t: MenuTexts) => { full: string[]; short: string[] };
   /** The names of the person's guards that come into the session, working or not. */
   guardNames: string[];
+  /** The names on the list of the guards that are on. */
+  guardsOn: readonly string[];
   /** Guards by their names on the list, as a line says them, whether or not they are still there. */
   named: (t: MenuTexts, names: readonly string[]) => string | undefined;
   /** What they chose for this project that is no longer there, which `said` and `lines` name. */
@@ -735,8 +737,8 @@ function broughtBy(list: BringList, things: readonly OwnThing[], servers: Sessio
     names: [...others.filter((item) => thingOf(item)?.why === undefined), ...servers.own].map(({ name }) => name),
     broken: [
       ...others.flatMap((item): BrokenGuard[] => {
-        const why = thingOf(item)?.why;
-        return why === undefined ? [] : [{ name: item.name, why }];
+        const { why, missing } = thingOf(item) ?? {};
+        return why === undefined ? [] : [{ name: item.name, why, ...(missing === undefined ? {} : { missing }) }];
       }),
       ...servers.broken,
     ],
@@ -795,7 +797,7 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
   const settings = added(passed.settings, guards.settings);
   const brokenGuards = (t: MenuTexts): string | undefined => namedSome(t, namedGuards(t, guards.broken.map(({ name }) => name), shown), guards.unsure);
   const ofTheUser = holdsText(Object.fromEntries(Object.entries(settings).filter(([key]) => !PLAIN_NAMES.has(key))));
-  const session = { settings: added(settings, keepOut), ofTheUser, memoryHook, brokenGuards, guardProblems, guardNames, named, goneChosen: brought.gone };
+  const session = { settings: added(settings, keepOut), ofTheUser, memoryHook, brokenGuards, guardProblems, guardNames, guardsOn: guards.on, named, goneChosen: brought.gone };
   return { ...session, pluginFolders: [...guards.folders, ...brought.folders], servers, ownServers: sorted.own, leftOutServers, said, lines };
 }
 

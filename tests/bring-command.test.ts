@@ -156,6 +156,16 @@ describe('rein bring', () => {
     expect(hint('hook no-force-push.sh')).toMatch(/^Enter brings it in; before each command; a guard, on until you decide/);
   });
 
+  it('says that a guard stops protecting when its script also only watches, listed first', async () => {
+    const { run } = world();
+    const entry = [{ hooks: [{ type: 'command', command: '~/bin/on-event.sh' }] }];
+    write(join(process.env.HOME!, '.claude', 'settings.json'), JSON.stringify({ hooks: { SessionStart: entry, PreToolUse: entry, Stop: entry } }));
+    expect(await run('add', 'hook', 'on-event.sh')).toContain('on-event.sh');
+    const out = await run('remove', 'hook', 'on-event.sh');
+    expect(out).toContain('As a guard, it no longer protects them.');
+    expect(out.match(/no longer protects/g)).toHaveLength(1);
+  });
+
   it('takes --everyone for add alone, and copies a hook for nobody', async () => {
     const { repo, env, run, names } = world();
     await expect(run('remove', 'server', 'postgres', '--everyone')).rejects.toThrow(MENU_TEXTS.en.bring.usage);

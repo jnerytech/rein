@@ -305,7 +305,9 @@ describe('the first start of an isolated project', () => {
     const { answer, names } = world({ hook: true, missing: true });
     const { screen } = await answer([ENTER]);
     expect(screen).toContain('Does not work here');
-    expect(screen).toContain('that program does not exist');
+    // The path that is not there, which the row may break anywhere.
+    expect(screen.replaceAll(/[\s│]/g, '')).toContain('thereisno');
+    expect(screen.replaceAll(/[\s│]/g, '')).toContain('bin/no-force-push.sh');
     expect(screen).not.toContain('protects you');
     expect(names()).toEqual([GUARD]);
   });

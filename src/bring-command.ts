@@ -13,7 +13,7 @@ import { stillFrom, takeCopy } from './bring-copy.js';
 import { bringCopy, editCopy, FOR_EVERYONE } from './bring-draft.js';
 import { foundFor, type Found, type ToBring } from './bring-found.js';
 import { hasConnectors } from './own-servers.js';
-import { asLines, shownAs, whenOf } from './guard-names.js';
+import { asLines, shownAs, whenOf, whyBroken } from './guard-names.js';
 import { refuseContextWrite } from './context-command.js';
 import { RefusedError } from './errors.js';
 import { tildePath } from './file-place.js';
@@ -51,8 +51,8 @@ const HOOKED: ReadonlySet<BringKind> = new Set(['hook', 'plugin']);
 const isIn = (thing: Found): boolean => thing.decision !== 'out';
 
 /** What is said of one thing, after its kind and name. `opencode`: the project has a member on it. */
-export function saidOf(thing: Found, { bring: t, repoOnly }: MenuTexts, opencode: boolean): string {
-  const { state } = t;
+export function saidOf(thing: Found, texts: MenuTexts, opencode: boolean): string {
+  const { state } = texts.bring;
   const guard = thing.decision === 'new' || thing.decision === 'unanswered' ? state.undecided : state.guard;
   return [
     thing.isGuard ? guard : undefined,
@@ -61,7 +61,7 @@ export function saidOf(thing: Found, { bring: t, repoOnly }: MenuTexts, opencode
     thing.count === undefined ? undefined : state.lines(thing.count),
     thing.changed ? state.changed : undefined,
     thing.gone ? state.gone : undefined,
-    thing.why ? state.broken(repoOnly.guardWhy[thing.why]) : undefined,
+    thing.why ? state.broken(whyBroken(texts, thing.why, thing.missing)) : undefined,
     opencode && INSTRUCTIONS.has(thing.kind) ? state.opencode : undefined,
     // The words of whoever wrote it.
     thing.about ? `"${thing.about}"` : undefined,
@@ -177,7 +177,7 @@ export function change(word: 'add' | 'remove', thing: Found, found: ToBring, con
   // A guard with no answer is on, and only an answer says so for good.
   if (thing.decision === 'in') return t.already(kind, name);
   if (!found.add(thing)) throw refusal(({ bring }) => bring.notKept(plain(tildePath(bringDir(cwd, env), homedir()))));
-  return { ...t.added(kind, name), text: [...(thing.why ? [t.broken(texts.repoOnly.guardWhy[thing.why])] : []), ...passing([thing], found.variables, t)] };
+  return { ...t.added(kind, name), text: [...(thing.why ? [t.broken(whyBroken(texts, thing.why, thing.missing))] : []), ...passing([thing], found.variables, t)] };
 }
 
 /** Brings `thing` in for `who`: a server of the person's own goes by name, and what else can be brought by a copy. */
@@ -194,7 +194,8 @@ async function add(thing: Found, who: 'me' | 'everyone', found: ToBring, context
 function changeAll(word: 'add' | 'remove', things: readonly [Found, ...Found[]], found: ToBring, context: BringContext): Message {
   const due = things.filter((thing) => (word === 'add' ? thing.decision !== 'in' : isIn(thing)));
   const said = (due.length ? due : [things[0]]).map((thing) => change(word, thing, found, context));
-  return said[0]!;
+  // Each thing's own warnings, once: that one stops protecting is said whichever of them comes first.
+  return { ...said[0]!, text: [...new Set(said.flatMap(({ text = [] }) => text))] };
 }
 
 /**
