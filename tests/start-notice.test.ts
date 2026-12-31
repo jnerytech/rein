@@ -1,5 +1,5 @@
 import { chmodSync, mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bringDir } from '../src/bring.js';
@@ -22,7 +22,8 @@ const t = textsFor('en').repoOnly;
 const LINE = 'rein: developer, no project context, isolated; what stays out: rein bring.';
 const guard = (command: string) => ({ PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command }] }] });
 const WORKS = guard('echo ok');
-const BROKEN = guard('/nonexistent/check.sh');
+// With the drive on Windows: rein leaves a path that starts with `/` to Git Bash there, and does not look it up.
+const BROKEN = guard(`"${resolve('/nonexistent/check.sh')}"`);
 
 let tty: [boolean, boolean];
 let said: string[];

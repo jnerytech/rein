@@ -1,5 +1,5 @@
 /** How a hook of the person's is named to them (ADR 0036): by what it runs, with no argument, and by when it runs. */
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLines, commandWord, hookParts, namedGuards, shortWord, whyBroken } from '../src/guard-names.js';
 import { guardsOf } from '../src/guards.js';
@@ -110,12 +110,14 @@ describe('a hook whose program is not there', () => {
     const home = tmpDir('rein-guard-names-');
     const script = join(home, 'on-event.sh');
     write(script, '');
-    const hooks = { PreToolUse: [{ hooks: [{ type: 'command', command: `/opt/none/python3 "${script}" --key abc123` }] }] };
+    // With the drive on Windows: rein leaves a path that starts with `/` to Git Bash there, and does not look it up.
+    const python = resolve('/opt/none/python3');
+    const hooks = { PreToolUse: [{ hooks: [{ type: 'command', command: `"${python}" "${script}" --key abc123` }] }] };
     const { things, broken } = guardsOf({ files: [{ file: '/u/settings.json', settings: { hooks }, folder: '/u', from: 'user' }], repository: [], claudeDir: home, projects: [home] });
     expect(things[0]!.shown).toBe('on-event.sh');
-    expect(broken).toEqual([expect.objectContaining({ why: 'program', missing: '/opt/none/python3' })]);
-    expect(whyBroken(MENU_TEXTS.en, 'program', broken[0]!.missing)).toBe('there is no /opt/none/python3');
-    expect(whyBroken(MENU_TEXTS['pt-BR'], 'program', broken[0]!.missing)).toBe('/opt/none/python3 não existe');
+    expect(broken).toEqual([expect.objectContaining({ why: 'program', missing: python })]);
+    expect(whyBroken(MENU_TEXTS.en, 'program', broken[0]!.missing)).toBe(`there is no ${python}`);
+    expect(whyBroken(MENU_TEXTS['pt-BR'], 'program', broken[0]!.missing)).toBe(`${python} não existe`);
   });
 });
 
