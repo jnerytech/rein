@@ -35,7 +35,7 @@ test('only what waits for the person is in colour, and a narrow terminal cuts no
   expect(colours({ ...DONE, result: { facts: 2, discarded: 1, left: 0 } })).toEqual([])
   expect(memoryLines({ ...DONE, result: { facts: 2, discarded: 1, left: 0 } }, NOW, wordsFor('en'), 120).flat().every(s => s.dim)).toBe(true)
   // Two things to act on that one line would cut: a line each, and only the figures may go past the edge.
-  const both = { ...DONE, noLook: true }
+  const both: MemoryProgress = { ...DONE, noLook: true }
   expect(text(both, 'en', 80).split('\n')).toEqual(['memory   1 waits for your yes · rein memory', '         the curator did not look: rein memory status · 2 added · 1 discarded · $0.40'])
   expect(text(both, 'en', 130).split('\n')).toHaveLength(1)
   for (const line of memoryLines(both, NOW, wordsFor('pt-BR'), 80)) {
