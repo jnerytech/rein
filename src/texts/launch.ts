@@ -38,7 +38,7 @@ export const launchEn = {
   repoOnly: {
     newSinceLast: 'New since your last start in this project:',
     allInBring: 'All of it: rein bring.',
-    stillBroken: (names: string): string => `Guards of yours that do NOT work here: ${names}. Why: rein bring.`,
+    stillBroken: (names: string): string => `Guards of yours that do NOT work here: ${names}. To see why: rein bring.`,
     guardsGone: (names: string): string => `These guards of yours no longer come into the sessions here: ${names}.`,
     newStart: 'start a new session or team with --with-my-setup',
     resumeWithSetup: (run: string): string => `resume the team with your own setup: rein team resume ${run} --with-my-setup`,
@@ -313,7 +313,7 @@ export const launchPt: typeof launchEn = {
     },
     newSinceLast: 'Novidades desde o seu último início neste projeto:',
     allInBring: 'Tudo: rein bring.',
-    stillBroken: (names) => `Proteção sua que NÃO funciona aqui: ${names}. O motivo: rein bring.`,
+    stillBroken: (names) => `Proteção sua que NÃO funciona aqui: ${names}. Para ver o motivo: rein bring.`,
     guardsGone: (names) => `Estas proteções suas não entram mais nas sessões daqui: ${names}.`,
     title: 'A sua configuração pessoal fica de fora.',
     waysOn: 'Se faltar algo de que você precisa: rein bring escolhe o que entra neste projeto, e --with-my-setup inicia com toda a sua configuração.',

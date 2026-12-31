@@ -728,8 +728,10 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
       return [[candidate.name, look && 'drop' in look ? { ...leftOf(kept), look: look.drop } : kept]];
     }));
     // The user's own review says it as it ends.
-    const after = readState(file);
-    writeJsonAtomic(file, { ...after, waiting, reviews: (after.reviews ?? 0) + 1, known: (after.known ?? 0) + plan.known.length, ...(auto && tells(said) ? { say: said } : {}) });
+    const { say, ...after } = readState(file);
+    // A failure not told yet is of an earlier run: said after this one worked, it would read as this one's.
+    const untold = typeof say === 'object' && !('failed' in say) ? { say } : {};
+    writeJsonAtomic(file, { ...after, ...untold, waiting, reviews: (after.reviews ?? 0) + 1, known: (after.known ?? 0) + plan.known.length, ...(auto && tells(said) ? { say: said } : {}) });
     progress.end({ facts: said.added + said.replaced, discarded: said.discarded, left: waitingForPerson(folder, key, env) });
     return { ran: true, said, plan };
   } finally {

@@ -116,7 +116,7 @@ describe('a start at a terminal', () => {
       const next = start();
       expect(next).toContain(LINE);
       expect(next).toContain('do NOT work here: check.sh (before each command)');
-      expect(next).toContain('Why: rein bring.');
+      expect(next).toContain('To see why: rein bring.');
       expect(next).not.toContain(t.newSinceLast);
       expect(next).not.toContain(t.title);
     }

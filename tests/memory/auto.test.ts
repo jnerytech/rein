@@ -154,6 +154,16 @@ describe('a review that runs by itself', () => {
     expect(await r.run({ now: TOMORROW })).toMatchObject({ ran: true });
   });
 
+  it('tells no failure of before at a start after a run of the user that worked', async () => {
+    const r = review();
+    r.candidates(10);
+    r.decide('die');
+    expect(await r.run()).toMatchObject({ said: { failed: 'claude ended with 3' } });
+    r.decide([]);
+    expect(await r.run({ auto: false })).toMatchObject({ ran: true, said: { added: 0 } });
+    expect(takeMessage(r.root, r.env)).toBeUndefined();
+  });
+
   it.each([
     ['not JSON', 'hello'],
     ['no structured answer', '{"type":"result","result":"all good"}'],
