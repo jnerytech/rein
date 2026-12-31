@@ -508,7 +508,8 @@ export type BandFit = {
 /**
  * Fits the rows, in orderRows' order, in `room` lines, never cutting silently: the blank lines go
  * first, then the rule under the lead, then the totals per model, then the last rows (exited, then the longest idle; the lead
- * and busy ones last of all), and the last line counts those left out.
+ * and busy ones last of all), and the last line counts those left out. `moreGaps` are the blank lines the caller adds under the
+ * members, which go with the others.
  */
 export function fitBand(rows: readonly HubRow[], room: number, models = 0, moreGaps = 0): BandFit {
   // Only with someone to set the lead apart from.
