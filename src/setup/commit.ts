@@ -23,7 +23,7 @@ const MAX_CHECKED_BYTES = 4 * 1024 * 1024;
 /** Why rein offers no commit. */
 export type NoCommit = 'worktree' | 'detached' | 'busy' | 'identity' | 'env' | 'changes';
 
-/** `files`: what the commit would take. `out`: named files with changes of the person's from before, which stay out. */
+/** `files`: what the commit would take. `out`: named files with content of the person's that no screen showed. */
 export type CommitPlan = { branch: string; files: string[]; out: string[] } | { why: NoCommit };
 
 /** Why a named file did not go in after all. */
@@ -70,15 +70,19 @@ function statusOf(root: string, env: NodeJS.ProcessEnv, paths: readonly string[]
   return new Map(listed.split('\0').filter(Boolean).map((entry) => [resolve(root, entry.slice(3)), entry.slice(0, 2)]));
 }
 
-/** What a commit of `paths`, the files the screen names, would be; undefined where there is nothing to say of one. */
-export function commitPlan(place: Place, paths: readonly string[]): CommitPlan | undefined {
+/**
+ * What a commit of `paths`, the files the screen names, would be; undefined where there is nothing to say of one.
+ * `theirs`: files of the person's that git does not have and that rein only adds to.
+ */
+export function commitPlan(place: Place, paths: readonly string[], theirs: readonly string[] = []): CommitPlan | undefined {
   if (!paths.length || !inWorkTree(place.cwd)) return undefined;
   const on = branchOf(place);
   if ('why' in on) return on;
   // Read before anything is written: what changed in a file git has is not on this screen.
   const changed = statusOf(checkoutRoot(place.cwd), place.env, paths, 'no');
-  const files = paths.filter((path) => !changed.has(path));
-  return files.length ? { branch: on.branch, files, out: paths.filter((path) => changed.has(path)) } : { why: 'changes' };
+  const stays = (path: string): boolean => changed.has(path) || theirs.includes(path);
+  const files = paths.filter((path) => !stays(path));
+  return files.length ? { branch: on.branch, files, out: paths.filter(stays) } : { why: 'changes' };
 }
 
 /** Why `path`, which is there, is not for git to take, looked at right before it would. */

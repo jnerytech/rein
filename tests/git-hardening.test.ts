@@ -221,9 +221,10 @@ describe('only the hardened call sites start git, and they pass GIT_NO_PROGRAMS'
   });
 
   // In a repository the user chose to start something in, and for what writes files there: a partial clone needs it.
-  it("only the calls that make or move a member's worktree, and the one from an isolated member's folder, ask git to fetch", () => {
+  // The commit a person chose in a setup is the third: their own hook may look for something on a server.
+  it("only the calls that make or move a member's worktree, the one from an isolated member's folder and a setup's commit ask git to fetch", () => {
     const asking = files.flatMap((rel) => (readFileSync(join(srcDir, rel), 'utf8').match(/^.*(?:\bMAY_FETCH\b|\bfetch:\s*true).*$/gm) ?? []).map((line) => `${rel.replaceAll('\\', '/')} ${/'(rev-parse|worktree|merge|read-tree)'/.exec(line)?.[1] ?? 'declares it'}`));
-    expect(asking).toEqual(['team/opencode/repository.ts declares it', 'team/worktree.ts declares it', 'team/worktree.ts rev-parse', 'team/worktree.ts worktree', 'team/worktree.ts merge', 'team/worktree.ts read-tree', 'team/worktree.ts read-tree']);
+    expect(asking).toEqual(['setup/commit.ts declares it', 'team/opencode/repository.ts declares it', 'team/worktree.ts declares it', 'team/worktree.ts rev-parse', 'team/worktree.ts worktree', 'team/worktree.ts merge', 'team/worktree.ts read-tree', 'team/worktree.ts read-tree']);
   });
 
   it('the one that finds git for an isolation starts none outside, and runs it inside with programs switched off', () => {
@@ -234,11 +235,14 @@ describe('only the hardened call sites start git, and they pass GIT_NO_PROGRAMS'
   });
 
   it('every git call of a hardened site starts with GIT_NO_PROGRAMS', () => {
-    for (const rel of allowed) {
-      const calls = readFileSync(join(srcDir, rel), 'utf8').match(/\bspawnSync\(.*/g) ?? [];
-      expect(calls, rel).not.toEqual([]);
-      for (const call of calls) expect(call, rel).toMatch(/^spawnSync\(\w+, \[\.\.\.GIT_NO_PROGRAMS, /);
-    }
+    const hook = readFileSync(join(srcDir, 'hooks', 'env-key.ts'), 'utf8').match(/\bspawnSync\(.*/g) ?? [];
+    expect(hook).not.toEqual([]);
+    for (const call of hook) expect(call).toMatch(/^spawnSync\(\w+, \[\.\.\.GIT_NO_PROGRAMS, /);
+    // Elsewhere every argument list comes from gitCommand, which is where the switches are put.
+    const locations = readFileSync(join(srcDir, 'locations.ts'), 'utf8');
+    expect(locations).toContain("args: [...GIT_NO_PROGRAMS, '-C', cwd, ...args], env");
+    expect(locations.match(/\bspawnSync\(.*/g)).toEqual([expect.stringMatching(/^spawnSync\(command\.program, command\.args, /)]);
+    for (const call of readFileSync(join(srcDir, 'setup', 'commit.ts'), 'utf8').match(/\bspawn(Sync)?\(.*/g) ?? []) expect(call).toMatch(/^spawn\(command\.program, command\.args, /);
   });
 });
 

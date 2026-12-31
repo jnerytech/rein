@@ -214,7 +214,6 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   startTeam(starting, name, catalog, { printCmd: args.printCmd, projectFile, profile: args.profile, programs });
 }
 
-/** `rein team stop`. */
 /** `rein team stop`, and what a setup runs after the person's yes to stop a team (ADR 0033, section 9). */
 export async function stopTeam(id: string | undefined): Promise<void> {
   const run = await pickRun(id, 'rein team stop');

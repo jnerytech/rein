@@ -10,6 +10,7 @@ import { COMMIT_MESSAGE, commitFiles, commitPlan } from '../../src/setup/commit.
 import { contextPath, hasPlan, type PlanWorld, savePlan, type SetupPlan } from '../../src/setup/plan.js';
 import { readPlanText } from '../../src/setup/plan-text.js';
 import { reviewPlan, type ReviewPorts } from '../../src/setup/review.js';
+import { projectPrivateDir } from '../../src/project.js';
 import { prepareSelfIgnored, writeReinIgnore } from '../../src/storage.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -37,6 +38,11 @@ const planOf = (text: string, at: PlanWorld): SetupPlan => {
   if ('problems' in read) throw new Error(read.problems.join('\n'));
   return read.plan;
 };
+/** `.rein/` as rein makes it in a repository, so that a file of theirs in it is one git sees. */
+function prepareReinFolder(at: PlanWorld): void {
+  writeReinIgnore(at.cwd);
+}
+
 const linesOf = (parts: readonly Part[]): string => parts.flatMap((part) => (typeof part === 'string' ? [part] : part.lines)).join(' ').replaceAll(/\s+/g, ' ');
 
 async function review(at: PlanWorld, text: string, answers: string[], more: Partial<ReviewPorts> = {}) {
@@ -311,4 +317,44 @@ describe('what the commit counts', () => {
     expect(screens[0]).toContain('.rein/specs/one.md');
     expect(screens[0]).not.toContain('.rein/specs/.gitignore');
   });
+});
+
+describe('what goes into the commit and what stays out', () => {
+  it('takes the private files the person said yes to move, and says the number with them', async () => {
+    const at = world();
+    const own = join(projectPrivateDir(at.cwd, at.env), 'personas', 'en', 'developer.md');
+    write(own, 'Run the tests.\n');
+    const { screens, said } = await review(at, PLAN, ['commit', 'yes']);
+    expect(screens[1]).toContain('which then has');
+    expect(sh(at.cwd, 'show', '--root', '--name-only', '--format=', 'HEAD')).toContain('.rein/personas/en/developer.md');
+    expect(sh(at.cwd, 'status', '--porcelain', '-uall')).toBe('');
+    expect(said).not.toContain('git commit');
+  });
+
+  it('keeps the steps to commit while a file rein moved is not in the commit', async () => {
+    const at = world();
+    // A character git's text check takes for a broken one leaves the file out.
+    write(join(projectPrivateDir(at.cwd, at.env), 'personas', 'en', 'developer.md'), 'Run the tests.\uFFFD\n');
+    const { said } = await review(at, PLAN, ['commit', 'yes']);
+    expect(sh(at.cwd, 'log', '--name-only', '--format=%s')).not.toContain('developer.md');
+    expect(said).toContain('git commit');
+  });
+
+  it.each([
+    ['.mcp.json', 'server'],
+    ['CLAUDE.md', 'claude-md'],
+  ])('leaves out an %s of theirs that git does not have and a copy is only added to', async (_, kind) => {
+    const at = world();
+    const claude = at.env.CLAUDE_CONFIG_DIR!;
+    write(join(claude, 'CLAUDE.md'), 'Answer briefly.\n');
+    write(join(claude, '.claude.json'), JSON.stringify({ mcpServers: { db: { command: 'sh' } } }));
+    const target = kind === 'server' ? join(at.cwd, '.mcp.json') : join(at.cwd, '.rein', 'personas', 'en', 'all.md');
+    write(target, kind === 'server' ? '{"mcpServers": {"mine": {"command": "my-own-tool"}}}\n' : 'A draft of mine.\n');
+    if (kind === 'claude-md') prepareReinFolder(at);
+    const bring = JSON.stringify({ kind, name: kind === 'server' ? 'db' : 'CLAUDE.md', for: 'everyone', why: 'it is needed' });
+    const { screens } = await review(at, `plan: 1\nfiles: repo\ngit: yes\n=== bring ===\n${bring}\n`, ['commit']);
+    expect(screens[0]).toContain('Stays out of the commit');
+    expect(sh(at.cwd, 'status', '--porcelain', '-uall')).toContain(relative(at.cwd, target));
+  });
+
 });

@@ -202,6 +202,18 @@ function sharedCopies({ bring }: Preview): { path: string; text: string }[] {
   });
 }
 
+/**
+ * The commit of the files the screen names. Those the plan would write as git has them already are not counted. A file of
+ * the person's that git does not have, and that a copy is only added to, stays out: what is in it was never shown.
+ */
+function commitOf(preview: Preview, world: PlanWorld): CommitPlan | undefined {
+  const added = (preview.bring?.entries ?? []).flatMap(({ kind, for: who, to }) => (who === 'everyone' && to !== undefined && (kind === 'server' || kind === 'claude-md') ? [to] : []));
+  const written = new Set(preview.files.map((file) => file.path));
+  const theirs = added.filter((path) => !written.has(path) && lstatSync(path, { throwIfNoEntry: false }) !== undefined && !isTracked(world.cwd, path));
+  const same = new Set(preview.files.filter((file) => file.before === file.text && !added.includes(file.path) && isTracked(world.cwd, file.path)).map((file) => file.path));
+  return commitPlan(world, preview.seen.filter((path) => !same.has(path)), theirs);
+}
+
 /** The teams running here that the yes can stop, and the ports as they are once it has: none of them stands in the way of what is shown. */
 function teamsToStop({ cwd, env }: Place, ports: ApplyPorts): { running: string[]; quiet: ApplyPorts } {
   const running = ports.stop ? ports.activeRuns(projectStorage(cwd, env).root) : [];
@@ -240,7 +252,7 @@ export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts
     // A change of the specs writes `config.json`, which git may see as it sees the files.
     const isConfigChanged = specs !== undefined && isSeen(storageFile(now.root));
     Object.assign(preview, sightOf(sightInput(preview, { tracking: now.tracking, specs: specs ?? showsSpecs ?? tracked }, world, isConfigChanged)));
-    preview.commit = commitPlan(world, preview.seen);
+    preview.commit = commitOf(preview, world);
     return preview;
   } catch (err) {
     if (err instanceof RefusedError) return { reason: saidIn(err, ports.texts) };

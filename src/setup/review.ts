@@ -324,13 +324,14 @@ function applyLabel({ team, single }: SetupPlan, t: Texts, starts: boolean): str
 }
 
 /** Private files that git would see from now on: a yes of its own, for each project. */
-async function askShare({ storage, files }: Preview, t: Texts, cwd: string, ports: ReviewPorts): Promise<string[] | 'cancel' | 'later'> {
+async function askShare({ storage, files }: Preview, taken: readonly string[] | undefined, t: Texts, cwd: string, ports: ReviewPorts): Promise<string[] | 'cancel' | 'later'> {
   const exposed = storage?.exposed ?? [];
   if (!exposed.length) return [];
   const names = quoted(exposed.map(({ from, to }) => `${pathOf(from, cwd)} -> ${pathOf(to, cwd)}`).join('\n'), t.empties);
   const answer = await ports.ask<'yes' | 'no'>({
     about: 'setup',
-    parts: [...wrapped(t.share), '', { lines: names, above: t.share }],
+    // The answer that commits was given with a number: what a yes adds to it is said.
+    parts: [...wrapped(t.share), ...(taken ? wrapped(t.shareCommitted(new Set([...taken, ...exposed.map(({ to }) => to)]).size)) : []), '', { lines: names, above: t.share }],
     options: [{ value: 'yes', label: t.shareYes }, { value: 'no', label: t.shareNo }],
     initialValue: 'no',
     keys: t.keys,
@@ -397,7 +398,8 @@ function sayCommitted(done: Committed, { cwd }: PlanWorld, { show, texts }: Revi
     show({ mark: left.length ? 'attention' : 'done', title: t.nothingToCommit, text: left });
     return;
   }
-  const why = typeof done.why === 'string' ? splitLines(done.why).slice(-20).map(readable) : [t.noCommit[done.why.no]];
+  const said = typeof done.why === 'string' ? splitLines(done.why).slice(-20).map(readable) : [t.noCommit[done.why.no]];
+  const why = said.some(Boolean) ? said : [t.noReason];
   show({ mark: 'attention', title: t.notCommitted, text: [...(done.isSlow ? [t.tooSlow] : []), ...why, ...(done.lock ? [t.lockLeft(done.lock)] : []), ...left] });
 }
 
@@ -408,8 +410,10 @@ async function carryOut(preview: Preview, { share, isCommit }: Yes, raw: string,
   if (!applied.stopped) deletePlan(world, raw);
   const { commit } = preview;
   // After everything is written and before a team starts: its members work from the last commit.
-  const committed = isCommit && !applied.stopped && commit && 'files' in commit ? await commitFiles(world, commit) : undefined;
-  sayApplied(applied, world, ports, committed?.kind === 'done');
+  const moved = (preview.storage?.exposed ?? []).filter(({ from }) => share.includes(from)).map(({ to }) => to);
+  const committed = isCommit && !applied.stopped && commit && 'files' in commit ? await commitFiles(world, { files: [...new Set([...commit.files, ...moved])] }) : undefined;
+  // With a file left out, the person still has the steps to commit it.
+  sayApplied(applied, world, ports, committed?.kind === 'done' && !committed.out.length);
   if (committed) sayCommitted(committed, world, ports);
   return applied.stopped ? { kind: 'stopped' } : { kind: 'applied', plan: preview.plan };
 }
@@ -466,7 +470,8 @@ async function askPlan(preview: Preview, raw: string, isAgain: boolean, world: P
   if (answer === 'delete') return deleted(world, raw, ports);
   if (answer === 'change') return { kind: 'change' };
   if (answer !== 'apply' && answer !== 'commit') return { kind: answer === 'cancel' ? 'cancel' : 'later' };
-  const share = await askShare(preview, t, world.cwd, ports);
+  const taken = answer === 'commit' && preview.commit && 'files' in preview.commit ? preview.commit.files : undefined;
+  const share = await askShare(preview, taken, t, world.cwd, ports);
   if (!Array.isArray(share)) return { kind: share };
   // Only now: nothing stops for a setup that is left for later.
   if (!(await stopTeams(preview, ports, stopped))) return { kind: 'stopped' };

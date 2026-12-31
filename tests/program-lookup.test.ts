@@ -63,6 +63,7 @@ describe('looking programs up on PATH only', () => {
       'memory/curator.ts',
       'report.ts',
       'secret-run.ts',
+      'setup/commit.ts',
       'setup/plugin.ts',
       'team/names.ts',
       'team/opencode/binary.ts',
