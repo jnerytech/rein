@@ -1,6 +1,6 @@
 /** Where the files of the project live, in a setup (ADR 0033, section 9): the choices, the screen, and what git never gets. */
 import { existsSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { setProjectIsolated } from '../../src/isolation.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
@@ -231,7 +231,7 @@ describe('a key or a value of .env', () => {
     writeReinIgnore(at.cwd);
     write(join(at.cwd, file), `it is ${value}\n`);
     const run = await review(at, GIT, ['later']);
-    expect(run.screens[0]!.replaceAll(' ', '')).toContain(`${relative('.', file)}:1`);
+    expect(run.screens[0]!.replaceAll(' ', '')).toContain(`${file.replaceAll('\\', '/')}:1`);
     expect(gitSees(at)).toEqual([]);
     never(run, at);
   });
