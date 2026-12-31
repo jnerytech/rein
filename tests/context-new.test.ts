@@ -544,7 +544,9 @@ describe('the maintainer outline', () => {
     expect(body).toBe(guidePath('maintainer-outline'));
     const guide = readFileSync(body, 'utf8');
     for (const heading of ['## Focus', '## Principles', '## How you work', '## Ask the user before', '## Done means', '## Report']) expect(guide).toContain(heading);
-    expect(guide).toContain('workspace: worktree');
+    // Where it works in a team follows the project's git, and the user is told of it.
+    expect(guide).toContain('`workspace: main` where the project commits on its main branch, `workspace: worktree` where it works by branch and pull request');
+    expect(guide).toContain('In a team it would work in your folder; it uses opus at medium effort');
     expect(guide).toContain('model: opus');
     expect(guide).toContain('effort: medium');
   });

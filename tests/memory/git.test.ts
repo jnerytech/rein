@@ -92,17 +92,27 @@ describe('what git sees of the memory', () => {
 });
 
 describe('when .rein/ is shown to git', () => {
-  it('names the facts, archived ones too, that hold a key or something personal, and no line of them', () => {
+  it('names the facts that hold something personal, and no line of them', () => {
     const p = memoryProject();
     rmSync(join(p.root, '.rein', '.gitignore'));
     writeReinIgnore(p.root);
     write(join(p.folder, 'facts', 'fine.md'), 'npm test\n');
     write(join(p.folder, 'facts', 'mail.md'), 'one\nask someone@example.org\n');
-    write(join(p.folder, 'archive', 'old.md'), `${'sk-' + 'a'.repeat(40)}\n`);
+    write(join(p.folder, 'archive', 'old.md'), 'ask other@example.org\n');
     const said = messagesText(setGitignore(p.root, false, { env: p.env }));
     expect(said).toContain('.rein/memory/facts/mail.md:2');
     expect(said).toContain('.rein/memory/archive/old.md:1');
     expect(said).not.toContain('fine.md');
     expect(said).not.toContain('example.org');
+  });
+
+  it('is not shown while an archived fact holds a key', () => {
+    const p = memoryProject();
+    rmSync(join(p.root, '.rein', '.gitignore'));
+    writeReinIgnore(p.root);
+    const key = 'sk-' + 'a'.repeat(40);
+    write(join(p.folder, 'archive', 'old.md'), `${key}\n`);
+    expect(() => setGitignore(p.root, false, { env: p.env })).toThrow('.rein/memory/archive/old.md:1');
+    expect(sh(p.root, 'status', '--porcelain', '--untracked-files=all')).not.toContain('.rein/memory');
   });
 });

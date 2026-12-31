@@ -288,3 +288,6 @@ export function keyLine(text: string): number | undefined {
   const at = text.split('\n').findIndex((line) => KEYS.some((key) => key.test(line)));
   return at < 0 ? undefined : at + 1;
 }
+
+/** The first line that holds what looks like a key, also one that a character that does not show splits. */
+export const heldKey = (text: string): number | undefined => keyLine(text) ?? keyLine(clean(text));

@@ -5,28 +5,32 @@
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { release } from 'node:os';
+import { homedir, release } from 'node:os';
 import { basename } from 'node:path';
 import { saidOf } from '../bring-command.js';
 import { FOR_EVERYONE } from '../bring-draft.js';
 import { foundFor, type ToBring } from '../bring-found.js';
 import { lineCount, readContextFile } from '../context.js';
+import { claudeConfigDir } from '../claude-store.js';
 import { contextInUse } from '../context-command.js';
 import { UsageError } from '../errors.js';
 import { whyNotIsolated } from '../isolation.js';
 import { textsFor } from '../menu-texts.js';
 import { saidIn } from '../say.js';
-import { oneLine } from '../notes.js';
+import { heldKey, oneLine } from '../notes.js';
 import { DEFAULT_LANG, DEFAULT_TIER, PERMISSION_MODES, TIERS } from '../options.js';
 import { ALL_COMPLEMENT, complementNames, resolveVariant } from '../personas.js';
-import { git } from '../locations.js';
-import { contextFiles, projectStorage } from '../project.js';
+import { tildePath } from '../file-place.js';
+import { checkoutRoot, git } from '../locations.js';
+import { contextFiles, isProject, projectStorage } from '../project.js';
+import { textsAbove } from '../repo-only.js';
 import { clean } from '../shared/clean-text.js';
 import { QUOTA_WINDOWS } from '../shared/quota.js';
-import { inWorkTree, storageFile } from '../storage.js';
-import { listTeams } from '../team/definition.js';
+import { inWorkTree, othersRule, REIN_DIR, storageFile } from '../storage.js';
+import { listTeams, type SavedTeam, userTeamDir } from '../team/definition.js';
 import { LEAD_DENIED_COMMANDS } from '../team/lead-settings.js';
-import { CONTRACT, hasPlan, heldKey, instructionNames, plannedPersonas, type PlanWorld } from './plan.js';
+import { CONTRACT, hasPlan, instructionNames, plannedPersonas, type PlanWorld } from './plan.js';
+import { teamPlanLines } from './plan-text.js';
 
 /** The languages the menus, the personas and the team's texts are written in. */
 const LANGUAGES = ['en', 'pt-BR'];
@@ -69,20 +73,55 @@ function instructionLines(world: PlanWorld, name: string): number | undefined {
   return lines || undefined;
 }
 
+/**
+ * Where a project's files can live, the first suggested, each with what it means and the lines that say it in a plan, so
+ * that the skill copies them and does not explain. Outside a git repository there is only the last.
+ */
+function fileChoices(isRepository: boolean, rule: string): object[] {
+  const outside = { name: 'Outside the project', plan: ['files: private'], means: "only on this machine, in ~/.config/rein/projects/<key>/; nothing in the project's folder shows it" };
+  if (!isRepository) return [outside];
+  return [
+    {
+      name: 'In the repository, in git',
+      plan: ['files: repo', 'git: yes', 'specs: yes'],
+      means:
+        'the team, instructions, decisions, specs and reviewed facts go with the code: whoever can read the repository reads them; task boards, session notes and research reports stay out of git' +
+        (rule ? `. Today ${rule} keeps .rein/ out of git, a rule rein does not edit: it has to go first` : ''),
+    },
+    { name: "In the project's folder, hidden from git", plan: ['files: repo', 'git: no'], means: 'only on this machine, in .rein/; deleted with the folder, and not in a clone' },
+    outside,
+  ];
+}
+
+/** A saved team: where it is, and the lines that draft it again, so that it can be saved where the project's files go. */
+function teamFacts({ name, source, path, def }: SavedTeam): object {
+  const plan = teamPlanLines(name, def);
+  return {
+    name,
+    members: def.members.map((member) => line(member.persona)),
+    saved: line(tildePath(path, homedir())),
+    in: source === 'project' ? 'repository' : "the person's own folder",
+    ...(plan?.every((one) => heldKey(one) === undefined) ? { plan } : { cannot: 'It has settings a plan cannot say, which a draft would lose.' }),
+  };
+}
+
 /** Whether sessions here start without the person's own setup, and what of theirs could come in: a name and a line of each. */
 function isolationFacts({ cwd, env }: PlanWorld, lang: string): object {
-  if (whyNotIsolated({ cwd, env }) !== undefined) return { isolated: false };
+  if (whyNotIsolated({ cwd, env }) !== undefined) return { isolated: false, above: [] };
+  // Names only: the skill reads the files, for which Claude Code asks the person.
+  const above = textsAbove(checkoutRoot(cwd), claudeConfigDir(env)).filter(isSayable).map(line);
   let found: ToBring;
   try {
     found = foundFor(cwd, env);
   } catch (err) {
     // A settings file that is not JSON: an isolated start stops on it too.
     if (!(err instanceof UsageError)) throw err;
-    return { isolated: true, unreadable: line(saidIn(err, textsFor(lang))) };
+    return { isolated: true, above, unreadable: line(saidIn(err, textsFor(lang))) };
   }
   const texts = textsFor(lang);
   return {
     isolated: true,
+    above,
     answered: found.answered,
     things: found.things.filter((thing) => !thing.gone && isSayable(thing.name)).map((thing) => ({
       kind: thing.kind,
@@ -102,7 +141,7 @@ export function setupFacts(world: PlanWorld, ports: FactsPorts): object {
   const place = mode === 'repo' ? 'repo' : 'private';
   const isStorageChosen = existsSync(storageFile(root));
   const branch = isRepository ? line(git(root, 'branch', '--show-current')) : '';
-  const teams = listTeams(cwd, undefined, new Set(catalog.keys())).filter((team) => !team.error);
+  const teams = listTeams(cwd, userTeamDir(env), new Set(catalog.keys())).filter((team) => !team.error);
   const names = [ALL_COMPLEMENT, ...new Set([...complementNames(), ...catalog.keys()])];
   return {
     contract: CONTRACT,
@@ -130,8 +169,9 @@ export function setupFacts(world: PlanWorld, ports: FactsPorts): object {
       const { variant } = resolveVariant(persona, DEFAULT_LANG);
       return { name, about: line(variant.description), source: variant.source };
     }),
-    teams: teams.filter(({ name }) => isSayable(name)).map(({ name, def }) => ({ name, members: def.members.map((member) => line(member.persona)) })),
+    teams: teams.filter(({ name }) => isSayable(name)).map(teamFacts),
     choices: {
+      files: fileChoices(isRepository && isProject(cwd), isRepository && isProject(cwd) ? othersRule(projectStorage(cwd, env).root, `${REIN_DIR}/config.json`) : ''),
       tier: { values: TIERS, default: DEFAULT_TIER },
       permission: { values: PERMISSION_MODES },
       worktrees: { possible: isRepository, default: isRepository },

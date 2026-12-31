@@ -338,7 +338,8 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
   the project, asks a few questions and drafts a team or a session, with the project's instructions. It asks before it
   runs a command. What it sets up is [isolated](isolation.md), as every start is, and it can suggest what to bring in from your own setup. When you
   leave it with `/exit`, rein shows the plan: apply it, change it with Claude (the same conversation opens again),
-  delete it or decide later. Nothing is set up before your yes. In a project with no instructions yet this row is the
+  delete it or decide later. Nothing is set up before your yes. Claude also asks [where rein's files live](project-files.md#in-a-setup),
+  and the plan says it. In a project with no instructions yet this row is the
   first one, and the menu starts on it until you choose another; elsewhere it comes after **Team**. The skill is also
   there in the lead of a team and in a session with a persona: type `/rein:setup`.
 - **Add /rein:setup to Claude Code**: the first time the menu opens, rein asks once whether to add its plugin to your

@@ -345,7 +345,8 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
   Claude olha o projeto, faz algumas perguntas e rascunha uma equipe ou uma sessão, com as instruções do projeto. Ele
   pergunta antes de rodar um comando. O que ele configura é [isolado](isolation.md), como todo início, e ele pode sugerir o que trazer
   da sua própria configuração. Quando você sai com `/exit`, o rein mostra o plano: aplicar, mudar com o Claude (a mesma
-  conversa abre de novo), apagar ou decidir depois. Nada é configurado antes do seu sim. Num projeto ainda sem
+  conversa abre de novo), apagar ou decidir depois. Nada é configurado antes do seu sim. O Claude também pergunta
+  [onde os arquivos do rein ficam](project-files.md#numa-configuração), e o plano diz. Num projeto ainda sem
   instruções esta linha é a primeira, e o menu começa nela até você escolher outra; nos demais ela vem depois de
   **Equipe**. A skill também existe na líder de uma equipe e numa sessão com persona: digite `/rein:setup`.
 - **Instalar o /rein:setup no Claude Code**: na primeira vez que o menu abre, o rein pergunta uma única vez se deve

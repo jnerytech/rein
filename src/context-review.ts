@@ -23,7 +23,7 @@ import { quietStatus } from './git-status.js';
 import { checkoutRoot, repositoryRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import type { Message } from './message.js';
-import { ALL_COMPLEMENT, complementNames, parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
+import { ALL_COMPLEMENT, complementNames, DEFAULT_WORKSPACE, parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
 import { refused, drawnRefused } from './say.js';
 import { contextText } from './shared/context-digest.js';
 import { contextFiles, lookupProject } from './project.js';
@@ -377,48 +377,45 @@ export function askBeforeSection(text: string): string[] | undefined {
   return lines.slice(at + 1, end < 0 ? undefined : end).filter((line) => line.trim() !== '');
 }
 
-/** The fields of a persona as rein reads them: what the model, effort, workspace and tier lines come to. */
-export interface Fields {
-  values: [name: string, value: string][];
-  invalid: string[];
+type PersonaTexts = MenuTexts['contextReview'];
+
+/** What is asked first, as the box above a maintainer's text has it; `item` sets one line of the file under it, `say` one of rein's. */
+export function askBeforeLines(text: string, name: string, texts: PersonaTexts, item: (line: string) => string[], say: (line: string) => string[] = (line) => [line]): string[] {
+  const section = askBeforeSection(text);
+  if (section === undefined) return name === 'maintainer' ? say(texts.askBeforeMissing(ASK_BEFORE_HEADING)) : [];
+  return [...say(texts.askBeforeTitle), ...section.flatMap(item), ...say(texts.askBeforeNote)];
 }
 
-export function fieldsOf(text: string): Fields {
-  const parsed = parsePersonaFile(text);
-  const tuning = (model: string | undefined, effort: string | undefined): string => `${model ?? 'default'} ${effort ?? 'default'}`;
-  const values: Fields['values'] = [
-    ['model', parsed.model ?? 'default'],
-    ['effort', parsed.effort ?? 'default'],
-    ['workspace', parsed.workspace ?? 'worktree (the default)'],
-  ];
-  for (const [tier, t] of Object.entries(parsed.tiers ?? {})) values.push([`tier-${tier}`, tuning(t.model, t.effort)]);
-  return { values, invalid: parsed.invalid };
+/** How rein reads the front lines of a persona file, in plain words, each part that changed marked, then what it does not use. */
+export function personaLines(text: string, before: string | undefined, texts: PersonaTexts): string[] {
+  const now = parsePersonaFile(text);
+  const old = before === undefined ? undefined : parsePersonaFile(before);
+  const own = (workspace: string | undefined): boolean => (workspace ?? DEFAULT_WORKSPACE) === 'worktree';
+  const marked = (said: string, was: string | undefined): string => `${said}${was !== undefined && was !== said ? texts.changedMark : ''}`;
+  const safe = (value: string | undefined): string | undefined => (value === undefined ? undefined : escaped(value));
+  const place = (parsed: typeof now): string => texts.personaInTeam(own(parsed.workspace), parsed.workspace !== undefined);
+  const model = (parsed: typeof now): string => texts.personaModel(safe(parsed.model), safe(parsed.effort));
+  const tier = (parsed: typeof now, name: string): string => {
+    const tuning = parsed.tiers?.[name as keyof typeof parsed.tiers];
+    return texts.personaTier(name, safe(tuning?.model), safe(tuning?.effort));
+  };
+  const said = [
+    marked(place(now), old && place(old)),
+    texts.personaAlone,
+    marked(model(now), old && model(old)),
+    ...Object.keys(now.tiers ?? {}).map((name) => marked(tier(now, name), old && tier(old, name))),
+  ].join(' ');
+  const toMain = old !== undefined && own(old.workspace) && !own(now.workspace);
+  return [said, ...(toMain ? [texts.workspaceToMain] : []), ...now.invalid.map((problem) => texts.personaInvalid(escaped(problem)))];
 }
 
 /** What the review adds for a persona file: the box of what is asked first, then (after the diff) how rein reads it. */
 function showAskBefore(text: string, name: string, io: ReviewIo, texts: Texts): void {
-  const section = askBeforeSection(text);
-  if (section === undefined) {
-    if (name === 'maintainer') io.out(texts.askBeforeMissing(ASK_BEFORE_HEADING));
-    return;
-  }
-  io.out(texts.askBeforeTitle);
-  for (const line of section) for (const piece of wrappedBehind('  ', line, io.width)) io.out(piece);
-  io.out(texts.askBeforeNote);
+  for (const line of askBeforeLines(text, name, texts, (one) => wrappedBehind('  ', one, io.width))) io.out(line);
 }
 
-function showFields(text: string, before: string | undefined, io: ReviewIo, texts: Texts): void {
-  const now = fieldsOf(text);
-  const old = before === undefined ? undefined : fieldsOf(before);
-  const was = (name: string): string | undefined => old?.values.find(([key]) => key === name)?.[1];
-  const marked = now.values.map(([name, value]) => {
-    const changed = old !== undefined && was(name) !== value;
-    return `${name} ${escaped(value)}${changed ? texts.changedMark : ''}`;
-  });
-  io.out(texts.personaFields(marked.join(', ')));
-  const workspace = (fields: Fields | undefined): string | undefined => fields?.values.find(([key]) => key === 'workspace')?.[1];
-  if (old !== undefined && workspace(old)?.startsWith('worktree') && workspace(now) === 'main') io.out(texts.workspaceToMain);
-  for (const problem of now.invalid) io.out(texts.personaInvalid(escaped(problem)));
+function showPersona(text: string, before: string | undefined, io: ReviewIo, texts: Texts): void {
+  for (const line of personaLines(text, before, texts)) io.out(line);
 }
 
 // ---- The review ----
@@ -454,7 +451,7 @@ async function showText(item: Item, text: string, io: ReviewIo, texts: Texts): P
   for (const line of numbered(ops, io.width)) io.out(line);
   const lines = splitLines(text).length;
   io.out(texts.total(lines, lines > MAX_CONTEXT_LINES ? MAX_CONTEXT_LINES : undefined));
-  if (item.persona) showFields(text, before, io, texts);
+  if (item.persona) showPersona(text, before, io, texts);
   const look = warnings(findings.flags, findings.warned, texts);
   if (look) await io.show(look);
   if (!findings.refused.length) return true;

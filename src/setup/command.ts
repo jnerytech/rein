@@ -6,9 +6,10 @@
 import { contextFiles } from '../project.js';
 import { clean } from '../shared/clean-text.js';
 import { badLine } from '../say.js';
+import { heldKey } from '../notes.js';
 import { RUN_ENV } from '../shared/run-record.js';
 import { type FactsPorts, setupFacts } from './facts.js';
-import { heldKey, instructionNames, layerOf, MAINTAINER, maintainerPath, MAX_PLAN_BYTES, type PlanWorld, presentText, savePlan } from './plan.js';
+import { instructionNames, layerOf, MAINTAINER, maintainerPath, MAX_PLAN_BYTES, type PlanWorld, presentText, savePlan } from './plan.js';
 import { readPlanText } from './plan-text.js';
 
 const USAGE = 'Usage: rein setup facts | rein setup save, with the plan on standard input | rein setup show <all|persona> | rein setup show persona maintainer. Alone, rein setup is for the person, in a terminal of theirs';

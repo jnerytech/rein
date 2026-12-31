@@ -12,7 +12,7 @@ The persona-creator reads this guide when the user says yes to a maintainer for 
 
 ## The file
 
-Write it at the path rein gave, in English. The front matter is fixed apart from the two values the user may change:
+Write it at the path rein gave, in English. The front matter is fixed apart from `model` and `effort`, which the user may change, and `workspace`, which follows the project:
 
 ```text
 ---
@@ -20,11 +20,13 @@ name: maintainer
 description: Maintainer - one session for a solo change, from code to green CI
 model: opus
 effort: medium
-workspace: worktree
+workspace: main
 ---
 ```
 
-Write `workspace: worktree` without asking, and keep `opus` and `medium` unless the user chooses others. rein makes a worktree only for a member of a team: alone, the maintainer runs in the user's checkout, and the line counts only if it joins a team with worktrees. So do not present it to the user as something they will see. Give the persona no step that makes a worktree or a branch, unless the project's own rules ask for branches.
+`workspace` is where it works in a team, and it follows how the project uses git, which you saw above: `workspace: main` where the project commits on its main branch, `workspace: worktree` where it works by branch and pull request. With `main` it shares the user's folder with whoever else works there, which is what committing on the main branch means. Alone, it is always in the user's folder. Keep `opus` and `medium` unless the user chooses others. Give the persona no step that makes a worktree or a branch, unless the project's own rules ask for branches.
+
+Tell the user in half a line what these three come to, in the question about what needs them first, for example: "In a team it would work in your folder; it uses opus at medium effort". Ask no question for it: the user can answer with another value.
 
 ## Sections
 

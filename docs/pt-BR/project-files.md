@@ -7,6 +7,7 @@
 - [O que nunca muda de lugar](#o-que-nunca-muda-de-lugar)
 - [Ignorado até você escolher](#ignorado-até-você-escolher)
 - [Compartilhando o `.rein/` pelo git](#compartilhando-o-rein-pelo-git)
+- [Numa configuração](#numa-configuração)
 - [Escolhendo o modo](#escolhendo-o-modo)
 - [Git e `.rein/`](#git-e-rein)
 - [Relatórios de pesquisa](#relatórios-de-pesquisa)
@@ -66,13 +67,45 @@ que ficou de fora é oferecido de novo na próxima vez que você rodar `rein pro
 troca anterior deixou lá. O contexto e as personas que já estão em `.rein/` e que o git ainda não versiona são citados
 pelo `--no-gitignore`: o próximo commit os leva.
 
-Os fatos da memória, arquivados também, entram na mesma pergunta, com a linha do que for pessoal. Um que tenha o que
-parece uma chave nunca vai. Um fato que fica fora não carrega até ser movido: o `rein memory status` diz quantos são.
+**Uma chave, ou um valor do seu `.env`.** O rein nunca faz o git ver um arquivo que tenha o que parece uma chave, ou um
+valor do `.env` ou `.env.local` do projeto: o seu próximo `git add` o levaria. Um guardado fora fica fora, e é citado com
+a linha. Um que já está em `.rein/` para o `rein project store repo`, o `--no-gitignore` e o `--specs tracked`, citando o
+arquivo e a linha, nunca o valor; nada muda até você tirar. O que o git já vê não é mexido. Um `rein project store` que
+uma sessão roda procura só chaves.
+
+Os fatos da memória, arquivados também, entram na mesma pergunta, com a linha do que for pessoal. Um fato que fica fora não carrega até ser movido: o `rein memory status` diz quantos são.
 Traga-os com `rein project store repo` num terminal, ou leia-os onde estão com `rein project store external`.
 
 **Um repositório que já versiona o `.rein/`.** Um clone ainda não fez nenhuma escolha, então o rein guarda o seu contexto e os
 ADRs em `~/.config/rein/projects/<key>/`, imprime uma linha dizendo isso e deixa os arquivos do repositório como
 estão. Um repositório não pode escolher por você: rode `rein project store --no-gitignore` para trabalhar no `.rein/` dele.
+
+## Numa configuração
+
+Uma [configuração com o Claude](usage.md#modo-interativo) pergunta onde os arquivos do rein ficam, uma de três:
+
+| Escolha | No plano | O que significa |
+|---|---|---|
+| No repositório, no git | `files: repo`, `git: yes`, `specs: yes` | A equipe, as instruções, as decisões, as specs e os fatos revisados vão junto com o código: quem pode ler o repositório os lê |
+| Na pasta do projeto, escondido do git | `files: repo`, `git: no` | Só nesta máquina, em `.rein/`; apagado junto com a pasta, e não vai num clone |
+| Fora do projeto | `files: private` | Só nesta máquina, em `~/.config/rein/projects/<key>/`; nada na pasta do projeto o mostra |
+
+A primeira é a sugerida. Fora de um repositório git só existe a terceira. Os quadros de tarefas, as notas das sessões e
+os relatórios de pesquisa ficam fora do git nas três.
+
+A tela do plano sempre diz qual vale e a pasta, também quando o plano não muda nada ali. Antes do seu sim ela cita todo
+arquivo que o git vai ver: o que o plano escreve, o que ele move e o que já está em `.rein/` e passa a aparecer. Ela
+também diz:
+
+- Um arquivo com uma chave ou um valor do seu `.env`, como acima: a configuração não pode ser aplicada enquanto houver um
+  em `.rein/` ou num texto do plano.
+- As linhas com algo pessoal, como um endereço de e-mail.
+- As linhas de um texto que são iguais às de um texto de fora do projeto (um `CLAUDE.md`, um `AGENTS.md` ou regras numa
+  pasta acima, ou os seus), porque esses podem ser de outro cliente. O Claude pode ter dito o mesmo com outras palavras,
+  o que o rein não consegue ver.
+- Uma equipe salva sua com o mesmo nome, que fica onde está.
+
+Arquivos privados já deixados fora de um projeto que está no git são perguntados de novo.
 
 ## Escolhendo o modo
 
@@ -107,8 +140,9 @@ arquivo que o git já versiona continua versionado: `--gitignore` os lista e man
 `.rein/boards/`, o board do projeto em `.rein/board/`, as notas da equipe em `.rein/memory/`, os relatórios de pesquisa em `.rein/research/` e as specs em `.rein/specs/`
 ([a menos que você as versione](#specs-no-git)) têm o próprio `.gitignore`: o git os deixa de fora, com o
 `.rein/` versionado ou não. A única exceção são os [fatos revisados da memória](team-notes.md#os-fatos-e-o-git), que o
-git vê onde vê o `.rein/`; o `--no-gitignore` então diz quais deles têm uma chave ou um dado pessoal. Se um repositório traz ali um `.gitignore` que deixa arquivos passarem, o rein mantém esses arquivos nas suas
-pastas privadas e avisa.
+git vê onde vê o `.rein/`; o `--no-gitignore` então diz quais deles têm um dado pessoal. Uma dessas pastas sem
+`.gitignore` ganha o do rein antes de o `.rein/` aparecer. Se um repositório traz ali um `.gitignore` que deixa arquivos
+passarem, o rein mantém esses arquivos nas suas pastas privadas e avisa.
 
 ## Relatórios de pesquisa
 

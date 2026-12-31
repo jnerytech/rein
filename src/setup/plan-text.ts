@@ -4,13 +4,14 @@
  * then runs the command with no question, and a person can read it in the conversation. What it says is checked by
  * `checkPlan` (`plan.ts`).
  */
+import { isDeepStrictEqual } from 'node:util';
 import { bringOf } from './bring.js';
 import { plain } from '../fs-util.js';
 import { normalizeLang } from '../lang.js';
 import { nearCommand } from '../near-command.js';
 import { parseLimits, QuotaError } from '../shared/quota.js';
 import { isStorageMode, type StorageMode } from '../storage.js';
-import { DEFAULT_DYNAMIC_MAX, isValidName, teamFromPersonas } from '../team/definition.js';
+import { DEFAULT_DYNAMIC_MAX, isValidName, type TeamDef, teamFromPersonas } from '../team/definition.js';
 import {
   checkPlan,
   collector,
@@ -39,7 +40,7 @@ interface PlanText {
 
 const SECTION = /^=== (.+) ===$/;
 const FIELD = /^([a-z]+):(.*)$/;
-const COMMON = ['plan', 'kind', 'language', 'conversation', 'files', 'git'];
+const COMMON = ['plan', 'kind', 'language', 'conversation', 'files', 'git', 'specs'];
 const KINDS: Record<string, readonly string[]> = {
   team: [...COMMON, 'name', 'members', 'recruit', 'max', 'tier', 'permission', 'worktrees', 'limit'],
   single: [...COMMON, 'persona', 'permission', 'model', 'effort'],
@@ -156,6 +157,33 @@ function singleOf(get: Get): unknown {
   return written({ persona: get('persona'), permission: get('permission'), model: get('model'), effort: get('effort') });
 }
 
+/**
+ * The lines that draft a saved team again, as `teamOf` reads them; undefined for a team with something a plan cannot say,
+ * which a draft would lose.
+ */
+export function teamPlanLines(name: string, def: TeamDef): string[] | undefined {
+  const limits = Object.entries(def.quota?.limits ?? {}).map(([window, percent]) => `${window}=${percent}`);
+  const yesNoOf = (value: boolean): string => (value ? 'yes' : 'no');
+  const fields: [string, string | undefined][] = [
+    ['kind', 'team'],
+    ['name', name],
+    ['language', def.lang],
+    ['members', def.members.map((member) => member.persona).join(', ') || 'none'],
+    ['recruit', yesNoOf(def.dynamic !== undefined)],
+    ['max', def.dynamic?.max?.toString()],
+    ['tier', def.tier],
+    ['permission', def.permission],
+    ['worktrees', def.worktrees === undefined ? undefined : yesNoOf(def.worktrees)],
+    ['limit', limits.join(',') || undefined],
+  ];
+  const lines = fields.flatMap(([key, value]) => (value === undefined ? [] : [`${key}: ${value}`]));
+  const said = new Map(lines.map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 2)]));
+  // What a file from before had there does not decide anything (ADR 0036, section 2).
+  const kept = { ...def, repoOnly: undefined };
+  const again = (teamOf((key) => said.get(key), def.lang, () => {}) as { def: unknown }).def;
+  return isDeepStrictEqual(again, written(kept as Fields)) ? lines : undefined;
+}
+
 const STORAGE: Readonly<Record<string, StorageMode>> = { repo: 'repo', private: 'external' };
 
 /** The problems as a session reads them, in the order of the text, each with the line it is on when it is on one. */
@@ -187,6 +215,7 @@ export function readPlanText(text: string, world: PlanWorld): { plan: SetupPlan 
     conversation: get('conversation') === undefined ? undefined : normalizeLang(get('conversation')!),
     storage,
     gitTracked: yesNo(get('git')),
+    specs: yesNo(get('specs')),
     team: kind === 'team' ? teamOf(get, lang, say) : undefined,
     single: kind === 'single' ? singleOf(get) : undefined,
     ...filesOf(parts.sections, layer, world, say),
