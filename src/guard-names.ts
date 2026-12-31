@@ -13,7 +13,7 @@ const hasKey = (word: string): boolean => KEYS.some((key) => key.test(word));
 export const isSafeWord = (word: string): boolean => /^[\w@%+:,./~${}()\\ -]+$/.test(word) && !hasKey(word);
 
 /** A word a person may be shown: with the letters of any language, as their folders have, and no address or user with a password. */
-export const canShow = (word: string): boolean => /^[\p{L}\p{M}\p{N}_@%+:,./~${}()\\ -]+$/u.test(word) && !hasKey(word) && !word.includes('://') && !/^[^\\/]*:[^\\/]*@/.test(word);
+export const canShow = (word: string): boolean => /^[\p{L}\p{M}\p{N}_@%+:,./~${}()\\ -]+$/u.test(word) && !hasKey(word) && !word.includes('://') && !/^[^\\/:]*:[^\\/@]*@/.test(word);
 
 /** A shell or a runner: what it runs says more than its own name. */
 const SHELL = /^(?:sh|bash|zsh|dash)$/;
