@@ -127,7 +127,7 @@ passed), and the message "Set up rein for this project". rein never pushes.
 ### A team that is running
 
 To change where the files are, no team of the project can be running. From `rein` or `rein setup` the screen says
-"Stops app-build first", and rein stops it, as `rein team stop` does, only after your yes. Its conversations stay: rein
+"Stops the team app-build first", and rein stops it, as `rein team stop` does, only after your yes. Its conversations stay: rein
 says the `rein team resume` line to go on with it. "Decide later" stops nothing. In a `/restart` or a
 `rein team resume`, a running team that stands in the way is said, and nothing is stopped.
 

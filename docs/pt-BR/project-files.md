@@ -127,7 +127,7 @@ passado), e a mensagem "Set up rein for this project". O rein nunca faz push.
 ### Uma equipe rodando
 
 Para mudar onde os arquivos ficam, nenhuma equipe do projeto pode estar rodando. A partir do `rein` ou do `rein setup` a
-tela diz "Antes, para app-build", e o rein a para, como o `rein team stop` faz, só depois do seu sim. As conversas dela
+tela diz "Antes, encerra a equipe app-build", e o rein a para, como o `rein team stop` faz, só depois do seu sim. As conversas dela
 ficam: o rein diz a linha `rein team resume` para continuar. "Decidir depois" não para nada. Num `/restart` ou num
 `rein team resume`, uma equipe rodando que esteja no caminho é dita, e nada é parado.
 
