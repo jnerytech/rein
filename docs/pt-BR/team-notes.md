@@ -344,8 +344,9 @@ até você rodar `rein memory install`. Ele não pergunta nada, mesmo onde ningu
 comando que desfaz. Faz isso uma vez para cada projeto numa máquina. O rein só escreve arquivos: nunca os põe no stage,
 nem faz commit ou push.
 
-Os arquivos servem para o `claude` aberto sem o rein. As sessões do próprio rein recebem o mesmo pelo rein e não
-precisam de nenhum deles.
+O script e a entrada dele servem para o `claude` aberto sem o rein: as sessões do próprio rein carregam os fatos
+sozinhas. As duas skills acrescentam os comandos `/remember` e `/memory-curate`, também nas sessões do rein. Onde o rein
+não gravou nenhuma skill, como onde o git a veria, esses comandos não existem até você rodar `rein memory install`.
 
 Sem texto depois dele, o `/remember` mostra no máximo três coisas da conversa que vale a pena guardar e pergunta quais
 registrar; uma cópia que um rein antigo instalou passa a fazer isso depois que você roda `rein memory install`.
