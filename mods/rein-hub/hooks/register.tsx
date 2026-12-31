@@ -385,9 +385,9 @@ function openTable(
   // what it left out: never a silent cut.
   const totals = modelLines(s.models)
   // The lines of the memory and of how to leave keep their room: the table gives up its own first.
-  const kept = (place === undefined ? 0 : 1) + (memory?.length ?? 0)
+  const kept = [place, ...(memory ?? [])].filter(one => one !== undefined).length
   // A blank line parts the memory's from the members, one more of those that go first.
-  const fitted = fitBand(orderRows(shownRows(s)), roomFor(maxRows, viewport) - (top.length - 1) - waiting.length - kept, totals, memory ? 1 : 0)
+  const fitted = fitBand(orderRows(shownRows(s)), roomFor(maxRows, viewport) - (top.length - 1) - waiting.length - kept, totals, Number(memory !== undefined))
   const t = table(fitted.rows, now, columns, w)
   const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
   const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
@@ -406,11 +406,7 @@ function openTable(
         {line(Text, t.header)}
         {lines.map(l => line(Text, l))}
       </Box>
-      {memory && (
-        <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
-          {memory.map(l => line(Text, l))}
-        </Box>
-      )}
+      {memoryBlock({ Box, Text }, memory, fitted.hasGaps)}
       {perModel && (
         <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
           {line(Text, perModel.header)}
@@ -428,6 +424,17 @@ function openTable(
       </Box>
       {place !== undefined && placeLine(Text, place)}
     </Box>
+  )
+}
+
+/** The memory's lines, parted from the members by a blank line where the table has its blank lines. */
+function memoryBlock({ Box, Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>, memory: Segment[][] | undefined, hasGaps: boolean) {
+  return (
+    memory && (
+      <Box marginTop={hasGaps ? 1 : 0} flexDirection="column">
+        {memory.map(l => line(Text, l))}
+      </Box>
+    )
   )
 }
 
