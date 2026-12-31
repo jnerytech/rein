@@ -6,8 +6,9 @@ import { setProjectIsolated } from '../../src/isolation.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { type Part, type Question } from '../../src/question-screen.js';
+import { setSpecsMode, setStorage } from '../../src/project-storage.js';
 import { setupFacts } from '../../src/setup/facts.js';
-import { contextPath, type PlanWorld, savePlan, type SetupPlan } from '../../src/setup/plan.js';
+import { contextPath, type PlanWorld, readPlan, savePlan, type SetupPlan } from '../../src/setup/plan.js';
 import { readPlanText } from '../../src/setup/plan-text.js';
 import { previewPlan } from '../../src/setup/apply.js';
 import { reviewPlan, type ReviewPorts } from '../../src/setup/review.js';
@@ -307,5 +308,69 @@ describe('the maintainer on the screen', () => {
     const run = await review(at, 'plan: 1\nkind: team\nname: app-build\nfiles: repo\ngit: yes\nmembers: developer\npermission: auto\n');
     expect(run.screens[0]).toContain('Your saved team');
     rmSync(join(userTeamDir(at.env), 'app-build.json'));
+  });
+});
+
+describe('what the screen says git will see is what it sees', () => {
+  const none = { activeRuns: () => [] };
+  const named = (screens: readonly string[]): string => screens.join(' ').replaceAll(' ', '');
+
+  it('names the specs of a choice from before, though the plan says nothing of them', async () => {
+    const at = world();
+    write(join(at.cwd, '.rein', 'specs', 'one.md'), 'spec\n');
+    setStorage(at.cwd, 'repo', { ...none, env: at.env, gitignore: false });
+    setSpecsMode(at.cwd, 'tracked', { ...none, env: at.env });
+    setStorage(at.cwd, 'external', { ...none, env: at.env, gitignore: true });
+    const { screens } = await review(at, 'plan: 1\nfiles: repo\ngit: yes\n', ['apply', 'yes']);
+    const seen = gitSees(at);
+    expect(seen).toContain('.rein/specs/one.md');
+    expect(seen.filter((path) => !named(screens).includes(path))).toEqual([]);
+  });
+
+  it('neither names nor refuses for what a folder of .rein/ keeps out with its own file', async () => {
+    const at = world();
+    writeReinIgnore(at.cwd);
+    write(join(at.cwd, '.rein', 'logs', '.gitignore'), '*\n');
+    write(join(at.cwd, '.rein', 'logs', 'day', 'rein.jsonl'), `{"a":"${KEY}"}\n`);
+    const { got, screens } = await review(at, `${GIT}=== all ===\nTests: npm test\n`, ['apply', 'yes']);
+    expect(screens[0]).not.toContain('.rein/logs');
+    expect(got.kind).toBe('applied');
+    expect(gitSees(at).filter((path) => path.startsWith('.rein/logs'))).toEqual([]);
+  });
+
+  it('stops at a rule of the person that keeps .rein/ out, before anything is written', async () => {
+    const at = world();
+    write(join(at.cwd, '.gitignore'), '.rein/\n');
+    const { screens } = await review(at, `${GIT}=== all ===\nTests: npm test\n`, ['later']);
+    expect(screens[0]).toContain('.gitignore:1 keeps .rein/ out of git');
+    expect(screens[0]).not.toContain('Whoever can read the repository');
+    expect(existsSync(join(at.cwd, '.rein'))).toBe(false);
+    const files = (factsOf(at).choices as unknown as { files: { means: string }[] }).files;
+    expect(files[0]!.means).toContain('.gitignore:1 keeps .rein/ out of git');
+  });
+
+  it('stops at a rule that keeps only the specs out', async () => {
+    const at = world();
+    write(join(at.cwd, '.git', 'info', 'exclude'), '.rein/specs/\n');
+    const { screens } = await review(at, GIT, ['later']);
+    expect(screens[0]).toContain('keeps .rein/specs/ out of git');
+  });
+
+  it('says hidden, and not in git, where the plan says nothing of git and a rule of the person hides .rein/', async () => {
+    const at = world();
+    write(join(at.cwd, '.gitignore'), '.rein/\n');
+    const { screens } = await review(at, 'plan: 1\nfiles: repo\ngit: no\n=== all ===\nTests: npm test\n', ['later']);
+    expect(screens[0]).toContain("In the project's folder, hidden from git");
+  });
+
+  it('keeps a draft it can show again when the specs step fails', async () => {
+    const at = world();
+    // A team starts between the two writes: the files are moved, and the specs are not.
+    const activeRuns = () => (existsSync(join(at.cwd, '.rein', 'config.json')) ? ['late'] : []);
+    const { got } = await review(at, `${GIT}=== all ===\nTests: npm test\n`, ['apply'], { activeRuns });
+    expect(got.kind).toBe('stopped');
+    const kept = readPlan(at);
+    expect(kept).toHaveProperty('plan.specs', true);
+    expect(kept).toHaveProperty('plan.context');
   });
 });

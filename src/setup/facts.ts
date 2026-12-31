@@ -26,7 +26,7 @@ import { contextFiles, isProject, projectStorage } from '../project.js';
 import { textsAbove } from '../repo-only.js';
 import { clean } from '../shared/clean-text.js';
 import { QUOTA_WINDOWS } from '../shared/quota.js';
-import { inWorkTree, storageFile } from '../storage.js';
+import { inWorkTree, othersRule, REIN_DIR, storageFile } from '../storage.js';
 import { listTeams, type SavedTeam, userTeamDir } from '../team/definition.js';
 import { LEAD_DENIED_COMMANDS } from '../team/lead-settings.js';
 import { CONTRACT, hasPlan, instructionNames, plannedPersonas, type PlanWorld } from './plan.js';
@@ -77,7 +77,7 @@ function instructionLines(world: PlanWorld, name: string): number | undefined {
  * Where a project's files can live, the first suggested, each with what it means and the lines that say it in a plan, so
  * that the skill copies them and does not explain. Outside a git repository there is only the last.
  */
-function fileChoices(isRepository: boolean): object[] {
+function fileChoices(isRepository: boolean, rule: string): object[] {
   const outside = { name: 'Outside the project', plan: ['files: private'], means: "only on this machine, in ~/.config/rein/projects/<key>/; nothing in the project's folder shows it" };
   if (!isRepository) return [outside];
   return [
@@ -85,7 +85,8 @@ function fileChoices(isRepository: boolean): object[] {
       name: 'In the repository, in git',
       plan: ['files: repo', 'git: yes', 'specs: yes'],
       means:
-        'the team, instructions, decisions, specs and reviewed facts go with the code: whoever can read the repository reads them; task boards, session notes and research reports stay out of git',
+        'the team, instructions, decisions, specs and reviewed facts go with the code: whoever can read the repository reads them; task boards, session notes and research reports stay out of git' +
+        (rule ? `. Today ${rule} keeps .rein/ out of git, a rule rein does not edit: it has to go first` : ''),
     },
     { name: "In the project's folder, hidden from git", plan: ['files: repo', 'git: no'], means: 'only on this machine, in .rein/; deleted with the folder, and not in a clone' },
     outside,
@@ -170,7 +171,7 @@ export function setupFacts(world: PlanWorld, ports: FactsPorts): object {
     }),
     teams: teams.filter(({ name }) => isSayable(name)).map(teamFacts),
     choices: {
-      files: fileChoices(isRepository && isProject(cwd)),
+      files: fileChoices(isRepository && isProject(cwd), isRepository && isProject(cwd) ? othersRule(projectStorage(cwd, env).root, `${REIN_DIR}/config.json`) : ''),
       tier: { values: TIERS, default: DEFAULT_TIER },
       permission: { values: PERMISSION_MODES },
       worktrees: { possible: isRepository, default: isRepository },

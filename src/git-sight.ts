@@ -10,7 +10,7 @@ import { isBelow } from './file-place.js';
 import { safeRead } from './fs-util.js';
 import { heldKey } from './notes.js';
 import { holdsEnvValue } from './secret-env.js';
-import { gitWouldSee, inWorkTree, keepsOut, keptOutOfGit, REIN_DIR, SELF_IGNORED_FOLDERS } from './storage.js';
+import { gitWouldSee, inWorkTree, keepsOut, keptOutOfGit, othersRule, REIN_DIR, SELF_IGNORED_FOLDERS } from './storage.js';
 
 /** The most rein reads of a file to check it: one it cannot read whole is not shown. */
 const MAX_CHECKED_BYTES = 4 * 1024 * 1024;
@@ -52,11 +52,15 @@ export function seenAfter(root: string, path: string, { gitignore, tracking, spe
   // The members' worktrees and the runs leave themselves out, and rein's own `.gitignore` goes when `.rein/` is shown.
   if (top === 'worktrees' || top === 'runs' || (parts.length === 1 && top === '.gitignore')) return false;
   if ((SELF_IGNORED_FOLDERS as readonly string[]).includes(top!) && keepsOut(join(rein, top!))) {
-    if (top === 'specs') return specs;
+    if (top === 'specs') return specs && !othersRule(root, path);
     // The reviewed facts are the one other part git sees, where it sees `.rein/` (ADR 0026, section 1), with the files that say so.
     const isReviewed = top === 'memory' && (sub === 'facts' || sub === 'archive' || (parts.length === 2 && ['INDEX.md', '.gitignore', '.gitattributes'].includes(sub!)));
     return isReviewed && gitWouldSee(root, join(rein, top), gitignore, tracking);
   }
+  // A folder with a file of its own that leaves all of it out, as the logs have. git names only rein's `*` for it while
+  // that one is there, so it is read here.
+  const isLeftOut = (folder: string): boolean => existsSync(join(folder, '.gitignore')) && keepsOut(folder);
+  if (parts.slice(0, -1).some((_, at) => isLeftOut(join(rein, ...parts.slice(0, at + 1))))) return false;
   return gitWouldSee(root, path, gitignore, tracking);
 }
 

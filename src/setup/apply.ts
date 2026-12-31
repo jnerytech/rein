@@ -11,7 +11,7 @@ import { safeRead, writeFileAtomic } from '../fs-util.js';
 import { checkoutRoot } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
-import { gitWouldSee, inWorkTree, REIN_DIR, storageFile, type StorageMode } from '../storage.js';
+import { gitWouldSee, inWorkTree, othersRule, REIN_DIR, storageFile, type StorageMode } from '../storage.js';
 import { isProject, projectKeyDir, projectStorage, specsTracked } from '../project.js';
 import type { Message } from '../message.js';
 import { assertNoTeamRuns, planStorage, setSpecsMode, setStorage, type StorageMove, type StorageOptions, type StoragePlan } from '../project-storage.js';
@@ -85,6 +85,14 @@ function leftOutside(root: string, opts: Omit<StorageOptions, 'activeRuns'>): St
   }
 }
 
+/** A rule of another's that keeps from git what the plan asks git to see: said before the yes, since rein edits no such rule. */
+function refuseHidden(root: string, { gitTracked, specs }: SetupPlan): void {
+  const config = gitTracked === true ? othersRule(root, `${REIN_DIR}/config.json`) : '';
+  if (config) throw refused((texts) => texts.storage.ruleHides(config));
+  const spec = specs === true ? othersRule(root, `${REIN_DIR}/specs/SP-00-any.md`) : '';
+  if (spec) throw refused((texts) => `${texts.storage.specsIgnoredBy(spec)} ${texts.storage.nothingChanged}`);
+}
+
 /** Where the project's files go, when that is a change: nothing for what the project already has. */
 function storageOf({ storage: mode, gitTracked, specs }: SetupPlan, { cwd, env }: Place, { activeRuns, texts }: ApplyPorts) {
   const now = projectStorage(cwd, env);
@@ -96,14 +104,16 @@ function storageOf({ storage: mode, gitTracked, specs }: SetupPlan, { cwd, env }
     const left = mode === 'repo' && now.tracking ? leftOutside(now.root, opts) : undefined;
     if (!left?.moves.length && !left?.exposed.length) return { now, kept: left?.held ?? [] };
   }
-  const { moves, exposed, held, place } = planStorage(now.root, mode, { ...opts, activeRuns });
-  return { now, change: { mode, gitignore, moves, exposed }, filesIn: place.to, kept: held };
+  const { moves, exposed, held, place, showing } = planStorage(now.root, mode, { ...opts, activeRuns });
+  // `showsSpecs`: as the switch takes it, which a choice from before may make true though the specs are hidden today.
+  return { now, change: { mode, gitignore, moves, exposed }, filesIn: place.to, kept: held, showsSpecs: showing.specs };
 }
 
 /** Where the files are once the plan is applied, and the folder that is. */
 function placeOf({ root, key, filesIn, tracking }: ReturnType<typeof projectStorage>, to: StorageMode | undefined, gitignore: boolean | undefined, env: NodeJS.ProcessEnv): FilesPlace {
   if ((to ?? filesIn) !== 'repo') return { outcome: 'private', path: projectKeyDir(key, env) };
-  const isTracked = gitignore === undefined ? tracking : !gitignore;
+  // A rule of the person's own may keep it from git whatever rein's files say.
+  const isTracked = (gitignore === undefined ? tracking : !gitignore) && gitWouldSee(root, storageFile(root), gitignore, tracking);
   return { outcome: isTracked ? 'git' : 'hidden', path: join(root, REIN_DIR) };
 }
 
@@ -164,7 +174,8 @@ function teamPreview(name: string, filesIn: StorageMode | undefined, root: strin
 export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts): Preview | { reason: string } {
   const { cwd } = world;
   try {
-    const { now, change, filesIn, kept } = storageOf(plan, world, ports);
+    const { now, change, filesIn, kept, showsSpecs } = storageOf(plan, world, ports);
+    if (inWorkTree(now.root)) refuseHidden(now.root, plan);
     const tracked = specsTracked(now.root, world.env);
     const specs = plan.specs === tracked ? undefined : plan.specs;
     // A change of the specs alone stops at a running team as one of the storage does.
@@ -186,7 +197,7 @@ export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts
     // A copy into `.rein/` is judged by where the plan puts the project's files, not by where they are now.
     preview.bring = previewBring(plan.bring, world, change && ((to: string) => change.mode !== 'repo' || !isSeen(to)));
     if (plan.team) preview.team = teamPreview(plan.team.name, filesIn, now.root, world, isSeen);
-    return Object.assign(preview, sightOf(sightInput(preview, { tracking: now.tracking, specs: specs ?? tracked }, world)));
+    return Object.assign(preview, sightOf(sightInput(preview, { tracking: now.tracking, specs: specs ?? showsSpecs ?? tracked }, world)));
   } catch (err) {
     if (err instanceof RefusedError) return { reason: saidIn(err, ports.texts) };
     throw err;
@@ -232,12 +243,17 @@ export function applyPlan(preview: Preview, world: PlanWorld, ports: ApplyPorts,
   const left: SetupPlan = structuredClone(plan);
   const done: Applied = { written: [], storage: [] };
   const steps: { at: string; run: () => void }[] = [];
+  const forgetStorage = (): void => {
+    delete left.storage;
+    delete left.gitTracked;
+    delete left.specs;
+  };
   steps.push({
     at: storageFile(root),
     run: () => {
       if (storage) done.storage = setStorage(root, storage.mode, { activeRuns: ports.activeRuns, env, gitignore: storage.gitignore, share, specs: plan.specs, texts: ports.texts.storage });
-      delete left.storage;
-      delete left.gitTracked;
+      // The specs go only with `git: yes`: until they are written, a draft that is kept has all three.
+      if (preview.specs === undefined) forgetStorage();
     },
   });
   if (preview.specs !== undefined) {
@@ -245,7 +261,7 @@ export function applyPlan(preview: Preview, world: PlanWorld, ports: ApplyPorts,
       at: storageFile(root),
       run: () => {
         done.storage.push(...setSpecsMode(root, preview.specs ? 'tracked' : 'ignored', { activeRuns: ports.activeRuns, env, texts: ports.texts.storage }));
-        delete left.specs;
+        forgetStorage();
       },
     });
   }

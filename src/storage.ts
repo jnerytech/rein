@@ -196,7 +196,7 @@ export function gitWouldSee(root: string, file: string, gitignore: boolean | und
   if (git(root, '--literal-pathspecs', 'ls-files', '--', path)) return true;
   const ours = ignoreFileOf(root);
   // rein's file goes. A rule of another's that names the folder still hides it: one inside the folder does not answer for it.
-  if (gitignore === false && ours === 'rein') return !git(root, 'check-ignore', '--', REIN_DIR);
+  if (gitignore === false && ours === 'rein') return !git(root, 'check-ignore', '--', REIN_DIR) && !othersRule(root, path);
   if (ours === 'none' && (gitignore ?? !tracking)) return false;
   return !git(root, 'check-ignore', '--', path);
 }
@@ -217,6 +217,27 @@ function ruleFor(root: string, path: string): string {
   const run = runGit(root, ['check-ignore', '-v', '-z', '--no-index', '--stdin'], { input: `${path}\0` });
   const [file, line] = run.ok ? run.out.split('\0') : [];
   return file && line ? `${file}:${line}` : '';
+}
+
+/**
+ * The rule that still hides `path` once rein takes its own away, as `file:line`, or ''. A `.gitignore` of rein's in
+ * `.rein/` or in `.rein/specs/` goes with the change that asks; that of another folder, such as the logs', stays.
+ */
+export function othersRule(root: string, path: string): string {
+  const run = runGit(root, ['check-ignore', '-v', '-z', '--no-index', '--stdin'], { input: `${path}\0` });
+  const [file, line, pattern] = run.ok ? run.out.split('\0') : [];
+  if (!file || !line || pattern?.startsWith('!')) return '';
+  const isGoing = file === `${REIN_DIR}/.gitignore` || file === `${REIN_DIR}/specs/.gitignore`;
+  return isGoing && isReinsFile(join(root, file)) ? '' : `${file}:${line}`;
+}
+
+/** A file rein wrote and nobody changed the first line of. */
+function isReinsFile(file: string): boolean {
+  try {
+    return readRegular(file).toString('utf8').split('\n', 1)[0] === REIN_MARK;
+  } catch {
+    return false;
+  }
 }
 
 /**

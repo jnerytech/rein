@@ -127,6 +127,8 @@ export interface StoragePlan {
   held: { from: string; line: number }[];
   /** What `setStorage` is about to do, for a question before it does. */
   lines: string[];
+  /** What git was taken to see once it is done, which the lines above go by. */
+  showing: Showing;
 }
 
 
@@ -382,19 +384,21 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   else if (place.from === 'repo') source = 'repo';
   const asked: Switch = { root, key, mode, tracking, opts, env, t };
   if (source) placedMoves(found, asked, source, place.to);
-  const placed = found.moves.length;
+  const places = new Set(found.moves);
   const { stays, attributes } = selfIgnoredMoves(found, asked);
   const showing: Showing = { gitignore: opts.gitignore, tracking, specs: opts.specs ?? tracksSpecs(root, mode, env, key) };
   const values = secretValues(root, env);
   holdSecrets(found, root, showing, values);
   const { moves, exposed, held } = found;
+  // Counted here: a file that stays is no longer among the moves.
+  const placed = moves.filter((move) => places.has(move)).length;
   refuseShown(root, showing, values, t, moves);
   refuseTaken(root, moves, t);
   const lines = moves.length ? [t.toMove(moves.length, t.where[placed ? place.to : mode]), ...moves.map((move) => moveLine(root, move))] : [];
   if (stays.length) lines.push(t.staysWhileRunning(stays.join(', ')));
   lines.push(...privateLines(root, exposed, held, moves, t));
   if (attributes) lines.push(t.attributesStay(shown(root, attributes)));
-  return { from, mode, place, moves, placed, stays, exposed, held, attributes, lines };
+  return { from, mode, place, moves, placed, stays, exposed, held, attributes, lines, showing };
 }
 
 /** Names what stays outside because git would see it where it was to go. */
