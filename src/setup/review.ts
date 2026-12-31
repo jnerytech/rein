@@ -436,7 +436,7 @@ async function carryOut(preview: Preview, { share, isCommit }: Yes, raw: string,
   const committed = isCommit && !applied.stopped && commit && 'files' in commit ? await commitFiles(world, { files: [...new Set([...commit.files, ...moved])] }) : undefined;
   const keptLang = applied.stopped ? undefined : keepLang(preview.plan.conversation, world, ports);
   // With a file left out, the person still has the steps to commit it.
-  sayApplied(applied, world, ports, committed?.kind === 'done' && !committed.out.length, keptLang);
+  sayApplied(applied, world, ports, committed?.kind === 'done' && !committed.out.length && commit !== undefined && 'out' in commit && !commit.out.length, keptLang);
   if (committed) sayCommitted(committed, world, ports);
   return applied.stopped ? { kind: 'stopped' } : { kind: 'applied', plan: preview.plan };
 }

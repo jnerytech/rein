@@ -357,6 +357,18 @@ describe('what goes into the commit and what stays out', () => {
     expect(screens[0]).toContain('Stays out of the commit');
     expect(sh(at.cwd, 'status', '--porcelain', '-uall')).toContain(relative(at.cwd, target));
   });
+
+  it('says a personal line an all.md of theirs already has, and keeps the steps to commit it', async () => {
+    const at = world();
+    write(join(at.env.CLAUDE_CONFIG_DIR!, 'CLAUDE.md'), 'Answer briefly.\n');
+    prepareReinFolder(at);
+    write(join(at.cwd, '.rein', 'personas', 'en', 'all.md'), 'Ask someone@example.org.\n');
+    write(join(projectPrivateDir(at.cwd, at.env), 'personas', 'en', 'developer.md'), 'Run the tests.\n');
+    const bring = JSON.stringify({ kind: 'claude-md', name: 'CLAUDE.md', for: 'everyone', why: 'it is needed' });
+    const { screens, said } = await review(at, `plan: 1\nfiles: repo\ngit: yes\n=== bring ===\n${bring}\n`, ['commit', 'yes']);
+    expect(screens[0]).toContain('all.md, line 1: it has an e-mail address');
+    expect(said).toContain('git commit');
+  });
 });
 
 describe('the language rein keeps after a setup', () => {
