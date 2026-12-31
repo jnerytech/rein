@@ -16,6 +16,7 @@ import { tildePath } from '../file-place.js';
 import { plain } from '../fs-util.js';
 import type { Message } from '../message.js';
 import { matchLang } from '../lang.js';
+import { skillsNeedAsking } from '../memory/install.js';
 import { keepScreens, keptScreens, LANG_LABELS } from '../menu-language.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG, DEFAULT_TIER } from '../options.js';
@@ -374,8 +375,18 @@ function deleted(world: PlanWorld, raw: string | undefined, { show, texts }: Rev
   return { kind: isGone ? 'deleted' : 'later' };
 }
 
-/** The steps of a message without those that ask the person to commit what rein has just committed. */
-const committedSteps = (message: Message): Message => ({ ...message, next: message.next?.filter((step) => !step.commands.includes('git commit')) });
+/**
+ * A message of the storage once rein has made the commit: without what speaks of a commit still to come. The removal of
+ * what left the repository is not in that commit, so the person keeps the steps for it.
+ */
+function committedMessage(message: Message, t: MenuTexts['storage']): Message {
+  const isRemovalLeft = message.text?.includes(t.commitRemoval) === true;
+  return {
+    ...message,
+    text: message.text?.filter((line) => line !== t.gitSeesThem && line !== t.gitSeesThere),
+    next: message.next?.filter((step) => step.say !== t.undoBeforeCommit && step.say !== t.hideAgain && (isRemovalLeft || !step.commands.includes('git commit'))),
+  };
+}
 
 /** What was written, and what stopped it. */
 function sayApplied({ written, storage, stopped }: Applied, world: PlanWorld, { show, texts }: ReviewPorts, isCommitted: boolean, keptLang?: string): void {
@@ -384,7 +395,7 @@ function sayApplied({ written, storage, stopped }: Applied, world: PlanWorld, { 
   const stays = keptLang === undefined ? {} : { text: [t.screensStay(LANG_LABELS[keptLang]!)] };
   if (!stopped) show({ mark: 'done', title: t.done(basename(checkoutRoot(world.cwd))), rows, ...stays });
   // What `rein project store` says of the files it moved.
-  for (const message of storage) show(isCommitted ? committedSteps(message) : message);
+  for (const message of storage) show(isCommitted ? committedMessage(message, texts.storage) : message);
   if (!stopped) return;
   show({
     mark: 'failed',
@@ -438,6 +449,7 @@ async function carryOut(preview: Preview, { share, isCommit }: Yes, raw: string,
   // With a file left out, the person still has the steps to commit it.
   sayApplied(applied, world, ports, committed?.kind === 'done' && !committed.out.length && commit !== undefined && 'out' in commit && !commit.out.length, keptLang);
   if (committed) sayCommitted(committed, world, ports);
+  if (!applied.stopped && skillsNeedAsking(world.cwd, world.env)) sayMemorySkills(ports);
   return applied.stopped ? { kind: 'stopped' } : { kind: 'applied', plan: preview.plan };
 }
 
@@ -461,6 +473,12 @@ async function stopTeams({ stops, root }: Preview, ports: ReviewPorts, stopped: 
   const going = ports.activeRuns(root).filter((run) => stops.includes(run));
   if (going.length) ports.show({ mark: 'failed', title: ports.texts.setup.notStopped(going.join(', ')) });
   return !going.length;
+}
+
+/** A project set up in git gets `/remember` only when the person installs it (ADR 0026). */
+function sayMemorySkills({ show, texts }: ReviewPorts): void {
+  const t = texts.setup.memorySkills;
+  show({ mark: 'attention', title: t.title, next: [{ say: t.install, commands: ['rein memory install'] }] });
 }
 
 /** The answer that also commits, where rein makes a commit here. */

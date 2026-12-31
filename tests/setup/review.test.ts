@@ -130,7 +130,8 @@ describe('the review of a setup', () => {
     const { got, said } = await review(at, ['apply']);
     expect(got).toEqual({ kind: 'applied', plan });
     console.log(said.map((message) => messagesText([message])).join('\n=====\n'));
-    expect(said).toMatchObject([{ mark: 'done', title: 'The setup of shop is in place.' }, { mark: 'done' }]);
+    // The project is set up in git, so the last one says how /remember gets there.
+    expect(said).toMatchObject([{ mark: 'done', title: 'The setup of shop is in place.' }, { mark: 'done' }, { mark: 'attention', next: [{ commands: ['rein memory install'] }] }]);
     expect(read(contextPath(at, { name: 'all', layer: 'repo' }))).toBe('Tests: npm test\nNever run npm publish.\n');
     expect(read(join(at.cwd, '.rein', 'personas', 'en', 'maintainer.md'))).toBe(MAINTAINER);
     expect(JSON.parse(read(join(at.cwd, '.rein', 'teams', 'app-build.json')))).toEqual(plan.team!.def);

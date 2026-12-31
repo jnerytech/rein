@@ -1,4 +1,5 @@
 /** The commit a yes to a setup may make, and the team it stops first (ADR 0033, section 9). */
+import { SKILL_FILES } from '../../src/memory/install.js';
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -262,7 +263,7 @@ describe('a team that runs', () => {
     const at = world();
     const team = runs();
     const { screens, said } = await review(at, PLAN, [answer], team.ports);
-    expect(screens[0]).toContain('Stops shop-build first. Its conversations stay; to go on: rein team resume shop-build');
+    expect(screens[0]).toContain('Stops the team shop-build first. Its conversations stay; to go on: rein team resume shop-build');
     expect(team.stopped).toEqual([]);
     expect(said).not.toContain(resume);
   });
@@ -301,7 +302,7 @@ describe('a team that runs', () => {
     await review(at, PLAN, ['apply']);
     const team = runs();
     const { screens } = await review(at, `${PLAN}And closed on Sundays.\n`, ['apply'], team.ports);
-    expect(screens[0]).not.toContain('Stops shop-build');
+    expect(screens[0]).not.toContain('Stops the team');
     expect(team.stopped).toEqual([]);
     expect(readFileSync(contextPath(at, { layer: 'repo', name: 'all' }), 'utf8')).toContain('Sundays');
     expect(relative(at.cwd, contextPath(at, { layer: 'repo', name: 'all' }))).toBe(join('.rein', 'personas', 'en', 'all.md'));
@@ -317,6 +318,34 @@ describe('what the commit counts', () => {
     const { screens } = await review(at, PLAN, ['later']);
     expect(screens[0]).toContain('.rein/specs/one.md');
     expect(screens[0]).not.toContain('.rein/specs/.gitignore');
+  });
+});
+
+describe('what is said once the commit is made', () => {
+  // The files of a project kept outside, brought in: what a project of an older rein does.
+  const outside = (): PlanWorld => {
+    const at = world();
+    write(join(at.cwd, '.rein', 'config.json'), '{"storage":"external"}');
+    write(join(projectPrivateDir(at.cwd, at.env), 'personas', 'en', 'all.md'), 'Run the tests.\n');
+    return at;
+  };
+
+  it.each([
+    ['commit', false],
+    ['apply', true],
+  ])('with the answer %s, what speaks of a commit to come is there: %s', async (answer, isThere) => {
+    const { said } = await review(outside(), 'plan: 1\nfiles: repo\ngit: yes\n', [answer, 'yes']);
+    expect(said).toContain('moved');
+    for (const line of ['before you commit', 'the next commit takes']) expect(said.includes(line), line).toBe(isThere);
+  });
+
+  it('names what installs /remember where git would see it, and only there', async () => {
+    const install = 'rein memory install';
+    expect((await review(world(), PLAN, ['commit'])).said).toContain(install);
+    expect((await review(world(), PLAN.replace('git: yes', 'git: no').replace('specs: yes\n', ''), ['apply'])).said).not.toContain(install);
+    const has = world();
+    for (const [path] of SKILL_FILES) write(join(has.cwd, path), 'theirs\n');
+    expect((await review(has, PLAN, ['apply'])).said).not.toContain(install);
   });
 });
 

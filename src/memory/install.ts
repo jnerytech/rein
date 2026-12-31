@@ -411,6 +411,16 @@ function skippedByItself(root: string, own: string, hidden: boolean, source: str
   return isRemoved ? 'removed-in-git' : undefined;
 }
 
+/** As rein decides it for `.rein/`: with no `.gitignore` of its own yet, the one it is about to write hides the folder. */
+const isHidden = (root: string, tracking: boolean): boolean => ignoreState(root) !== 'tracked' || (!tracking && ignoreFileOf(root) === 'none');
+
+/** Whether a memory skill is missing where only `rein memory install` writes it: a start writes nothing that git would see. */
+export function skillsNeedAsking(cwd: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const { root, mode, tracking } = projectStorage(cwd, env);
+  if (!inWorkTree(root) || holdsUserSettings(root, env) || mode === 'external' || isHidden(root, tracking)) return false;
+  return SKILL_FILES.some(([path]) => !lstatSync(join(root, path), { throwIfNoEntry: false }));
+}
+
 /**
  * Writes rein's memory files in the repository of `cwd`. By itself, at a start, once for a project on this machine: what
  * is gone afterwards stays gone, and only the script in the private folder is brought up to date. `asked` is `rein memory install`: it writes whatever the records say, and moves the files
@@ -428,8 +438,7 @@ export function installMemory(
   if (holdsUserSettings(root, env)) return { skipped: 'user-folder' };
   if (mode === 'external') return { skipped: 'external' };
   const own = projectKeyDir(key, env);
-  // As rein decides it for `.rein/`: with no `.gitignore` of its own yet, the one it is about to write hides the folder.
-  const hidden = ignoreState(root) !== 'tracked' || (!tracking && ignoreFileOf(root) === 'none');
+  const hidden = isHidden(root, tracking);
   const skipped = asked ? undefined : skippedByItself(root, own, hidden, source);
   if (skipped) return { skipped };
   // Two sessions may start at once.
