@@ -4,7 +4,8 @@ import { commonEn, commonPt } from './common.js';
 export const restartEn = {
   restart: {
     nothing: 'Nothing waits for you. Open the lead again?',
-    again: 'Open the lead again? It loads the context files as they are now.',
+    again: 'Open the lead again? It loads the context files as they are now, so this starts on "Leave it closed".',
+    openLater: 'To open it later:',
     open: 'Open it again',
     openHint: 'same conversation',
     goOn: 'Go on as it is',
@@ -30,7 +31,8 @@ export const restartEn = {
 export const restartPt: typeof restartEn = {
   restart: {
     nothing: 'Nada espera por você. Abrir o líder de novo?',
-    again: 'Abrir o líder de novo? Ele carrega os arquivos de contexto como estão agora.',
+    again: 'Abrir o líder de novo? Ele carrega os arquivos de contexto como estão agora, por isso o padrão é "Deixar fechado".',
+    openLater: 'Para abrir depois:',
     open: 'Abrir de novo',
     openHint: 'mesma conversa',
     goOn: 'Seguir como está',

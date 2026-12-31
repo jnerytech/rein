@@ -121,13 +121,16 @@ novo com o que mudou, quando o turno da líder termina. O seu terminal sai da l�
   Sem ele, nada reinicia.
 
 Depois o rein fecha a líder, reinicia os membros ociosos cujo contexto mudou (e nomeia um ocupado, com o comando para
-depois) e abre a líder na mesma conversa. Quando nada espera, ele pergunta se abre a líder de novo ou segue como está. O
+depois) e abre a líder na mesma conversa. Quando nada espera, ele pergunta se abre a líder de novo ou segue como está, e
+o Enter abre de novo. O
 `rein team attach` pergunta o mesmo antes de tomar o terminal, quando algo espera; da memória, só as preferências que
 você não adiou nos últimos 14 dias. Um membro lê o que você guardou quando começar de novo. Outro terminal ligado à mesma líder diz
 que ela foi aberta de novo, e como voltar.
 
 Onde a líder roda num terminal comum, o `/restart` encerra a sessão e o `rein` que roda ali a abre de novo. Lá, um `/exit`
-sozinho também mostra uma configuração que espera, antes de encerrar.
+sozinho também mostra uma configuração que espera, antes de encerrar. Onde um arquivo alterado ficou sem um sim, o rein
+pergunta ali se abre a líder mesmo assim, já que ela carrega esse arquivo: o Enter a deixa fechada, e a tela dá o comando
+para abrir depois.
 
 Sem nenhum rein esperando neste terminal, o `/restart` não encerra nada e diz isso. É o caso depois de um `tmux attach`
 seu, ou quando você rodou o rein de dentro do tmux: saia com `/leave` e rode `rein team attach`. Se você tem um comando

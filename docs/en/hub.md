@@ -122,12 +122,14 @@ it again with what changed, once the lead's turn is over. Your terminal leaves t
 
 Then rein closes the lead, restarts the idle members whose context changed (it names a busy one, with the command for
 later) and opens the lead with the same conversation. When nothing waits, it asks whether to open the lead again or to go
-on as it is. `rein team attach` asks the same before it takes the terminal, when something waits; of the memory, only the
+on as it is, and Enter opens it again. `rein team attach` asks the same before it takes the terminal, when something waits; of the memory, only the
 preferences you did not put off in the last 14 days. A member reads what you kept when it next starts. Another terminal
 attached to the same lead says that it was opened again, and how to come back to it.
 
 Where the lead runs in a plain terminal, `/restart` ends the session and the `rein` that runs there opens it again. There
-a plain `/exit` also shows a setup that waits, before it ends.
+a plain `/exit` also shows a setup that waits, before it ends. Where a changed file got no yes, rein asks there whether
+to open the lead all the same, since it loads that file: Enter leaves it closed, and the screen gives the command to open
+it later.
 
 With no rein waiting in this terminal, `/restart` ends nothing and says so. That is so after a `tmux attach` of your own,
 or when you ran rein from inside tmux: leave with `/leave` and run `rein team attach`. If you have a command of your own
