@@ -11,7 +11,7 @@ import { basename, dirname, join, relative, resolve, sep, win32 } from 'node:pat
 import { type BringList, bringDir, guardDecision, isNamed, isSame, readBringList, type Thing } from './bring.js';
 import { claudeConfigDir, CONVERSATION_ID, transcriptFiles } from './claude-store.js';
 import { anchorSettings, managedMcpFile, managedSettingsFile, PATH_TOOLS } from './claude-settings.js';
-import { HARMLESS_SWITCHES, hasSecret, insideSession, isAccountVar, isModelVar, NETWORK_ENV, PROVIDER_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
+import { HARMLESS_SWITCHES, hasSecret, insideSession, isAccountVar, isModelVar, isSwitchOff, isSwitchOn, NETWORK_ENV, PROVIDER_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
 import { contextFolder } from './context.js';
 import { isUnder, tildePath, upFrom } from './file-place.js';
 import { type BrokenGuard, type Guards, guardsOf, NO_SAY, type OwnThing, variableNames, withoutReinPlugin } from './guards.js';
@@ -155,6 +155,9 @@ const RESTRICTS = new Map<string, (value: unknown) => boolean>([
   ['deniedMcpServers', Array.isArray],
   // A refusal of a repository's server stays one.
   ['disabledMcpjsonServers', Array.isArray],
+  // Claude Code's own `claude-artifacts` server (it reads, publishes and deletes the account's artifacts): off stays off, never on.
+  ['enableArtifact', (value) => value === false],
+  ['disableArtifact', (value) => value === true],
 ]);
 
 /** The lists of what a hook at an address may use, which only hold something back. */
@@ -173,6 +176,19 @@ function stopsSending(name: string, value: unknown): boolean {
   if (STOPS_SENDING_WHEN_ON.has(name)) return switchedOn({ env: { [name]: value } }, name);
   return STOPS_SENDING_WHEN_SET.has(name) && ['string', 'number', 'boolean'].includes(typeof value) && String(value) !== '';
 }
+
+/**
+ * Switches of Claude Code's that only turn one of its own features off (2.1.358's documentation), by the value that does so: they
+ * pass from any of the user's files, so an isolated session keeps off what the person turned off, and the switch never turns it on.
+ */
+const TURNS_OFF = new Map<string, (value: unknown) => boolean>([
+  // `claude-artifacts`, which reads, publishes and deletes the account's artifacts: off when the switch is on.
+  ['CLAUDE_CODE_DISABLE_ARTIFACT', isSwitchOn],
+  // The editor's `ide` server (runs code and reads diagnostics): its auto-connect off when the switch is false.
+  ['CLAUDE_CODE_AUTO_CONNECT_IDE', isSwitchOff],
+]);
+
+const turnsOff = (name: string, value: unknown): boolean => TURNS_OFF.get(name)?.(value) ?? false;
 
 /** The single values of `sandbox` whose stricter side is known, by their path below it (2.1.358's documentation). */
 const STRICT_SANDBOX = new Map<string, unknown>([
@@ -340,7 +356,7 @@ function sandboxOf(source: OwnFile, sandbox: Json, around: Around, leave: Leave)
 
 /** Whether a variable of a settings' `env` passes. */
 function passesVariable(source: OwnFile, name: string, value: unknown, around: Around): boolean {
-  if (stopsSending(name, value)) return true;
+  if (stopsSending(name, value) || turnsOff(name, value)) return true;
   if (source.from !== 'user' || !passesEnv(name)) return false;
   // The names of the models are not the way to them: there the repository's stand, as they do today.
   return !(isModelVar(name) || name === 'CLAUDE_CODE_SUBAGENT_MODEL') || userPasses(around, ['env', name], value);
