@@ -334,7 +334,9 @@ git, rein writes a few files of its memory there. Where git would see them, it w
 `rein memory install`. It asks nothing, also where nobody can answer, and says so, with the command that undoes it. It
 does this once for each project on a machine. rein only writes files: it never stages, commits or pushes them.
 
-The files are for `claude` opened without rein. rein's own sessions have the same from rein and need none of them.
+The script and its entry are for `claude` opened without rein: rein's own sessions load the facts by themselves. The two
+skills add the `/remember` and `/memory-curate` commands, in rein's sessions too. Where rein wrote no skill, as where git
+would see it, those commands are unknown until you run `rein memory install`.
 
 With no text after it, `/remember` shows at most three things from the conversation that are worth keeping and asks which
 to record; a copy that an older rein installed does this after you run `rein memory install`.
