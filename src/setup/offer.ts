@@ -35,12 +35,12 @@ export function waitingTexts(cwd: string, catalog: PersonaCatalog, texts: MenuTe
 }
 
 /** Shows the draft of the project of `cwd` when a person can answer; `none` with none. `keepTexts`: rein was told the language of `texts`. */
-export async function offerPlan({ cwd, catalog, texts, starts, changes, keepTexts }: { cwd: string; catalog: PersonaCatalog; texts: MenuTexts; starts: boolean; changes?: boolean; keepTexts?: boolean }): Promise<Reviewed> {
+export async function offerPlan({ cwd, catalog, texts, starts, changes, keepTexts, stop }: { cwd: string; catalog: PersonaCatalog; texts: MenuTexts; starts: boolean; changes?: boolean; keepTexts?: boolean; stop?: (run: string) => Promise<void> }): Promise<Reviewed> {
   const { env } = process;
   if (!canAnswer(env)) return { kind: 'none' };
   try {
     if (!hasPlan({ cwd, env })) return { kind: 'none' };
-    return await reviewPlan({ cwd, env, catalog }, { texts, keepTexts, starts, changes, activeRuns, ask: askOnScreen, show: showMessage });
+    return await reviewPlan({ cwd, env, catalog }, { texts, keepTexts, starts, changes, stop, activeRuns, ask: askOnScreen, show: showMessage });
   } catch (err) {
     // A link in the place of the draft, say: it is told, and stops no command.
     if (!(err instanceof RefusedError)) throw err;

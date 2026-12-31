@@ -27,7 +27,7 @@ import { checkSoloProject, isolate, launchCommand, noteRepoOnly, soloProfile } f
 import { exportForHub, withSoloHub } from './solo-hub.js';
 import { activeRuns } from './team/active-runs.js';
 import { findTeam } from './team/definition.js';
-import { carryOutChoice } from './team/index.js';
+import { carryOutChoice, stopTeam } from './team/index.js';
 import { textFromInput } from './team/note-command.js';
 import { setupSkillArgs } from './team/hub.js';
 import { hasTmux } from './team/tmux.js';
@@ -55,7 +55,7 @@ async function startPlanned({ team, single, lang: planned }: SetupPlan, bin: str
 
 /** Shows the setup that waits in this project, if one does. `go on`: the command does what it was asked for. */
 export async function openWaitingSetup(language: MenuLanguage, catalog: PersonaCatalog, bin: string, profile?: ProfileFlags): Promise<'go on' | 'done'> {
-  const reviewed = await offerPlan({ cwd: process.cwd(), catalog, texts: language.texts, keepTexts: language.given !== undefined, starts: true });
+  const reviewed = await offerPlan({ cwd: process.cwd(), catalog, texts: language.texts, keepTexts: language.given !== undefined, starts: true, stop: stopTeam });
   return (await finish(reviewed, bin, profile)) ? 'done' : 'go on';
 }
 
@@ -106,7 +106,7 @@ export async function openSetupSession(language: MenuLanguage, catalog: PersonaC
     const hooks = soloHooks(profile);
     const end = await runSession(bin, args, { ...hooks, env: { ...hooks.env, [SETUP_SESSION_ENV]: '1' } });
     if ('signal' in end || end.code !== 0) return endLike(end);
-    const reviewed = await offerPlan({ cwd: process.cwd(), catalog, texts, keepTexts: language.given !== undefined, starts: true, changes: true });
+    const reviewed = await offerPlan({ cwd: process.cwd(), catalog, texts, keepTexts: language.given !== undefined, starts: true, stop: stopTeam, changes: true });
     if (reviewed.kind === 'change') continue;
     if (reviewed.kind === 'none') showMessage({ title: texts.setup.noDraft });
     await finish(reviewed, bin, flags);
@@ -118,7 +118,7 @@ export async function openSetupSession(language: MenuLanguage, catalog: PersonaC
 export async function setupCommand(parsed: ActionOf<'setup'>, catalog: PersonaCatalog, bin: string): Promise<void> {
   const language = menuLanguage(parsed.lang);
   if (!parsed.argv.length && canAnswer()) {
-    const reviewed = await offerPlan({ cwd: process.cwd(), catalog, texts: language.texts, keepTexts: language.given !== undefined, starts: true });
+    const reviewed = await offerPlan({ cwd: process.cwd(), catalog, texts: language.texts, keepTexts: language.given !== undefined, starts: true, stop: stopTeam });
     if (reviewed.kind === 'none') showMessage({ title: language.texts.setup.waits });
     await finish(reviewed, bin);
     return;

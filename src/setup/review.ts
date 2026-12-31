@@ -18,6 +18,7 @@ import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG, DEFAULT_TIER } from '../options.js';
 import { resolveVariant } from '../personas.js';
 import { quoted, wrapped, type Part, type Question } from '../question-screen.js';
+import { saidIn } from '../say.js';
 import { shown } from '../project.js';
 import { whyNotIsolated } from '../isolation.js';
 import { repoOnlySession } from '../repo-only.js';
@@ -27,6 +28,7 @@ import { DEFAULT_DYNAMIC_MAX } from '../team/definition.js';
 import { escaped, hardChars, type Op, splitLines } from '../text-lines.js';
 import { type Applied, type ApplyPorts, applyPlan, changedSince, type PlannedFile, type Preview, previewPlan } from './apply.js';
 import type { Bringing } from './bring.js';
+import { type Committed, commitFiles } from './commit.js';
 import { deletePlan, type PlannedSession, type PlannedTeam, type PlanWorld, readPlan, type SetupPlan } from './plan.js';
 
 type Texts = MenuTexts['setup'];
@@ -178,9 +180,11 @@ function bringPower({ bring }: Preview, t: Texts, cwd: string): string[] {
 
 /** The most rows of named files and lines that the question itself holds: more would push its answers off a small terminal. */
 const MAX_NAMED_ROWS = 8;
+/** The rows a terminal gives the rest of the question and its answers, the commit's apart. */
+const QUESTION_ROWS = 16;
 
 /** What git gets, and what of it the person had better know of: each file and line by name. */
-function namedLines({ seen, kept, personal, outside }: Preview, texts: MenuTexts, cwd: string): string[] {
+function namedLines({ seen, kept, personal, outside, commit }: Preview, texts: MenuTexts, cwd: string): string[] {
   const t = texts.setup;
   const heldAt = ({ from, line }: Preview['kept'][number]): string => {
     const at = line ? `:${line}` : '';
@@ -193,14 +197,19 @@ function namedLines({ seen, kept, personal, outside }: Preview, texts: MenuTexts
     ...outside.same.map(({ name, lines: at, from }) => t.sameOutside(name, listOf(at, t.and), at.length > 1, from)),
     ...outside.unread.map((path) => t.outsideUnread(path)),
     ...(outside.hasTexts ? [t.otherWords] : []),
+    ...(commit && 'why' in commit ? [t.noCommit[commit.why]] : []),
+    ...(commit && 'out' in commit && commit.out.length ? [t.outOfCommit(commit.out.map((path) => pathOf(path, cwd)).join(', '))] : []),
   ];
   return lines.flatMap((line) => wrapped(`! ${line}`));
 }
 
-/** What the question says of the named lines: all of them, or that they are above. */
-function namedInQuestion(preview: Preview, texts: MenuTexts, cwd: string): { inBody: string[]; inQuestion: string[] } {
+/** What the question says of the named lines: all of them, or that they are above. `taken`: the rows of what gives power. */
+function namedInQuestion(preview: Preview, texts: MenuTexts, cwd: string, taken: number): { inBody: string[]; inQuestion: string[] } {
   const named = namedLines(preview, texts, cwd);
-  if (named.length <= MAX_NAMED_ROWS) return { inBody: [], inQuestion: named };
+  const answers = preview.commit && 'files' in preview.commit ? 2 : 0;
+  const room = (process.stderr.rows || 24) - QUESTION_ROWS - answers - taken;
+  // Two rows are what the short line takes.
+  if (named.length <= Math.max(2, Math.min(MAX_NAMED_ROWS, room))) return { inBody: [], inQuestion: named };
   return { inBody: ['', ...named], inQuestion: wrapped(`! ${texts.setup.namedAbove(preview.seen.length)}`) };
 }
 
@@ -208,10 +217,11 @@ const listOf = (numbers: readonly number[], and: string): string => (numbers.len
 
 /** What raises power or reach, whatever the model told the person before. */
 function powerLines(preview: Preview, texts: MenuTexts, world: PlanWorld): string[] {
-  const { plan, team, storage } = preview;
+  const { plan, team, storage, stops } = preview;
   const { cwd, catalog } = world;
   const t = texts.setup;
   const lines: string[] = [];
+  if (stops.length) lines.push(t.stops(stops.join(', '), stops.map((run) => `rein team resume ${run}`).join(', '), stops.length));
   const mode = plan.team?.def.permission ?? plan.single?.permission;
   const acts = mode && t.power[mode]?.(plan.team !== undefined);
   if (acts) lines.push(acts);
@@ -255,13 +265,14 @@ function personaScreen({ text, before, name }: PlannedFile, texts: MenuTexts): s
 function fileLines(file: PlannedFile, t: Texts, texts: MenuTexts, cwd: string): { lines: string[]; isFlagged: boolean } {
   const path = pathOf(file.path, cwd);
   const { ops } = checkText(file.before, file.text);
-  // All of a text that was private is new to who reads the repository.
-  const { findings } = checkText(file.isShared ? undefined : file.before, file.text);
+  // All of a text that was private, or that git does not have yet, is new to who reads the repository.
+  const isAllNew = file.isShared || file.isNewToGit;
+  const { findings } = checkText(isAllNew ? undefined : file.before, file.text);
   const flags = new Set(findings.flags.map((flag) => flag.n));
   const title = wrapped(file.isPersona ? t.maintainer : t.context(file.name));
   if (file.before !== undefined && !file.isShared && ops.every((op) => op.t === ' ')) return { lines: ['', ...title, ...wrapped(t.sameText(path))], isFlagged: false };
   const isNew = file.before === undefined;
-  const changes = file.isShared ? ops : shownOps(ops);
+  const changes = isAllNew ? ops : shownOps(ops);
   const rows = isNew ? splitLines(file.text).map((line, i) => ({ line: readable(line), at: i + 1 })) : changes.map((op) => changeRow(op));
   const marked = new Set(rows.flatMap(({ at }, i) => (at !== undefined && flags.has(at) ? [i + 1] : [])));
   return {
@@ -270,6 +281,7 @@ function fileLines(file: PlannedFile, t: Texts, texts: MenuTexts, cwd: string): 
       ...title,
       ...wrapped(isNew ? t.newFile(path) : t.changedFile(path)),
       ...(file.isShared ? wrapped(`! ${t.wasPrivate}`) : []),
+      ...(file.isNewToGit ? wrapped(`! ${t.notInGit}`) : []),
       ...quoted(rows.map(({ line }) => line).join('\n'), t.empties, marked),
       ...(file.isStale ? wrapped(t.stale) : []),
       ...(file.isPersona ? personaScreen(file, texts) : []),
@@ -282,7 +294,8 @@ function fileLines(file: PlannedFile, t: Texts, texts: MenuTexts, cwd: string): 
 function screenOf(preview: Preview, t: Texts, texts: MenuTexts, world: PlanWorld, isAgain: boolean): Part[] {
   const { cwd } = world;
   const files = preview.files.map((file) => fileLines(file, t, texts, cwd));
-  const named = namedInQuestion(preview, texts, cwd);
+  const powers = powerLines(preview, texts, world);
+  const named = namedInQuestion(preview, texts, cwd, powers.length);
   const project = basename(checkoutRoot(cwd));
   const lines = [
     ...wrapped(t.title(project)),
@@ -293,7 +306,7 @@ function screenOf(preview: Preview, t: Texts, texts: MenuTexts, world: PlanWorld
     ...(files.some((file) => file.isFlagged) ? ['', ...wrapped(t.flagged)] : []),
     ...named.inBody,
   ];
-  const power = [...powerLines(preview, texts, world), ...named.inQuestion];
+  const power = [...powers, ...named.inQuestion];
   return [
     ...(isAgain ? [...wrapped(`! ${t.changed}`), ''] : []),
     { lines, above: wrapped(t.above(project, lines.length)).join('\n') },
@@ -351,13 +364,16 @@ function deleted(world: PlanWorld, raw: string | undefined, { show, texts }: Rev
   return { kind: isGone ? 'deleted' : 'later' };
 }
 
+/** The steps of a message without those that ask the person to commit what rein has just committed. */
+const committedSteps = (message: Message): Message => ({ ...message, next: message.next?.filter((step) => !step.commands.includes('git commit')) });
+
 /** What was written, and what stopped it. */
-function sayApplied({ written, storage, stopped }: Applied, world: PlanWorld, { show, texts }: ReviewPorts): void {
+function sayApplied({ written, storage, stopped }: Applied, world: PlanWorld, { show, texts }: ReviewPorts, isCommitted: boolean): void {
   const t = texts.setup;
   const rows = written.map((path) => ({ cells: [pathOf(path, world.cwd)] }));
   if (!stopped) show({ mark: 'done', title: t.done(basename(checkoutRoot(world.cwd))), rows });
   // What `rein project store` says of the files it moved.
-  storage.forEach(show);
+  for (const message of storage) show(isCommitted ? committedSteps(message) : message);
   if (!stopped) return;
   show({
     mark: 'failed',
@@ -368,25 +384,78 @@ function sayApplied({ written, storage, stopped }: Applied, world: PlanWorld, { 
   });
 }
 
-/** Writes what was on the screen, and says what came of it. */
-function carryOut(preview: Preview, share: readonly string[], raw: string, world: PlanWorld, ports: ReviewPorts): Reviewed {
+/** What came of the commit the person chose. */
+function sayCommitted(done: Committed, { cwd }: PlanWorld, { show, texts }: ReviewPorts): void {
+  const t = texts.setup;
+  const left = done.out.map(({ path, why }) => t.leftOut[why](pathOf(path, cwd)));
+  if (done.kind === 'done') {
+    const added = done.added.length ? [t.hookAdded(done.added.map((path) => pathOf(path, cwd)).join(', '))] : [];
+    show({ mark: left.length || added.length ? 'attention' : 'done', title: t.committed(done.count, done.branch, done.hash), text: [...added, ...left] });
+    return;
+  }
+  if (done.kind === 'nothing') {
+    show({ mark: left.length ? 'attention' : 'done', title: t.nothingToCommit, text: left });
+    return;
+  }
+  const why = typeof done.why === 'string' ? splitLines(done.why).slice(-20).map(readable) : [t.noCommit[done.why.no]];
+  show({ mark: 'attention', title: t.notCommitted, text: [...(done.isSlow ? [t.tooSlow] : []), ...why, ...(done.lock ? [t.lockLeft(done.lock)] : []), ...left] });
+}
+
+/** Writes what was on the screen, commits it when that was chosen, and says what came of it. */
+async function carryOut(preview: Preview, { share, isCommit }: Yes, raw: string, world: PlanWorld, ports: ReviewPorts): Promise<Reviewed> {
   const applied = applyPlan(preview, world, ports, share);
   // Before it is said, so that a stop in between does not offer again what is done.
   if (!applied.stopped) deletePlan(world, raw);
-  sayApplied(applied, world, ports);
+  const { commit } = preview;
+  // After everything is written and before a team starts: its members work from the last commit.
+  const committed = isCommit && !applied.stopped && commit && 'files' in commit ? await commitFiles(world, commit) : undefined;
+  sayApplied(applied, world, ports, committed?.kind === 'done');
+  if (committed) sayCommitted(committed, world, ports);
   return applied.stopped ? { kind: 'stopped' } : { kind: 'applied', plan: preview.plan };
 }
 
+/** What the person said yes to, beside the plan. */
+interface Yes {
+  share: readonly string[];
+  isCommit: boolean;
+}
+
+/** Stops the teams the screen named; false when one of them goes on. `stopped` gets those that were told to. */
+async function stopTeams({ stops, root }: Preview, ports: ReviewPorts, stopped: string[]): Promise<boolean> {
+  for (const run of stops) {
+    // Said from here on: a stop that fails halfway may have closed sessions.
+    stopped.push(run);
+    try {
+      await ports.stop!(run);
+    } catch (err) {
+      ports.show({ mark: 'attention', title: saidIn(err, ports.texts) });
+    }
+  }
+  const going = ports.activeRuns(root).filter((run) => stops.includes(run));
+  if (going.length) ports.show({ mark: 'failed', title: ports.texts.setup.notStopped(going.join(', ')) });
+  return !going.length;
+}
+
+/** The answer that also commits, where rein makes a commit here. */
+function commitOption({ plan, commit }: Preview, t: Texts, starts: boolean): { value: 'commit'; label: string }[] {
+  if (!commit || !('files' in commit)) return [];
+  let then: 'team' | 'session' | undefined;
+  if (starts && plan.team) then = 'team';
+  else if (starts && plan.single) then = 'session';
+  return [{ value: 'commit', label: t.applyCommit(commit.files.length, commit.branch, then) }];
+}
+
 /** Asks about a plan that can be applied. `changed`: what is there is no longer what the person saw. */
-async function askPlan(preview: Preview, raw: string, isAgain: boolean, world: PlanWorld, ports: ReviewPorts): Promise<Reviewed | { changed: ReturnType<typeof previewPlan> }> {
+async function askPlan(preview: Preview, raw: string, isAgain: boolean, world: PlanWorld, ports: ReviewPorts, stopped: string[]): Promise<Reviewed | { changed: ReturnType<typeof previewPlan> }> {
   const { texts, starts, changes } = ports;
   const t = texts.setup;
   const { plan } = preview;
-  const answer = await ports.ask<'apply' | 'change' | 'delete' | 'later'>({
+  const answer = await ports.ask<'apply' | 'commit' | 'change' | 'delete' | 'later'>({
     about: 'setup',
     parts: screenOf(preview, t, texts, world, isAgain),
     options: [
       { value: 'apply', label: applyLabel(plan, t, starts) },
+      ...commitOption(preview, t, starts),
       ...(changes ? [{ value: 'change' as const, label: t.change }] : []),
       { value: 'delete', label: t.delete },
       { value: 'later', label: t.later, hint: t.laterHint },
@@ -396,13 +465,15 @@ async function askPlan(preview: Preview, raw: string, isAgain: boolean, world: P
   });
   if (answer === 'delete') return deleted(world, raw, ports);
   if (answer === 'change') return { kind: 'change' };
-  if (answer !== 'apply') return { kind: answer === 'cancel' ? 'cancel' : 'later' };
+  if (answer !== 'apply' && answer !== 'commit') return { kind: answer === 'cancel' ? 'cancel' : 'later' };
   const share = await askShare(preview, t, world.cwd, ports);
   if (!Array.isArray(share)) return { kind: share };
+  // Only now: nothing stops for a setup that is left for later.
+  if (!(await stopTeams(preview, ports, stopped))) return { kind: 'stopped' };
   // The yes was to what was on the screen.
   const now = previewPlan(plan, world, ports);
   if ('reason' in now || changedSince(preview, now)) return { changed: now };
-  return carryOut(preview, share, raw, world, ports);
+  return carryOut(preview, { share, isCommit: answer === 'commit' }, raw, world, ports);
 }
 
 /** Shows the draft of this project, takes the person's answer and carries it out. */
@@ -416,12 +487,18 @@ export async function reviewPlan(world: PlanWorld, given: ReviewPorts): Promise<
   const project = basename(checkoutRoot(world.cwd));
   if ('problems' in draft) return askUnusable(wrapped(t.invalid(project)), draft.raw, world, ports);
   let preview = previewPlan(draft.plan, world, ports);
-  for (let round = 0; round < ROUNDS; round++) {
-    if ('reason' in preview) return askUnusable([...wrapped(t.blocked(project)), ...wrapped(preview.reason)], draft.raw, world, ports);
-    const answered = await askPlan(preview, draft.raw, round > 0, world, ports);
-    if (!('changed' in answered)) return answered;
-    preview = answered.changed;
+  const stopped: string[] = [];
+  try {
+    for (let round = 0; round < ROUNDS; round++) {
+      if ('reason' in preview) return await askUnusable([...wrapped(t.blocked(project)), ...wrapped(preview.reason)], draft.raw, world, ports);
+      const answered = await askPlan(preview, draft.raw, round > 0, world, ports, stopped);
+      if (!('changed' in answered)) return answered;
+      preview = answered.changed;
+    }
+    ports.show({ mark: 'attention', title: t.changedAgain });
+    return { kind: 'later' };
+  } finally {
+    // Whatever came of the yes, and also when the person leaves the screen that comes back.
+    for (const run of stopped) ports.show({ mark: 'attention', title: t.resume(run) });
   }
-  ports.show({ mark: 'attention', title: t.changedAgain });
-  return { kind: 'later' };
 }

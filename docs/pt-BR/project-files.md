@@ -107,6 +107,30 @@ também diz:
 
 Arquivos privados já deixados fora de um projeto que está no git são perguntados de novo.
 
+### O commit
+
+Onde o git vai ver arquivos, uma segunda resposta também os commita no branch em checkout: "Aplicar, commitar estes 4
+arquivos no main e iniciar a equipe". É um commit seu, com os seus hooks e a sua assinatura (`--no-verify` nunca é
+passado), e a mensagem "Set up rein for this project". O rein nunca faz push.
+
+- Ele leva os arquivos que a tela cita, pelo nome, e as cópias que o plano traz para todos. O que você tinha preparado
+  (staged) continua preparado e fora dele.
+- Um arquivo citado que o git rastreia e que já tinha mudanças suas não commitadas fica de fora, e a tela diz. Também
+  fica o que ganhou uma chave ou um valor do `.env` depois de você ler a tela.
+- Um arquivo de instruções que o git ainda não tem, e que o plano reescreve, aparece inteiro.
+- O rein não faz commit sem branch em checkout, durante um merge ou um rebase, sem nome ou e-mail configurados no git, com
+  um `.env` que ele não consegue ler, ou a partir de um worktree. A tela diz qual é o caso.
+- Ele vem depois de tudo escrito e antes de a equipe iniciar, cujos membros trabalham a partir do último commit. Se o git
+  recusar, os arquivos continuam escritos, o índice volta como estava, você vê o motivo do git e o início segue. O git tem
+  dois minutos.
+
+### Uma equipe rodando
+
+Para mudar onde os arquivos ficam, nenhuma equipe do projeto pode estar rodando. A partir do `rein` ou do `rein setup` a
+tela diz "Antes, para app-build", e o rein a para, como o `rein team stop` faz, só depois do seu sim. As conversas dela
+ficam: o rein diz a linha `rein team resume` para continuar. "Decidir depois" não para nada. Num `/restart` ou num
+`rein team resume`, uma equipe rodando que esteja no caminho é dita, e nada é parado.
+
 ## Escolhendo o modo
 
 É a chave `storage` do `.rein/config.json`: `"repo"` ou `"external"`. A falta do

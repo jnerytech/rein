@@ -27,7 +27,9 @@ function world(): PlanWorld {
   const cwd = join(base, 'shop');
   write(join(cwd, 'README.md'), 'shop\n');
   sh(cwd, 'init', '-q', '-b', 'main');
-  return { cwd, catalog, env: { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), CLAUDE_CONFIG_DIR: join(base, 'claude'), HOME: base } };
+  sh(cwd, 'config', 'user.name', 't');
+  sh(cwd, 'config', 'user.email', 't@t');
+  return { cwd, catalog, env: { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), CLAUDE_CONFIG_DIR: join(base, 'claude'), HOME: base, PATH: process.env.PATH } };
 }
 
 const TEAM = 'plan: 1\nkind: team\nname: app-build\nlanguage: pt-BR\nfiles: repo\ngit: yes\nmembers: developer, reviewer\nrecruit: yes\nmax: 6\ntier: medium\npermission: yolo\nworktrees: yes\n';
@@ -102,7 +104,7 @@ describe('the review of a setup', () => {
     const [{ lines, labels, first }] = screens as [(typeof screens)[number]];
     const all = lines.join('\n');
     expect(first).toBe('later');
-    expect(labels).toEqual(['Apply it and start the team', 'Delete it', 'Decide later']);
+    expect(labels).toEqual(['Apply it and start the team', expect.stringMatching(/^Apply it, commit these \d files on main, and start the team$/), 'Delete it', 'Decide later']);
     expect(all).toContain('A Claude session left a setup for shop. Nothing has changed yet.');
     expect(all).toMatch(/Team +app-build: developer, reviewer/);
     expect(all).toMatch(/Language +Português \(Brasil\)/);
@@ -281,7 +283,7 @@ describe('the review of a setup', () => {
     const at = world();
     draft(at, WHOLE);
     const seen = await review(at, ['change'], { changes: true });
-    expect(seen.screens[0]!.labels).toEqual([t.applyTeam, t.change, t.delete, t.later]);
+    expect(seen.screens[0]!.labels).toEqual([t.applyTeam, expect.stringContaining('commit'), t.change, t.delete, t.later]);
     expect(seen.got).toEqual({ kind: 'change' });
     expect(existsSync(draftFile(at))).toBe(true);
   });

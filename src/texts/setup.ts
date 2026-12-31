@@ -99,6 +99,36 @@ export const setupEn = {
     moves: (count: number): string => `${count} ${count === 1 ? 'file' : 'files'} of the project ${count === 1 ? 'moves' : 'move'} to the new place.`,
     question: 'What do you want to do?',
     applyTeam: 'Apply it and start the team',
+    applyCommit: (count: number, branch: string, then: 'team' | 'session' | undefined): string => {
+      const commit = count === 1 ? `commit this file on ${branch}` : `commit these ${count} files on ${branch}`;
+      if (then === undefined) return `Apply it and ${commit}`;
+      return `Apply it, ${commit}, and ${then === 'team' ? 'start the team' : 'open the session'}`;
+    },
+    noCommit: {
+      worktree: 'rein makes no commit from a worktree, since the project\'s files are in the main checkout.',
+      detached: 'rein makes no commit here: no branch is checked out.',
+      busy: 'rein makes no commit here: a merge, a rebase or another step of git is under way.',
+      identity: 'rein makes no commit here: git has no name or e-mail for you.',
+      env: 'rein makes no commit here: it cannot read the .env, so it cannot look for its values.',
+      changes: 'rein makes no commit: each of these files has changes of yours that are not committed yet.',
+    },
+    outOfCommit: (paths: string): string => `Stays out of the commit, with changes of yours that are not committed yet: ${paths}`,
+    stops: (names: string, resume: string, count: number): string => `Stops ${names} first. ${count === 1 ? 'Its' : 'Their'} conversations stay; to go on: ${resume}`,
+    resume: (run: string): string => `To go on with ${run}: rein team resume ${run}`,
+    notStopped: (names: string): string => `${names} did not stop, so nothing was written. The setup waits.`,
+    committed: (count: number, branch: string, hash: string): string => `Committed ${count} ${count === 1 ? 'file' : 'files'} on ${branch} (${hash}). Nothing was pushed.`,
+    hookAdded: (paths: string): string => `A hook of yours added to the commit: ${paths}`,
+    leftOut: {
+      secret: (path: string): string => `Not in the commit, since it now holds a key or a value of .env: ${path}`,
+      link: (path: string): string => `Not in the commit, since it is a link or not a file: ${path}`,
+      text: (path: string): string => `Not in the commit, since rein cannot read it as text to check it: ${path}`,
+      ignored: (path: string): string => `Not in the commit, since git ignores it: ${path}`,
+    },
+    nothingToCommit: 'There was nothing to commit.',
+    notCommitted: 'rein made no commit. The files are written.',
+    tooSlow: 'git did not finish in two minutes, so rein ended it.',
+    lockLeft: (path: string): string => `git left the lock ${path}. Remove it once no git command runs here.`,
+    notInGit: 'git does not have this file yet, so all of it is shown.',
     applySession: 'Apply it and open the session',
     apply: 'Apply it',
     change: 'Change it with Claude',
@@ -232,6 +262,36 @@ export const setupPt: typeof setupEn = {
     moves: (count) => `${count} ${count === 1 ? 'arquivo' : 'arquivos'} do projeto ${count === 1 ? 'muda' : 'mudam'} para o novo lugar.`,
     question: 'O que você quer fazer?',
     applyTeam: 'Aplicar e iniciar a equipe',
+    applyCommit: (count, branch, then) => {
+      const commit = count === 1 ? `commitar este arquivo no ${branch}` : `commitar estes ${count} arquivos no ${branch}`;
+      if (then === undefined) return `Aplicar e ${commit}`;
+      return `Aplicar, ${commit} e ${then === 'team' ? 'iniciar a equipe' : 'abrir a sessão'}`;
+    },
+    noCommit: {
+      worktree: 'O rein não faz commit a partir de um worktree, porque os arquivos do projeto ficam no checkout principal.',
+      detached: 'O rein não faz commit aqui: nenhum branch está em checkout.',
+      busy: 'O rein não faz commit aqui: há um merge, um rebase ou outro passo do git em andamento.',
+      identity: 'O rein não faz commit aqui: o git não tem nome ou e-mail seus.',
+      env: 'O rein não faz commit aqui: não consegue ler o .env, então não tem como procurar os valores dele.',
+      changes: 'O rein não faz commit: cada um destes arquivos tem mudanças suas ainda não commitadas.',
+    },
+    outOfCommit: (paths) => `Ficam fora do commit, com mudanças suas ainda não commitadas: ${paths}`,
+    stops: (names, resume, count) => `Antes, para ${names}. ${count === 1 ? 'As conversas dela ficam' : 'As conversas delas ficam'}; para continuar: ${resume}`,
+    resume: (run) => `Para continuar com ${run}: rein team resume ${run}`,
+    notStopped: (names) => `${names} não parou, então nada foi escrito. A configuração fica esperando.`,
+    committed: (count, branch, hash) => `${count} ${count === 1 ? 'arquivo commitado' : 'arquivos commitados'} no ${branch} (${hash}). Nada foi enviado (push).`,
+    hookAdded: (paths) => `Um hook seu acrescentou ao commit: ${paths}`,
+    leftOut: {
+      secret: (path) => `Fora do commit, porque agora tem uma chave ou um valor do .env: ${path}`,
+      link: (path) => `Fora do commit, porque é um link ou não é um arquivo: ${path}`,
+      text: (path) => `Fora do commit, porque o rein não consegue lê-lo como texto para conferir: ${path}`,
+      ignored: (path) => `Fora do commit, porque o git o ignora: ${path}`,
+    },
+    nothingToCommit: 'Não havia nada para commitar.',
+    notCommitted: 'O rein não fez o commit. Os arquivos estão escritos.',
+    tooSlow: 'O git não terminou em dois minutos, então o rein o encerrou.',
+    lockLeft: (path) => `O git deixou a trava ${path}. Apague-a quando nenhum comando git estiver rodando aqui.`,
+    notInGit: 'O git ainda não tem este arquivo, então ele aparece inteiro.',
     applySession: 'Aplicar e abrir a sessão',
     apply: 'Aplicar',
     change: 'Mudar com o Claude',

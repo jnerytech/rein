@@ -30,7 +30,7 @@ function world(isRepository = true): PlanWorld {
     sh(cwd, 'add', 'README.md');
     sh(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'start');
   }
-  return { cwd, catalog, env: { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), CLAUDE_CONFIG_DIR: join(base, 'claude'), HOME: base } };
+  return { cwd, catalog, env: { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), CLAUDE_CONFIG_DIR: join(base, 'claude'), HOME: base, PATH: process.env.PATH } };
 }
 
 const planOf = (text: string, at: PlanWorld): SetupPlan => {

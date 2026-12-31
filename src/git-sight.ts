@@ -52,7 +52,8 @@ export function seenAfter(root: string, path: string, { gitignore, tracking, spe
   // The members' worktrees and the runs leave themselves out, and rein's own `.gitignore` goes when `.rein/` is shown.
   if (top === 'worktrees' || top === 'runs' || (parts.length === 1 && top === '.gitignore')) return false;
   if ((SELF_IGNORED_FOLDERS as readonly string[]).includes(top!) && keepsOut(join(rein, top!))) {
-    if (top === 'specs') return specs && !othersRule(root, path);
+    // The folder's own `.gitignore` goes when the specs are shown.
+    if (top === 'specs') return specs && !(parts.length === 2 && sub === '.gitignore') && !othersRule(root, path);
     // The reviewed facts are the one other part git sees, where it sees `.rein/` (ADR 0026, section 1), with the files that say so.
     const isReviewed = top === 'memory' && (sub === 'facts' || sub === 'archive' || (parts.length === 2 && ['INDEX.md', '.gitignore', '.gitattributes'].includes(sub!)));
     return isReviewed && gitWouldSee(root, join(rein, top), gitignore, tracking);

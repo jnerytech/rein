@@ -34,6 +34,8 @@ interface SightInput {
   env: NodeJS.ProcessEnv;
   showing: Showing;
   written: readonly Written[];
+  /** The copies brought for everyone: checked and named, what is personal in them being said with them. */
+  copies: readonly { path: string; text: string }[];
   moves: readonly StorageMove[];
   /** Private files the person is asked about: their lines with something personal are said before the yes. */
   offered: readonly StorageMove[];
@@ -45,12 +47,12 @@ const textOf = (path: string): string => {
 };
 
 /** Refused, naming each file and line and never a value, when a file git would see holds a key or a value of `.env`. */
-export function sightOf({ root, env, showing, written, moves, offered }: SightInput): Sight {
+export function sightOf({ root, env, showing, written, copies, moves, offered }: SightInput): Sight {
   const values = secretValues(root, env);
   const rein = join(root, REIN_DIR);
   const moved = new Set(moves.map((move) => move.from));
   // What becomes visible where it is, and is not written over by the plan: the new text is what is read then.
-  const rewritten = new Set(written.map((file) => file.path));
+  const rewritten = new Set([...written, ...copies].map((file) => file.path));
   const already = newlySeen(root, showing).filter((file) => !moved.has(file) && !rewritten.has(file));
   const arriving = moves.filter((move) => move.to.startsWith(rein) && !rewritten.has(move.to) && seenAfter(root, move.to, showing));
   const read = [
@@ -58,7 +60,8 @@ export function sightOf({ root, env, showing, written, moves, offered }: SightIn
     ...arriving.map((move) => ({ path: move.to, text: () => textOf(move.from), line: () => secretLineOf(move.from, values) })),
     ...already.map((path) => ({ path, text: () => textOf(path), line: () => secretLineOf(path, values) })),
   ];
-  const secrets = read.flatMap(({ path, line }) => {
+  const copied = copies.map(({ path, text }) => ({ path, line: () => secretLine(text, values) }));
+  const secrets = [...read, ...copied].flatMap(({ path, line }) => {
     const at = line();
     if (at === undefined) return [];
     const where = at ? `:${at}` : '';
@@ -70,5 +73,5 @@ export function sightOf({ root, env, showing, written, moves, offered }: SightIn
   const personal = [...read, ...asked].flatMap(({ path, text }) => personalLines(text(), who!).map((one) => ({ path, ...one })));
   // What rein writes of its own on the way there, which git sees as well.
   const own = moves.length || showing.gitignore === false ? memoryToCome(root, showing, moves.map((move) => move.to)) : [];
-  return { seen: [...new Set([...read.map(({ path }) => path), ...own])], personal };
+  return { seen: [...new Set([...read, ...copied].map(({ path }) => path).concat(own))], personal };
 }

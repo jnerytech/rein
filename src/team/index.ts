@@ -215,7 +215,8 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
 }
 
 /** `rein team stop`. */
-async function stop(id: string | undefined): Promise<void> {
+/** `rein team stop`, and what a setup runs after the person's yes to stop a team (ADR 0033, section 9). */
+export async function stopTeam(id: string | undefined): Promise<void> {
   const run = await pickRun(id, 'rein team stop');
   // Twice: a server nobody keeps goes before its worktree is looked at, and a stopped keeper is given time to end its own.
   await endLeftoverServers(run, run.members);
@@ -472,7 +473,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       showStatus(args);
       return;
     case 'stop':
-      await stop(args.run);
+      await stopTeam(args.run);
       return;
     case 'resume':
       await resumeCommand(args);

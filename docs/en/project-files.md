@@ -107,6 +107,30 @@ visible. It also says:
 
 Private files already left outside a project that is in git are asked about again.
 
+### The commit
+
+Where git will see files, a second answer also commits them on the branch that is checked out: "Apply it, commit these 4
+files on main, and start the team". It is a commit of yours, with your hooks and your signature (`--no-verify` is never
+passed), and the message "Set up rein for this project". rein never pushes.
+
+- It has the files the screen names, by name, and the copies the plan brings for everyone. What you had staged stays
+  staged and out of it.
+- A named file that git tracks and that already had changes of yours not committed stays out, and the screen says so. So
+  does one that got a key or a value of `.env` after you read the screen.
+- A file of instructions that git does not have yet, and that the plan rewrites, is shown whole.
+- rein makes no commit with no branch checked out, during a merge or a rebase, with no name or e-mail set in git, with a
+  `.env` it cannot read, or from a worktree. The screen says which.
+- It comes after everything is written and before the team starts, whose members work from the last commit. If git
+  refuses it, the files stay written, the index is left as it was, you see git's reason, and the start goes on. git has
+  two minutes.
+
+### A team that is running
+
+To change where the files are, no team of the project can be running. From `rein` or `rein setup` the screen says
+"Stops app-build first", and rein stops it, as `rein team stop` does, only after your yes. Its conversations stay: rein
+says the `rein team resume` line to go on with it. "Decide later" stops nothing. In a `/restart` or a
+`rein team resume`, a running team that stands in the way is said, and nothing is stopped.
+
 ## Choosing the mode
 
 It is the `storage` key of `.rein/config.json`: `"repo"` or `"external"`. A missing

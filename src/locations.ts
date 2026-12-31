@@ -139,16 +139,22 @@ export function pathNamedInFull(path: string, platform: NodeJS.Platform = OS_PLA
  * call that writes files and needs their content, made only where the user chose to start something.
  */
 export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; input?: string; timeout?: number; index?: string; fetch?: boolean } = {}): GitResult {
+  const command = gitCommand(cwd, args, opts);
+  if (command === undefined) return { ok: false, status: null, out: '', err: 'git was not found in a folder that PATH names in full' };
+  const run = spawnSync(command.program, command.args, { encoding: 'utf8', env: command.env, input: opts.input, maxBuffer: 1 << 26, timeout: opts.timeout ?? timeLeft(), killSignal: 'SIGKILL' });
+  ended(run.error);
+  return { ok: run.status === 0, status: run.status, out: run.stdout ?? '', err: (run.stderr || run.error?.message || '').trim() };
+}
+
+/** What `runGit` runs for `git -C <cwd> <args>`, for a caller that has to end it another way; undefined when git is not found. */
+export function gitCommand(cwd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; index?: string; fetch?: boolean } = {}): { program: string; args: string[]; env: NodeJS.ProcessEnv } | undefined {
   const env: NodeJS.ProcessEnv = { ...(opts.env ?? process.env), ...(opts.fetch ? {} : GIT_NO_FETCH) };
   dropGitRepositoryEnv(env);
   // Windows spells it `Path`, so the name is matched however it is written (as `pathFolders` does).
   for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH' && env[key] !== undefined) env[key] = pathNamedInFull(env[key]);
   if (opts.index !== undefined) env.GIT_INDEX_FILE = opts.index;
   const program = programPath('git', env);
-  if (program === undefined) return { ok: false, status: null, out: '', err: 'git was not found in a folder that PATH names in full' };
-  const run = spawnSync(program, [...GIT_NO_PROGRAMS, '-C', cwd, ...args], { encoding: 'utf8', env, input: opts.input, maxBuffer: 1 << 26, timeout: opts.timeout ?? timeLeft(), killSignal: 'SIGKILL' });
-  ended(run.error);
-  return { ok: run.status === 0, status: run.status, out: run.stdout ?? '', err: (run.stderr || run.error?.message || '').trim() };
+  return program === undefined ? undefined : { program, args: [...GIT_NO_PROGRAMS, '-C', cwd, ...args], env };
 }
 
 /** `line` without the spaces at its end. A loop: a pattern for this takes quadratic time on a long run of spaces. */

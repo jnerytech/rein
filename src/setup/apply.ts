@@ -4,11 +4,11 @@
  * function that writes it for the other commands.
  */
 import { existsSync, lstatSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { markContextSeen, prepareContextFile } from '../context-command.js';
 import { RefusedError } from '../errors.js';
 import { safeRead, writeFileAtomic } from '../fs-util.js';
-import { checkoutRoot } from '../locations.js';
+import { checkoutRoot, runGit } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import { gitWouldSee, inWorkTree, othersRule, REIN_DIR, storageFile, type StorageMode } from '../storage.js';
@@ -19,11 +19,15 @@ import { refused, saidIn } from '../say.js';
 import { contextText } from '../shared/context-digest.js';
 import { defaultTeamSource, projectTeamDir, saveTeam, type TeamSource, userTeamDir } from '../team/definition.js';
 import { applyBring, type BringPreview, previewBring } from './bring.js';
+import { type CommitPlan, commitPlan } from './commit.js';
 import { type Outside, outsideOf } from './outside.js';
 import { type Sight, sightOf } from './sight.js';
 import { contextPath, hashOf, layerOf, MAINTAINER, maintainerPath, type PlannedContext, type PlannedText, type PlanWorld, presentText, savePlan, type SetupPlan } from './plan.js';
 
 type Place = Pick<PlanWorld, 'cwd' | 'env'>;
+
+/** The most rein reads of a file it copies, to check it. */
+const MAX_COPIED_BYTES = 4 * 1024 * 1024;
 
 /** A file of instructions, or the maintainer, that the plan writes. */
 export interface PlannedFile {
@@ -41,6 +45,8 @@ export interface PlannedFile {
   isShared: boolean;
   /** git would see it. */
   isSeen: boolean;
+  /** git would see it and does not have it yet, though it is there: all of it is new to the repository. */
+  isNewToGit: boolean;
 }
 
 /** Where the files of the project are once the plan is applied: in git, in `.rein/` hidden from git, or outside the project. */
@@ -59,6 +65,10 @@ export interface Preview extends Sight {
   specs?: boolean;
   /** What of the texts git will see is in one from outside the project. */
   outside: Outside;
+  /** The commit a yes may also make. */
+  commit?: CommitPlan;
+  /** The teams running here that the yes stops first, to change where the files are. */
+  stops: string[];
   root: string;
   storage?: { mode: StorageMode; gitignore: boolean | undefined; moves: readonly StorageMove[]; exposed: readonly StorageMove[]; path: string; isSeen: boolean };
   files: PlannedFile[];
@@ -72,6 +82,8 @@ export interface Preview extends Sight {
 export interface ApplyPorts {
   activeRuns: (root: string) => string[];
   texts: MenuTexts;
+  /** Stops a team, as `rein team stop` does; where it is not given, a running team stands in the way of the plan. */
+  stop?: (run: string) => Promise<void>;
 }
 
 /** Whether a project that is in git has files left outside, which a plan that says so again asks about once more. */
@@ -137,12 +149,14 @@ function teamOf(name: string, filesIn: StorageMode | undefined, root: string, wo
 }
 
 /** What `sightOf` reads of a preview. */
-function sightInput(preview: Preview, shows: { tracking: boolean; specs: boolean }, { env }: Place) {
+function sightInput(preview: Preview, shows: { tracking: boolean; specs: boolean }, { env }: Place, isConfigChanged: boolean) {
   const { root, storage, files, team, plan } = preview;
   const saved = team ? [{ path: team.path, text: JSON.stringify(plan.team!.def, null, 2), isSeen: team.isSeen }] : [];
-  const config = storage?.isSeen ? [{ path: storage.path, text: '', isSeen: true }] : [];
-  return { root, env, showing: { gitignore: storage?.gitignore, ...shows }, written: [...config, ...files, ...saved], moves: storage?.moves ?? [], offered: storage?.exposed ?? [] };
+  const config = storage?.isSeen || isConfigChanged ? [{ path: storageFile(root), text: '', isSeen: true }] : [];
+  return { root, env, showing: { gitignore: storage?.gitignore, ...shows }, written: [...config, ...files, ...saved], moves: storage?.moves ?? [], copies: sharedCopies(preview), offered: storage?.exposed ?? [] };
 }
+
+const isTracked = (cwd: string, path: string): boolean => runGit(checkoutRoot(cwd), ['--literal-pathspecs', 'ls-files', '--error-unmatch', '--', relative(checkoutRoot(cwd), path)]).ok;
 
 /** The files of instructions the plan writes, each beside what is there now, or comes there when the project's files move. */
 function plannedFiles(plan: SetupPlan, world: PlanWorld, change: ReturnType<typeof storageOf>['change'], isSeen: (path: string) => boolean): PlannedFile[] {
@@ -154,7 +168,10 @@ function plannedFiles(plan: SetupPlan, world: PlanWorld, change: ReturnType<type
     const before = presentText(from ?? path);
     if (before === null) throw refused((texts) => texts.setup.notRead(from ?? path));
     const isStale = from === undefined && (before === undefined ? null : hashOf(before)) !== base;
-    return { name, isPersona: name === MAINTAINER, layer, path, text, before, isStale, isShared: exposed.has(path), isSeen: layer === 'repo' && isSeen(path) };
+    const isShared = exposed.has(path);
+    const seen = layer === 'repo' && isSeen(path);
+    const isNewToGit = seen && !isShared && before !== undefined && !isTracked(world.cwd, path);
+    return { name, isPersona: name === MAINTAINER, layer, path, text, before, isStale, isShared, isSeen: seen, isNewToGit };
   };
   const layer = layerOf(world, plan.storage);
   const files = (plan.context ?? []).map((file) => fileOf(file.name, file.layer, contextPath(world, file), file));
@@ -170,16 +187,38 @@ function teamPreview(name: string, filesIn: StorageMode | undefined, root: strin
   return { source, path, before, isSeen: source === 'project' && isSeen(path), ...stays };
 }
 
+/** The copies the plan brings for everyone, as the files of the repository they become, each with the text that goes into it. */
+function sharedCopies({ bring }: Preview): { path: string; text: string }[] {
+  const textOf = (path: string): string => {
+    const read = safeRead(path, MAX_COPIED_BYTES);
+    return 'text' in read ? read.text : '';
+  };
+  return (bring?.entries ?? []).flatMap(({ kind, for: who, to, thing, text, files }) => {
+    if (who !== 'everyone' || to === undefined) return [];
+    if (kind === 'skill' || kind === 'account-skill') return (files ?? []).map(({ path }) => ({ path: join(to, path), text: textOf(join(thing.from, path)) }));
+    // A server is one entry of a file of theirs, and a CLAUDE.md goes after what is there.
+    if (kind === 'server') return [{ path: to, text: text ?? '' }];
+    return [{ path: to, text: kind === 'claude-md' ? `${textOf(to)}\n${textOf(thing.from)}` : textOf(thing.from) }];
+  });
+}
+
+/** The teams running here that the yes can stop, and the ports as they are once it has: none of them stands in the way of what is shown. */
+function teamsToStop({ cwd, env }: Place, ports: ApplyPorts): { running: string[]; quiet: ApplyPorts } {
+  const running = ports.stop ? ports.activeRuns(projectStorage(cwd, env).root) : [];
+  return { running, quiet: running.length ? { ...ports, activeRuns: () => [] } : ports };
+}
+
 /** What the plan would change, or `reason` why rein could not apply it now. */
 export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts): Preview | { reason: string } {
   const { cwd } = world;
   try {
-    const { now, change, filesIn, kept, showsSpecs } = storageOf(plan, world, ports);
+    const { running, quiet } = teamsToStop(world, ports);
+    const { now, change, filesIn, kept, showsSpecs } = storageOf(plan, world, quiet);
     if (inWorkTree(now.root)) refuseHidden(now.root, plan);
     const tracked = specsTracked(now.root, world.env);
     const specs = plan.specs === tracked ? undefined : plan.specs;
     // A change of the specs alone stops at a running team as one of the storage does.
-    if (specs !== undefined && !change) assertNoTeamRuns(now.root, ports.activeRuns, world.env, ports.texts.storage);
+    if (specs !== undefined && !change) assertNoTeamRuns(now.root, quiet.activeRuns, world.env, ports.texts.storage);
     const isSeen = (path: string): boolean => gitWouldSee(checkoutRoot(cwd), path, change?.gitignore, now.tracking);
     const files = plannedFiles(plan, world, change, isSeen);
     const preview: Preview = {
@@ -192,12 +231,17 @@ export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts
       ...(specs === undefined ? {} : { specs }),
       seen: [],
       personal: [],
+      stops: change !== undefined || specs !== undefined ? running : [],
       outside: outsideOf(world, files.filter((file) => file.isSeen).map((file) => ({ name: `${file.name}.md`, text: file.text }))),
     };
     // A copy into `.rein/` is judged by where the plan puts the project's files, not by where they are now.
     preview.bring = previewBring(plan.bring, world, change && ((to: string) => change.mode !== 'repo' || !isSeen(to)));
     if (plan.team) preview.team = teamPreview(plan.team.name, filesIn, now.root, world, isSeen);
-    return Object.assign(preview, sightOf(sightInput(preview, { tracking: now.tracking, specs: specs ?? showsSpecs ?? tracked }, world)));
+    // A change of the specs writes `config.json`, which git may see as it sees the files.
+    const isConfigChanged = specs !== undefined && isSeen(storageFile(now.root));
+    Object.assign(preview, sightOf(sightInput(preview, { tracking: now.tracking, specs: specs ?? showsSpecs ?? tracked }, world, isConfigChanged)));
+    preview.commit = commitPlan(world, preview.seen);
+    return preview;
   } catch (err) {
     if (err instanceof RefusedError) return { reason: saidIn(err, ports.texts) };
     throw err;
@@ -208,7 +252,7 @@ export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts
 export function changedSince(before: Preview, after: Preview): boolean {
   const brought = ({ bring }: Preview): unknown => bring && [bring.isAnswer, bring.leftGuards.map(({ kind, name }) => [kind, name]), bring.variables, bring.entries.map(({ thing: _, ...shown }) => shown)];
   const seen = (preview: Preview): string =>
-    JSON.stringify([preview.files.map((file) => [file.path, file.before, file.isSeen]), preview.team, preview.storage?.gitignore, preview.storage?.moves, preview.storage?.exposed, preview.place, preview.specs, preview.seen, preview.kept, preview.personal, preview.outside, brought(preview)]);
+    JSON.stringify([preview.files.map((file) => [file.path, file.before, file.isSeen, file.isNewToGit]), preview.team, preview.storage?.gitignore, preview.storage?.moves, preview.storage?.exposed, preview.place, preview.specs, preview.seen, preview.kept, preview.personal, preview.outside, preview.commit, brought(preview)]);
   return seen(before) !== seen(after);
 }
 
