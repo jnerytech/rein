@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shellQuote } from '../../src/fs-util.js';
 import { runMemory } from '../../src/memory/command.js';
 import { installMemory, memorySource, otherSkills, PAST, setMemoryEverywhere, SKILL_FILES, SCRIPT_PATH, SCRIPT_SOURCE, tellOldSkills, uninstallMemory, versionOf } from '../../src/memory/install.js';
-import { type MemoryIo, reviewPreferences, startMemory } from '../../src/memory/start.js';
+import { installAtStart, type MemoryIo, reviewPreferences, sayOldSkills } from '../../src/memory/start.js';
 import type { Message } from '../../src/message.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { lookupProject, projectKeyDir } from '../../src/project.js';
@@ -637,23 +637,64 @@ describe('the skills of an earlier rein, or edited ones', () => {
     expect(otherSkills(t.root, { env: t.env })).toEqual({ old: [], edited: [] });
   });
 
-  it('are said by a start at a terminal, in one line, and not twice', async () => {
+  const PERSON = (said: string[]): MemoryIo => ({
+    interactive: true,
+    out: (line) => said.push(line),
+    ask: async () => 'later',
+    askPreference: async () => 'later',
+    askFacts: async () => 'later',
+    askAgain: async () => 'later',
+    askJudge: async () => 'later',
+    show: () => {},
+  });
+
+  it('are said by a start at a terminal, in one line, and not twice', () => {
     const t = installed();
     write(join(t.root, remember), OLD);
     const said: string[] = [];
-    const io: MemoryIo = {
-      interactive: true,
-      out: (line) => said.push(line),
-      ask: async () => 'later',
-      askPreference: async () => 'later',
-      askFacts: async () => 'later',
-      askAgain: async () => 'later',
-      askJudge: async () => 'later',
-      show: () => {},
-    };
-    await startMemory(t.root, t.env, MENU_TEXTS.en.memory, [], io);
-    await startMemory(t.root, t.env, MENU_TEXTS.en.memory, [], io);
-    expect(said.filter((line) => line.includes('memory skills'))).toEqual([`rein: ${MENU_TEXTS.en.memory.skills.start}`]);
+    sayOldSkills(t.root, t.env, MENU_TEXTS.en.memory, [], PERSON(said));
+    sayOldSkills(t.root, t.env, MENU_TEXTS.en.memory, [], PERSON(said));
+    expect(said).toEqual([`rein: ${MENU_TEXTS.en.memory.skills.start}`]);
+  });
+
+  describe('at the first start on a machine', () => {
+    // The curator's skill has had one text so far.
+    beforeEach(() => {
+      PAST['skills/memory-curate/SKILL.md'] = [versionOf(OLD)];
+    });
+    afterEach(() => {
+      delete PAST['skills/memory-curate/SKILL.md'];
+    });
+
+    it('leave a copy that git tracks, and write anew one that it does not', () => {
+      const t = sandbox();
+      write(join(t.root, remember), OLD);
+      sh(t.root, 'add', remember);
+      sh(t.root, 'commit', '-q', '-m', 'the skill of before');
+      write(join(t.root, curate), OLD);
+      const said: string[] = [];
+      const start = (): void => {
+        installAtStart(t.root, t.env, MENU_TEXTS.en.memory, [], () => {});
+        sayOldSkills(t.root, t.env, MENU_TEXTS.en.memory, [], PERSON(said));
+      };
+      start();
+      expect([t.text(remember), t.text(curate)]).toEqual([OLD, source('skills/memory-curate/SKILL.md')]);
+      expect(t.status()).toBe('');
+      start();
+      expect(said).toEqual([`rein: ${MENU_TEXTS.en.memory.skills.start}`]);
+      // Their command writes it.
+      t.install(true);
+      expect(t.text(remember)).toBe(source('skills/remember/SKILL.md'));
+    });
+
+    it('say nothing of a copy that the start itself wrote anew', () => {
+      const t = sandbox();
+      write(join(t.root, remember), OLD);
+      const said: string[] = [];
+      installAtStart(t.root, t.env, MENU_TEXTS.en.memory, [], () => {});
+      sayOldSkills(t.root, t.env, MENU_TEXTS.en.memory, [], PERSON(said));
+      expect(said).toEqual([]);
+    });
   });
 
   it('are said at a start once for each version of rein', () => {

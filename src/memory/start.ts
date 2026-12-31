@@ -174,9 +174,7 @@ export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts
   try {
     const done = installMemory(cwd, { env });
     if ('skipped' in done) return;
-    const { written, tracked = [] } = done;
-    if (written.length > tracked.length) show(texts.install.done());
-    if (tracked.length) show(texts.install.changed(tracked.map((path) => withPath((shown) => shown, path))));
+    if (done.written.length) show(texts.install.done());
     if (done.left.length) show(texts.install.left(done.left.map(({ path, why }) => [withPath((shown) => shown, path), texts.install.why[why]])));
   } catch (err) {
     show(texts.install.failed(err instanceof Error ? err.message : String(err)));
@@ -207,6 +205,15 @@ function sayReviewed(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, show: Me
 }
 
 /**
+ * Says, to a person and once for each version of rein, that the memory skills of the repository are older. After
+ * `installAtStart`, which writes anew what git does not track: what is still old takes `rein memory install`.
+ */
+export function sayOldSkills(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, passthrough: string[] = [], io: MemoryIo = terminalMemoryIo(texts, showAside)): void {
+  const ask = asking(env, texts, io, passthrough);
+  if (ask.person && tellOldSkills(cwd, env)) ask.preferences.say(texts.skills.start);
+}
+
+/**
  * Before a session of `cwd` that reads rein's memory alone, started with `passthrough` for claude. With `account`, a
  * review that is due starts by itself; a team asks for its own once its profiles are known. True when the user cancelled
  * the start, or did not go on with a script rein does not know.
@@ -231,7 +238,6 @@ export async function startMemory(
     // Its own line, also where the first was shown long ago: until it was, no conversation is read.
     if (consent(cwd, env, new Date())) ask.show(texts.readsToo());
     sayReviewed(cwd, env, texts, ask.show);
-    if (tellOldSkills(cwd, env)) say(texts.skills.start);
   }
   if ((await askPreferences(cwd, env, ask.preferences)) || (await askFacts(cwd, env, ask.facts))) return true;
   // Not for a run that only prints, nor from inside a session.

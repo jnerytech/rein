@@ -373,12 +373,13 @@ script mais antigo que o rein escreveu, e deixa como está um que alguém mudou.
 `rein memory uninstall --all-projects`, não troca nenhum. Um script que o git vê nunca é trocado sozinho: `rein memory` e
 `rein memory status` avisam quando ele é antigo, e `rein memory install` grava o novo para você fazer o commit.
 
-**Uma versão nova das skills:** nenhuma é substituída sozinha. Um início no seu terminal diz, uma vez por versão do
-rein, que as cópias no repositório são antigas, e o `rein memory` e o `rein memory status` dizem quais. O
-`rein memory install` grava as novas. Uma skill que alguém editou é dita como editada e fica como está.
+**Uma versão nova das skills:** quem grava é o `rein memory install`. Sozinho, o rein só escreve por cima de uma cópia
+antiga no primeiro início numa máquina, e só onde o git não acompanha o arquivo. Um início no seu terminal diz, uma vez
+por versão do rein, que há cópias antigas no repositório, e o `rein memory` e o `rein memory status` dizem quais. Uma
+skill que alguém editou é dita como editada e fica como está.
 
-Quando o git acompanha um desses arquivos, como uma skill que alguém pôs num commit, o que o rein grava ali aparece no
-`git status`, mesmo com a `.rein/` escondida. O rein diz à parte quais são, para você fazer o commit.
+Um início nunca muda um arquivo que o git acompanha, como uma skill que alguém pôs num commit. O `rein memory install`
+o grava e diz à parte quais são, para você fazer o commit: eles aparecem no `git status` mesmo com a `.rein/` escondida.
 
 **Numa subpasta** do projeto, um `claude` aberto sem o rein não carrega o índice: ali o Claude Code não lê as
 configurações da raiz do projeto. Abra-o na raiz do projeto.

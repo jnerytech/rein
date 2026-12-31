@@ -122,9 +122,11 @@ function ownText(source: string, name: string): string {
 }
 
 /** Writes the file unless it is there and not rein's; true when rein's current version is there. */
-function place(root: string, path: string, shown: string, current: string, name: string, { written, left }: Report): boolean {
+function place(root: string, path: string, shown: string, current: string, name: string, { written, left, byItself }: Report): boolean {
   const state = fileState(root, path, current, name);
   if (state === 'current') return true;
+  // By itself, rein changes nothing that git tracks: that takes `rein memory install`.
+  if (byItself && isTracked(root, path)) return false;
   if (state !== 'missing' && state !== 'old') {
     left.push({ path: shown, why: state });
     return false;
@@ -154,6 +156,8 @@ function takeOut(root: string, path: string, shown: string, current: string, nam
 interface Report {
   written: string[];
   left: Left[];
+  /** A start's install, which nobody asked for. */
+  byItself?: boolean;
 }
 
 type Json = Record<string, unknown>;
@@ -452,7 +456,7 @@ function removeEmptyFolder(root: string, folder: string): void {
 
 /** The writing itself, under the project's lock. */
 function write(root: string, own: string, hidden: boolean, { env, source, asked }: Required<Options> & { asked: boolean }): Done {
-  const report: Report = { written: [], left: [] };
+  const report: Report = { written: [], left: [], byItself: !asked };
   // Named before any is written, so none ever shows; the call at the end takes out what was not.
   const unhidden = hidden ? writeExclude(root, [...SKILL_FILES.map(([path]) => path), LOCAL]) : undefined;
   if (unhidden) {
@@ -471,7 +475,8 @@ function write(root: string, own: string, hidden: boolean, { env, source, asked 
   }
   writeRecord(own, { installed: true });
   const tracked = report.written.filter((path) => !isAbsolute(path) && isTracked(root, path));
-  return { hidden, ...report, ...(tracked.length ? { tracked } : {}) };
+  const { written, left } = report;
+  return { hidden, written, left, ...(tracked.length ? { tracked } : {}) };
 }
 
 /** rein's script where `hidden` says and the entry that runs it; then the script of the other choice goes. */

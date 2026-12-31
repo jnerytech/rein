@@ -3,7 +3,7 @@ import { requireClaude } from './claude-bin.js';
 import { openProject } from './context-command.js';
 import { MenuCancelled } from './errors.js';
 import type { ReviewAccount } from './memory/background.js';
-import { installAtStart, startMemory } from './memory/start.js';
+import { installAtStart, sayOldSkills, startMemory } from './memory/start.js';
 import { textsFor } from './menu-texts.js';
 import { complementNames, type PersonaCatalog } from './personas.js';
 import { RUN_ENV } from './shared/run-record.js';
@@ -44,4 +44,5 @@ export async function openSessionProject(cwd: string, catalog: PersonaCatalog, l
   await openProject(cwd, { personas: complementNames(), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined, repoOnly });
   if (await startMemory(cwd, env, texts.memory, passthrough, undefined, account)) throw new MenuCancelled();
   if (!guided) installAtStart(cwd, env, texts.memory, passthrough);
+  sayOldSkills(cwd, env, texts.memory, passthrough);
 }

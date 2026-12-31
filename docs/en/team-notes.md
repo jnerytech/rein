@@ -362,12 +362,13 @@ older script that rein wrote, and leaves one that somebody changed. After `rein 
 replaces none. A script that git sees is never replaced by itself: `rein memory` and `rein memory status` say when it is
 an older one, and `rein memory install` writes the new one for you to commit.
 
-**A new version of the skills:** none is replaced by itself. A start at your terminal says once for each version of rein
-that the copies in the repository are older, and `rein memory` and `rein memory status` name them. `rein memory install`
-writes the new ones. A skill that someone edited is named as edited and left as it is.
+**A new version of the skills:** `rein memory install` writes it. By itself, rein writes over an older copy only at the
+first start on a machine, and only where git does not track the file. A start at your terminal says once for each version
+of rein that copies in the repository are older, and `rein memory` and `rein memory status` name them. A skill that
+someone edited is named as edited and left as it is.
 
-Where git tracks one of these files, as a skill that someone committed, what rein writes there shows in `git status`,
-also with `.rein/` hidden. rein names those files apart, for you to commit.
+A start never changes a file that git tracks, as a skill that someone committed. `rein memory install` writes it and
+names it apart, for you to commit: it shows in `git status` also with `.rein/` hidden.
 
 **In a sub-folder** of the project, a `claude` opened without rein does not load the index: Claude Code does not read the
 settings of the project's root there. Open it at the root of the project.
