@@ -431,6 +431,25 @@ export function attachSession(name: string, env: NodeJS.ProcessEnv = process.env
   }
 }
 
+/**
+ * Whether the session named `name` is there without the pane that `$TMUX` and `$TMUX_PANE` name. The server's pid is
+ * asked with the pane's id, as a new server gives the same ids again. False when the session or tmux does not say.
+ */
+export function isWithoutPane(name: string, env: NodeJS.ProcessEnv): boolean {
+  // `$TMUX` is the socket, the server's pid and a session number.
+  const server = env.TMUX?.split(',').at(-2);
+  if (!server || !env.TMUX_PANE) return false;
+  let panes: string[];
+  try {
+    panes = execTmux(['list-panes', '-s', '-t', paneTarget(name), '-F', '#{pid} #{pane_id}'])
+      .split('\n')
+      .filter((line) => /^\d+ %\d+$/.test(line));
+  } catch {
+    return false;
+  }
+  return panes.length > 0 && !panes.includes(`${server} ${env.TMUX_PANE}`);
+}
+
 /** Sends each client of the session back to the session it came from, or detaches it: what a session does before it ends. */
 export function releaseClients(name: string): void {
   let clients: string;

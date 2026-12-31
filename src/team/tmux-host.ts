@@ -8,6 +8,7 @@ import {
   hasSession,
   isOwnPane,
   isPaneDead,
+  isWithoutPane,
   killSession,
   killSessionId,
   killSessionIfDead,
@@ -114,6 +115,10 @@ export class TmuxHost implements SessionHost {
 
   release(id: string): void {
     there(id, () => releaseClients(id));
+  }
+
+  isReplaced(id: string, env: NodeJS.ProcessEnv): boolean {
+    return there(id, () => isWithoutPane(id, env));
   }
 
   lastLines(id: string): string[] {

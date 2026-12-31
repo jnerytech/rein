@@ -94,6 +94,13 @@ export class FakeHost implements SessionHost {
     this.released.push(id);
   }
 
+  /** Set by a test: the session of this name was opened again, so it is not the caller's any more. */
+  replaced = false;
+
+  isReplaced(): boolean {
+    return this.replaced;
+  }
+
   lastLines(id: string): string[] {
     return this.screens.get(id) ?? [];
   }

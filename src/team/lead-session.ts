@@ -77,8 +77,12 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
   let ports = first;
   let lang: string | undefined;
   const ended = (end: SessionEnd): void => {
+    const id = leadSessionId(runId);
+    // `/restart` can open the lead again before this process is done: the name, the terminals on it and how it ends
+    // are then the new lead's.
+    if (ports.host.isReplaced?.(id, first.env)) return;
     writeLeadEnd(runId, end, ports.now(), ports.env);
-    ports.host.release?.(leadSessionId(runId));
+    ports.host.release?.(id);
   };
   // A team is forgotten only once `claude` was about to run: what stops it before is answered with `rein team resume`.
   let forgets = false;

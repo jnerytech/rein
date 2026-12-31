@@ -712,6 +712,26 @@ describe.skipIf(!TMUX || !hasTmux())('TmuxHost for the lead of a team, on its ow
     expect(screenOf('switched')).not.toContain('rc=');
   });
 
+  it('knows that a session opened again under its name is not the one a pane was of', () => {
+    const host = new TmuxHost();
+    /** What tmux tells the process in the session's pane. */
+    const inPane = (): NodeJS.ProcessEnv => {
+      const [server, pane] = show('#{pid} #{pane_id}').split(' ');
+      return { TMUX: `${socket},${server},0`, TMUX_PANE: pane };
+    };
+    host.start(id, sleeps());
+    const first = inPane();
+    expect(host.isReplaced(id, first)).toBe(false);
+    // Nothing of the name: there is no other lead, and how this one ended is still to be told.
+    host.stop(id);
+    expect(host.isReplaced(id, first)).toBe(false);
+    // Also where the server went with the session, and the new one gives the same pane ids again.
+    host.start(id, sleeps());
+    expect(host.isReplaced(id, first)).toBe(true);
+    expect(host.isReplaced(id, inPane())).toBe(false);
+    expect(host.isReplaced(id, {})).toBe(false);
+  });
+
   it('lastLines gives the screen of a command that ended, with no control characters', () => {
     const host = new TmuxHost();
     expect(host.lastLines(id)).toEqual([]);

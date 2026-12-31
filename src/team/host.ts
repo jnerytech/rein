@@ -83,6 +83,11 @@ export interface SessionHost {
   isThisPane?(env: NodeJS.ProcessEnv): boolean;
   /** Sends each client attached to the session back where it came from, or detaches it. */
   release?(id: string): void;
+  /**
+   * For the process in a session's pane, as it ends: whether the session of its name is now one without that pane,
+   * opened again meanwhile. `env` is the process's own, as the host started it.
+   */
+  isReplaced?(id: string, env: NodeJS.ProcessEnv): boolean;
   /** The last lines on the session's screen, fit to print; none when it cannot be read. */
   lastLines?(id: string): string[];
   /**

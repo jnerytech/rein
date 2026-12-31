@@ -112,6 +112,16 @@ describe("the lead's own process", () => {
     expect(f.ports.host.released).toEqual([LEAD]);
   });
 
+  it('touches nothing of a session opened again while this lead was ending', () => {
+    const f = fixture();
+    leadProcess(f);
+    f.ports.host.replaced = true;
+    f.ports.execs[0]!.hooks!.onExit!({ code: 0 });
+    // The terminals are on the new lead, and how this one ended says nothing of it.
+    expect(f.ports.host.released).toEqual([]);
+    expect(readLeadEnd(RUN, f.env)).toBeUndefined();
+  });
+
   it("keeps a team with no member whose first start the project's question stops", () => {
     const f = fixture([]);
     mkdirSync(join(f.cwd, '.claude'));
