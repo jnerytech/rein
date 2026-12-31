@@ -4,18 +4,19 @@
  * same conversation. The questions go to the person's terminal, before rein hands it to tmux (ADR 0027); where that
  * terminal is itself a tmux pane, a shell in tmux can type in it, as for rein's other questions.
  */
+import { toldLang, recordedTexts, recordedLang } from '../menu-language.js';
 import { markContextSeen, type UnseenContext, unseenContextChanges } from '../context-command.js';
 import { checkText } from '../context-review.js';
 import { shownOps } from '../context-view.js';
 import { UsageError } from '../errors.js';
 import { checkoutRoot } from '../locations.js';
 import { askOnScreen, type Part, quoted, wrapped } from '../question-screen.js';
-import { type MenuTexts, textsFor } from '../menu-texts.js';
+import { type MenuTexts } from '../menu-texts.js';
 import { attention } from '../message.js';
 import { askWaiting, hasDuePreference } from '../memory/start.js';
 import type { PersonaCatalog } from '../personas.js';
 import { saidIn } from '../say.js';
-import { canAnswer, offerPlan, projectCatalog, toldLang } from '../setup/offer.js';
+import { canAnswer, offerPlan, projectCatalog } from '../setup/offer.js';
 import { hasPlan } from '../setup/plan.js';
 import { escaped, hardChars, splitLines } from '../text-lines.js';
 import { shownPath } from '../terminal.js';
@@ -209,7 +210,7 @@ async function reopen({ run, catalog, texts, ports }: Asking, from: RestartFrom,
     return;
   }
   let latest = ports.runs.read(run.run);
-  if (latest.stoppedAt) return closingNotice(latest.run, latest.options.lang, ports);
+  if (latest.stoppedAt) return closingNotice(latest.run, recordedLang(latest.options), ports);
   // Asked again: a shell may have written since the answers, and no member loads what waits for one.
   const restarted = withMembers && !unseenOf({ run: latest, ports }).length ? await restartChanged(latest, catalog, texts, ports) : [];
   latest = ports.runs.read(run.run);
@@ -222,8 +223,8 @@ async function reopen({ run, catalog, texts, ports }: Asking, from: RestartFrom,
 /** Leaves the lead as it is: attached to again in tmux; where it closed, the terminal says how to come back. */
 function stay(run: TeamRun, from: RestartFrom, isCancelled: boolean, ports: TeamPorts): void {
   if (isCancelled) process.exitCode = 130;
-  if (from.hostId === undefined || isCancelled) return closingNotice(run.run, run.options.lang, ports);
-  const code = openLead({ run: run.run, hostId: from.hostId, lang: run.options.lang }, ports);
+  if (from.hostId === undefined || isCancelled) return closingNotice(run.run, recordedLang(run.options), ports);
+  const code = openLead({ run: run.run, hostId: from.hostId, lang: recordedLang(run.options) }, ports);
   if (code !== 0) process.exitCode = code;
 }
 
@@ -244,7 +245,7 @@ export function restartWaits(id: string, what: 'draft' | 'all', ports: TeamPorts
 export async function restartLead(from: RestartFrom, ports: TeamPorts): Promise<void> {
   const run = ports.runs.read(from.run);
   if (!canAnswer(ports.env)) return stay(run, from, false, ports);
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const catalog = catalogFor(run, projectCatalog(run.cwd, ports.env));
   const asking: Asking = { run, catalog, texts, ports, occasion: from.occasion };
   const verdict = await askWhatWaits(asking, from);

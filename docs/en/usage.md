@@ -361,7 +361,7 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
 - **Project settings**: where rein keeps this project's files, whether git ignores `.rein/` and tracks the
   specs, whether teams share one board, whether starts are [isolated](isolation.md) from your own setup and
   [what comes in](isolation.md#bring-your-own-things-in), what the [memory curator](team-notes.md#what-you-type-in-a-session) does, whether
-  rein keeps its two [logs](logs.md) and, in Portuguese, whether documents
+  rein keeps its two [logs](logs.md), the language of rein's screens in every project and, in Portuguese, whether documents
   are [translated for you to read](read.md#read-in-portuguese) (see
   [Where rein keeps project files](project-files.md#where-rein-keeps-project-files)). When the only rule that ignores `.rein/`
   is on this machine (`.git/info/exclude`, or a global `core.excludesFile`), the item reads `Git ignores
@@ -401,10 +401,17 @@ permission modes and flags are the same in every language. The menu takes the fi
    `persona`, `profile`, `project` or `opencode` command too: `rein memory status --pt`. With `context new` it names the
    language of the [copy to read](project-context.md#a-copy-to-read) (`rein context new --pt`);
 2. `REIN_LANG`;
-3. `en`.
+3. the language rein keeps for its own screens;
+4. `en`.
 
-Plain `rein` opens in English every time: rein does not remember a language. To have the menu in Portuguese
-without the flag, set `REIN_LANG=pt-BR`; to be sure of English, leave `REIN_LANG` unset.
+rein keeps a language after a [setup with Claude](project-files.md#in-a-setup) is applied: the one the plan was shown
+in. It is changed, or set without a setup, in **Project settings**, "Language of rein's screens", and a choice made
+there is not replaced by a later setup. It is kept in `~/.config/rein/config.json`, never in a repository, and changes
+rein's own words alone: not the language sessions answer in, a persona or a team. It counts for a person in a terminal:
+a session, a pipe, a file, `--json` and `-p` read what they would with none kept. For one run in English, `--lang en`.
+
+What rein asks and says when it starts or resumes a persona or a team follows it too, unless you chose a language for
+that session or team: then it is that one.
 
 A tag the menu lacks shows it in English with a warning, and still applies to what Claude answers in.
 
@@ -426,15 +433,14 @@ A language given by `--pt`, `--lang` or `REIN_LANG` is a choice: it is the prese
 menus it is what Claude answers in, saved teams without a language included. Code, comments, commit messages
 and files stay in the language the project already uses.
 
-Outside the menus, what the terminal says after a team starts or resumes is in the team's language, and
-the question about a moved project is in the session's. The **Which team?** question and the error for an
-invalid `REIN_AUTOCOMPACT` pick their language as the menu does. Most errors, `rein --help`, `rein team --help`
+Outside the menus, what the terminal says about a team or a session you chose a language for is in that language.
+The **Which team?** question and the error for an invalid `REIN_AUTOCOMPACT` pick their language as the menu does. Most errors, `rein --help`, `rein team --help`
 and most reports are in that language too, and a running team reports in its own. These stay in English: `rein mcp`,
 the `Usage:` lines, git's own messages, the state words of `rein team status` in a pipe, the report of
 `rein team copy`, and some errors and reasons, such as those of `rein team tell` outside a team.
 
 Your last choices, including Persona or Team at the Start step, are saved in `~/.config/rein/last.json`
-(`$XDG_CONFIG_HOME` is respected) and offered as defaults next time (the language is not one of them). If `last.json` is a symbolic
+(`$XDG_CONFIG_HOME` is respected) and offered as defaults next time (no language is one of them). If `last.json` is a symbolic
 link, rein reads it, does not write it, and says so. A `last.json` that is not a plain
 JSON object is ignored, as if it were missing.
 

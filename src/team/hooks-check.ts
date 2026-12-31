@@ -5,6 +5,7 @@
  * the files. A team without a limit starts, and is told where the guard of `.env` is off (ADR 0037).
  */
 
+import { recordedTexts } from '../menu-language.js';
 import { UsageError } from '../errors.js';
 import { hooksBlock, managedSettingsFile } from '../claude-settings.js';
 import { claudeConfigDir } from '../claude-store.js';
@@ -34,9 +35,9 @@ export function refuseHooksOff(hasLimit: boolean, cwd: string, lang: string, env
  */
 export function sayHooksOff(run: TeamRun, members: readonly RunMember[], ports: TeamPorts): void {
   if (!secretsOn(ports.env)) return;
-  const { profile, lang, repoOnly } = run.options;
+  const { profile, repoOnly } = run.options;
   const env = folderEnv(ports.env, profile ?? teamFolder(ports.env));
-  const t = textsFor(lang).secret;
+  const t = recordedTexts(run.options).secret;
   const offIn = (cwd: string) => hooksOffToSay({ cwd, env, repoOnly });
   const ofTeam = offIn(run.cwd);
   if (ofTeam) ports.out.show(hooksOffMessage(ofTeam, t));

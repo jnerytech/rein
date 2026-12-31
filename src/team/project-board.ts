@@ -2,6 +2,7 @@
  * The one board a project's teams can share (ADR 0011, section 4): only one running team uses it at
  * a time, checked and recorded under the project's lock.
  */
+import { recordedTexts, recordedLang } from '../menu-language.js';
 import { basename, dirname } from 'node:path';
 import { RefusedError } from '../errors.js';
 import { isSessionAlive, procStartTime } from '../claude-store.js';
@@ -35,16 +36,16 @@ export function boardUser(file: string, run: string, ports: TeamPorts): string |
 export function boardNote(run: TeamRun, ports: TeamPorts): string | undefined {
   // `createRun` has already warned of what is wrong with the project's files.
   const { boardMode, projectBoard } = projectPaths(run.cwd, ports.env, () => {});
-  const { board, lang } = run.options;
+  const { board } = run.options;
   if (boardMode !== 'project' || board === undefined || board === projectBoard) return undefined;
   const other = boardUser(projectBoard, run.run, ports);
-  return other === undefined ? undefined : textsFor(lang).storage.boardTaken(other, board);
+  return other === undefined ? undefined : textsFor(recordedLang(run.options)).storage.boardTaken(other, board);
 }
 
 /** Another team holds the project board that `run` recorded. */
 export class BoardTakenError extends RefusedError {
   constructor(other: string, run: TeamRun) {
-    super(textsFor(run.options.lang).storage.boardHeld(other, run.run));
+    super(recordedTexts(run.options).storage.boardHeld(other, run.run));
   }
 }
 
@@ -68,6 +69,6 @@ export function takeBoard(run: TeamRun, ports: TeamPorts, record: () => void): v
       refuseTakenBoard(run, ports);
       record();
     },
-    textsFor(run.options.lang).storage,
+    recordedTexts(run.options).storage,
   );
 }

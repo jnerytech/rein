@@ -2,12 +2,13 @@
  * What a sweep did, as messages (ADR 0032): what was done, then what rein kept, one row for each member, and what to
  * type. `rein team stop`, `remove` and `sweep` give it the title of their result.
  */
+import { recordedTexts } from '../menu-language.js';
 import { homedir } from 'node:os';
 import { dirname } from 'node:path';
 import { tildePath } from '../file-place.js';
 import { shellQuote } from '../fs-util.js';
 import type { Message, Row, Words } from '../message.js';
-import { textsFor, type MenuTexts } from '../menu-texts.js';
+import { type MenuTexts } from '../menu-texts.js';
 import { withPath } from '../terminal.js';
 import type { TeamPorts } from './ports.js';
 import type { ReadRun, TeamRun } from './registry.js';
@@ -182,7 +183,7 @@ export function showSwept(ports: TeamPorts, result: Message, parts: Swept, last:
 
 /** `rein team sweep`: sweeps the worktrees and says what became of each. */
 export function sweepShown(run: TeamRun, members: string[] | undefined, ports: TeamPorts): void {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const entries = sweepRun(run.run, ports, { members, quiet: true });
   if (entries.length) showSwept(ports, { mark: 'done', title: texts.sweep.checked(run.run) }, swept(entries, texts));
   // A record of a newer rein was not looked at, and the sweep said so: nothing is known of its worktrees.

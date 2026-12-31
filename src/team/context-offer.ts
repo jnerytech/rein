@@ -2,6 +2,7 @@
  * The offers of a guided context session around a team's start and resume (ADR 0015, sections 3 and 5): the one for a
  * project with no context, and `resume --context`. The session itself is passed in, so a test runs these without Claude.
  */
+import { recordedTexts } from '../menu-language.js';
 import { normalizeLang } from '../lang.js';
 import { comparable } from '../locations.js';
 import { insideSession } from '../connection.js';
@@ -22,6 +23,8 @@ import { planResume } from './resume.js';
 export interface OfferDeps {
   catalog: PersonaCatalog;
   lang: string;
+  /** The language of what is printed, where it is not `lang` (rein's screens). */
+  said?: string;
   /** The guided session for these names (`all` and personas), reviewed. */
   session: (names: string[]) => Promise<ContextSessionResult>;
   cwd?: string;
@@ -57,7 +60,7 @@ function recordDecline(cwd: string, ports: TeamPorts): void {
 export async function offerSetup(personas: readonly string[], deps: OfferDeps, ports: TeamPorts = realPorts()): Promise<SessionEnd | undefined> {
   const cwd = deps.cwd ?? process.cwd();
   const { env, ask, out } = ports;
-  const words = textsFor(deps.lang);
+  const words = textsFor(deps.said ?? deps.lang);
   const t = words.contextOffer;
   if (!ask || insideSession(env) || !pendingSetup(cwd, complementNames(), env)) return undefined;
   const yes = async (question: string): Promise<boolean> => {
@@ -99,7 +102,7 @@ export async function offerSetup(personas: readonly string[], deps: OfferDeps, p
  */
 export async function offerUpdate(run: TeamRun, deps: OfferDeps, ports: TeamPorts = realPorts()): Promise<SessionEnd | undefined> {
   const { ask, out } = ports;
-  const words = textsFor(deps.lang);
+  const words = textsFor(deps.said ?? deps.lang);
   const t = words.contextOffer;
   if (!ask || insideSession(ports.env)) throw new RefusedError(t.needsTerminal);
   // The session writes the files of this folder, and the members it restarts are this run's.
@@ -129,10 +132,10 @@ export async function offerUpdate(run: TeamRun, deps: OfferDeps, ports: TeamPort
       const rest = restartMembers(run.run, up, false, deps.catalog, report, ports);
       if (rest.length) out.warn(t.notTried(rest.join(', ')));
     } finally {
-      if (told.length) out.show(refreshedMessage(run.run, told, textsFor(run.options.lang).refresh));
+      if (told.length) out.show(refreshedMessage(run.run, told, recordedTexts(run.options).refresh));
     }
   }
   if (decision.lead.action === 'alive') out.info(t.leadOpen);
-  else if (!up.length) out.info(t.keptDown(new Intl.ListFormat(normalizeLang(deps.lang), { style: 'long', type: 'conjunction' }).format(names), run.run));
+  else if (!up.length) out.info(t.keptDown(new Intl.ListFormat(normalizeLang(deps.said ?? deps.lang), { style: 'long', type: 'conjunction' }).format(names), run.run));
   return undefined;
 }

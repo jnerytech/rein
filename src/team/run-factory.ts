@@ -1,3 +1,4 @@
+import { recordedLang } from '../menu-language.js';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { UsageError } from '../errors.js';
@@ -173,7 +174,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
   const ownRepository = programs?.ownRepository === true;
   const hasPlace = (m: MemberDef): boolean => (m.program !== undefined && ownRepository) || workspaceOf(m.persona, lang) === 'worktree';
   const inWorktree = members.filter(hasPlace).map((m) => m.name);
-  const place = 'base' in base ? choosePlace(id, lang, ports, { cwd, repo: base.repo, members: inWorktree, claude: folder.dir }) : undefined;
+  const place = 'base' in base ? choosePlace(id, recordedLang(language), ports, { cwd, repo: base.repo, members: inWorktree, claude: folder.dir }) : undefined;
   // The project's board when the project shares one and no team holds it; the claim checks again, under the lock.
   const shared = paths.boardMode === 'project' && boardUser(paths.projectBoard, id, { ...ports, runs: runsFor(opts.dir, ports) }) === undefined;
   const board = shared ? paths.projectBoard : join(workDir, 'board.md');

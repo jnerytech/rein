@@ -1,7 +1,8 @@
+import { recordedTexts } from '../menu-language.js';
 import { existsSync } from 'node:fs';
 import { insideSession } from '../connection.js';
 import { plain, shellQuote } from '../fs-util.js';
-import { textsFor, type MenuTexts } from '../menu-texts.js';
+import { type MenuTexts } from '../menu-texts.js';
 import { openState } from './member-row.js';
 import type { TeamPorts } from './ports.js';
 import type { ReadRun, RunMember, TeamRun } from './registry.js';
@@ -129,7 +130,7 @@ interface Decision {
 }
 
 /** The words of the run's language. */
-const words = (run: TeamRun): MenuTexts['sweep'] => textsFor(run.options.lang).sweep;
+const words = (run: TeamRun): MenuTexts['sweep'] => recordedTexts(run.options).sweep;
 
 /** One yes is for one folder as it was shown: on another branch since, it is asked again. */
 const confirmKey = (member: string, path: string, on: string): string => JSON.stringify([member, path, on]);
@@ -455,7 +456,7 @@ export function confirmDiscard(id: string, ports: TeamPorts, members?: string[])
   const run = ports.runs.read(id);
   const asked = sweepRun(id, ports, { members, leaving: true, discard: true, dryRun: true }).filter((e) => e.unconfirmed !== undefined);
   if (!asked.length || !ports.ask || insideSession(ports.env)) return new Set();
-  const t = textsFor(run.options.lang);
+  const t = recordedTexts(run.options);
   const list = asked.map((e) => t.place.discardLine(plain(e.path), plain(e.unconfirmed!))).join('\n');
   if (!ports.ask(t.place.discardQuestion(list), t.connection.answerHint, t.connection.yesAnswers)) return new Set();
   return new Set(asked.map((e) => confirmKey(e.member, e.path, e.unconfirmed!)));

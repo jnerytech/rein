@@ -1,3 +1,4 @@
+import { recordedTexts } from '../menu-language.js';
 import { confirm, multiselect } from '../clack.js';
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -7,7 +8,7 @@ import { plain, shellQuote } from '../fs-util.js';
 import type { Message } from '../message.js';
 import { ask, MenuCancelled, wordKeyHints } from '../prompts.js';
 import { contextRoot, home as userHome } from '../locations.js';
-import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
+import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { goneProjectKey, projectKeyDir, projectPaths } from '../project.js';
 import { formatCommand } from '../command.js';
 import { timeAgo } from '../session-name.js';
@@ -95,7 +96,7 @@ function probeOf(run: TeamRun, member: RunMember, ports: TeamPorts): HostProbe {
     // A session of the member's name whose command was read and is not the member's counts as none; a doubtful
     // read keeps the probe's answer, so a team at work is never offered for deletion over a blip (readsAsOwn).
     if (found !== 'absent' && !readsAsOwn(host, member.host.id, (commands) => isMemberSession(run.run, member.name, commands))) {
-      ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.memberLeftAlone(member.name, member.host.id)}`);
+      ports.out.warn(`rein: ${recordedTexts(run.options).leadTmux.memberLeftAlone(member.name, member.host.id)}`);
       return 'absent';
     }
     return found;
@@ -204,7 +205,7 @@ function whyHeld(held: SweepEntry[], texts: MenuTexts): { working: string[]; off
  * since a member can write the record and the user would delete what it says.
  */
 function byHand(run: TeamRun, ports: TeamPorts): string {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const left = run.members.flatMap((m) => (m.worktree && ports.folderExists(m.worktree.root) ? [{ name: m.name, root: m.worktree.root }] : []));
   if (!left.length) return '';
   const repo = repoRootOf(run.cwd, ports);
@@ -219,7 +220,7 @@ function byHand(run: TeamRun, ports: TeamPorts): string {
  * subfolder of it that was deleted: while the run's branches can be read, the sweep decides as always.
  */
 function projectAway(run: TeamRun, ports: TeamPorts, discard: boolean | undefined): string | undefined {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   // An older record names no worktree, and prune leaves them all (ADR 0008).
   if (discard || isOlder(run) || ports.folderExists(run.cwd)) return undefined;
   const branches = ports.git(repoRootOf(run.cwd, ports), ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run.run}/`]);
@@ -232,7 +233,7 @@ function projectAway(run: TeamRun, ports: TeamPorts, discard: boolean | undefine
  * it by hand. A new team does not take the run's name while its board folder is there.
  */
 function leftByOlder(run: TeamRun, ports: TeamPorts): string | undefined {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const repo = run.cwd ? repoRootOf(run.cwd, ports) : undefined;
   const folders = repo === undefined ? [worktreesDir(run.run, ports.env)] : [...leftFolders(run.run, repo, ports.env, run.cwd, (why) => ports.out.warn(`rein: ${why}`)), join(repo, REIN_DIR, 'runs', run.run)];
   const branches = repo === undefined ? undefined : ports.git(repo, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run.run}/`]);
@@ -242,7 +243,7 @@ function leftByOlder(run: TeamRun, ports: TeamPorts): string | undefined {
 
 /** What `--dry-run` says of a run: it would be deleted (and which sessions closed), or it is running or holds work and is skipped. */
 function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: TeamPorts, discard: boolean | undefined, home?: string): string {
-  const texts = textsFor(entry.run.options.lang);
+  const texts = recordedTexts(entry.run.options);
   const t = texts.prune;
   if (entry.state === 'running') return t.dryRunning(entry.run.run);
   if ((entry.run as ReadRun).newer) return t.dryNewer(entry.run.run);
@@ -283,7 +284,7 @@ export function namedRuns(ids: string[], ports: TeamPorts = realPorts(), cwd: st
  * closed goes to `notClosed`, with how to close it.
  */
 function keepOrCloseDead(run: TeamRun, ports: TeamPorts, closed: string[], notClosed: string[]): boolean {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const probe = probeOnce(run, ports);
   const lead = probeLead(run, ports);
   if (stateOf(run, ports, probe, lead) === 'running') return true;
@@ -305,7 +306,7 @@ function keepOrCloseDead(run: TeamRun, ports: TeamPorts, closed: string[], notCl
  * `<root>`; any other folder stays, and one line says which and why.
  */
 function removeWorkDir(run: TeamRun, ports: TeamPorts): void {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const dir = runWorkDir(run, ports.env);
   // The run's own folder next to its record goes with the run, so there is nothing more to do.
   if (dir === runDir(run.run, ports.env)) return;
@@ -364,7 +365,7 @@ function archiveBoard(run: TeamRun, ports: TeamPorts): string | undefined {
 
 /** Why a run stays whose record a resume marked after it was listed: its sessions may not be up yet, and its worktrees are being made. */
 function resumedSinceListed(listed: TeamRun, now: TeamRun): string | undefined {
-  return now.resumedAt === listed.resumedAt ? undefined : textsFor(listed.options.lang).prune.resumedMeanwhile(listed.run);
+  return now.resumedAt === listed.resumedAt ? undefined : recordedTexts(listed.options).prune.resumedMeanwhile(listed.run);
 }
 
 /**
@@ -372,7 +373,7 @@ function resumedSinceListed(listed: TeamRun, now: TeamRun): string | undefined {
  * may go. `entries` gets what became of each worktree, for the caller to say.
  */
 function keptBecause(run: TeamRun, ports: TeamPorts, discard: boolean | undefined, entries: SweepEntry[]): string | undefined {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const t = texts.prune;
   // Members' worktrees first, while the record that names them exists (ADR 0005, section 4): work
   // that is not merged keeps the run, so `resume` can still reach it, unless `--discard` says drop it.
@@ -408,7 +409,7 @@ interface Removal {
 
 /** Deletes what rein made for `run`, under its lock; a run that came up or was resumed meanwhile stays, and why is returned. */
 function removeRun(run: TeamRun, ports: TeamPorts, discard: boolean | undefined): Removal | string {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const done: Removal = { closed: [], notClosed: [] };
   const running = texts.prune.keptUp(run.run, runningHint(run, texts));
   let kept: string | undefined;
@@ -429,7 +430,7 @@ function removeRun(run: TeamRun, ports: TeamPorts, discard: boolean | undefined)
 }
 
 function sayPruned(run: TeamRun, { closed, notClosed, archived }: Removal, entries: readonly SweepEntry[], ports: TeamPorts): void {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   showSwept(ports, { mark: 'done', title: texts.prune.deleted(run.run, closed) }, swept(entries, texts));
   const left = isOlder(run) ? leftByOlder(run, ports) : undefined;
   if (left) ports.out.warn(`rein: ${left}`);
@@ -439,7 +440,7 @@ function sayPruned(run: TeamRun, { closed, notClosed, archived }: Removal, entri
 
 /** Deletes one run and says what became of it and of its worktrees; true when it went. */
 function pruneRun(run: TeamRun, ports: TeamPorts, discard: boolean | undefined): boolean {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   const entries: SweepEntry[] = [];
   let done: Removal | string;
   try {

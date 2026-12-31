@@ -1,6 +1,6 @@
 import { multiselect, note, outro, select, text, type Option } from '../clack.js';
 import { parseWindow, resolveWindow } from '../command.js';
-import { menuLanguage, type MenuLanguage } from '../menu-language.js';
+import { menuLanguage, type MenuLanguage, recordedLang } from '../menu-language.js';
 import { ask, askStep, BACK, choose, type Choice, waitStep, walk, wordKeyHints, type Step } from '../prompts.js';
 import { tildePath } from '../file-place.js';
 import { claudeBin } from '../launch.js';
@@ -802,7 +802,7 @@ async function buildTeam(
     // They go to the account of the Claude Code folder, after the stops and the question of `rein team` (ADR 0012, section 10):
     // while one of them is still to come, rein's own ideas do.
     const lang = textLang();
-    if (account?.lang !== lang) account = { lang, pending: describeTeamAccount(realPorts(), { kind: 'new', cwd, lang }) };
+    if (account?.lang !== lang) account = { lang, pending: describeTeamAccount(realPorts(), { kind: 'new', cwd, lang: recordedLang({ lang }) }) };
     if (account.pending !== undefined) return Promise.resolve([]);
     // They go where the team will (ADR 0018): the profile it would start with, found without a question; when that cannot be, rein's own ideas do.
     let profile;

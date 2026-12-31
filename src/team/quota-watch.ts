@@ -5,6 +5,7 @@
  * user once per level, and marks that it is alive in `<run>/quota/watch/<name>`. This delivery measures and
  * tells; it stops nothing.
  */
+import { recordedTexts } from '../menu-language.js';
 import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -677,7 +678,7 @@ function brake(run: TeamRun, who: string, now: number, memory: WatchMemory, port
     if (member.program !== undefined) endLeftBehind(run, member, memory, ports);
   }
   const target = state.pane;
-  if (closed.length > 0 && target) displayInPane(target, textsFor(run.options.lang).quota.notice.braked(closed.join(', ')));
+  if (closed.length > 0 && target) displayInPane(target, recordedTexts(run.options).quota.notice.braked(closed.join(', ')));
 }
 
 /**

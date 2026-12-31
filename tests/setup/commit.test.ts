@@ -2,6 +2,7 @@
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { keepScreens, keptScreens } from '../../src/menu-language.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { type Part, type Question } from '../../src/question-screen.js';
@@ -357,4 +358,42 @@ describe('what goes into the commit and what stays out', () => {
     expect(sh(at.cwd, 'status', '--porcelain', '-uall')).toContain(relative(at.cwd, target));
   });
 
+  it('says a personal line an all.md of theirs already has, and keeps the steps to commit it', async () => {
+    const at = world();
+    write(join(at.env.CLAUDE_CONFIG_DIR!, 'CLAUDE.md'), 'Answer briefly.\n');
+    prepareReinFolder(at);
+    write(join(at.cwd, '.rein', 'personas', 'en', 'all.md'), 'Ask someone@example.org.\n');
+    write(join(projectPrivateDir(at.cwd, at.env), 'personas', 'en', 'developer.md'), 'Run the tests.\n');
+    const bring = JSON.stringify({ kind: 'claude-md', name: 'CLAUDE.md', for: 'everyone', why: 'it is needed' });
+    const { screens, said } = await review(at, `plan: 1\nfiles: repo\ngit: yes\n=== bring ===\n${bring}\n`, ['commit', 'yes']);
+    expect(screens[0]).toContain('all.md, line 1: it has an e-mail address');
+    expect(said).toContain('git commit');
+  });
+});
+
+describe('the language rein keeps after a setup', () => {
+  const PORTUGUESE = 'plan: 1\nconversation: pt-BR\nfiles: repo\ngit: no\n=== all ===\nKeep the shop open.\n';
+  const spoken = { texts: MENU_TEXTS.en, keepTexts: false };
+
+  it('is that of the conversation, once the plan is applied, and nothing in the repository changes for it', async () => {
+    const at = world();
+    const before = await review(at, PORTUGUESE, ['later'], spoken);
+    expect(before.screens).toHaveLength(1);
+    expect(keptScreens(at.env)).toBeUndefined();
+    const { said } = await review(at, PORTUGUESE, ['apply'], spoken);
+    expect(said).toContain('As telas do rein ficam em Português (Brasil)');
+    expect(keptScreens(at.env)).toEqual({ lang: 'pt-BR', chosen: false });
+    expect(sh(at.cwd, 'status', '--porcelain')).not.toContain('config.json');
+  });
+
+  it.each<[string, Partial<ReviewPorts>, boolean]>([
+    ['rein was told a language, so the screen was in that one', { keepTexts: true }, false],
+    ['the person chose one in Project settings', { keepTexts: false }, true],
+  ])('is left as it is where %s', async (_, ports, isChosen) => {
+    const at = world();
+    if (isChosen) keepScreens(at.env, 'en', true);
+    const { said } = await review(at, PORTUGUESE, ['apply'], { texts: MENU_TEXTS.en, ...ports });
+    expect(said).not.toContain('telas do rein');
+    expect(keptScreens(at.env)).toEqual(isChosen ? { lang: 'en', chosen: true } : undefined);
+  });
 });

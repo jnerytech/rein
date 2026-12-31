@@ -2,6 +2,7 @@
  * Where the lead of a team opens and what the user's terminal says of it, for a start, a resume, `attach lead` and
  * `--print-cmd` (ADR 0027, sections 1, 3 and 4). The step of the plan that starts it is made in `start.ts`.
  */
+import { recordedLang } from '../menu-language.js';
 import { type AccountSource, type MenuTexts, textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
 import { checkFolder, runFolder } from './account.js';
@@ -45,7 +46,7 @@ export function leadWay(run: TeamRun, source: AccountSource, interactive: boolea
   if (isLeadInTmux(run, ports)) return { way: 'attach' };
   const state = ports.claude.liveState(run.lead.session);
   if (state !== undefined) return { way: 'elsewhere', state };
-  return { way: opensInTmux(run.options.lang, source, interactive, ports) ? 'tmux' : 'terminal' };
+  return { way: opensInTmux(recordedLang(run.options), source, interactive, ports) ? 'tmux' : 'terminal' };
 }
 
 /** The run's record; undefined when it cannot be read, as after a removal from another terminal. */

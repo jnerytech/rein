@@ -1,3 +1,4 @@
+import { recordedTexts, recordedLang } from '../menu-language.js';
 import { type Accepted, checkTeamAccount, describeTeamAccount } from './account.js';
 import { sayAutoResume } from './auto-check.js';
 import { checkConnection } from './connection-check.js';
@@ -180,19 +181,19 @@ export function planResumeSteps(
     if (action === 'keep') continue;
     const hostId = member.host.id;
     const id = resumeIds.get(member.name);
-    if (action === 'restart') steps.push({ kind: 'stop-session', member, hostId, run: run.run, lang: run.options.lang, onlyIfExited: true });
+    if (action === 'restart') steps.push({ kind: 'stop-session', member, hostId, run: run.run, lang: recordedLang(run.options), onlyIfExited: true });
     // A worktree that is gone (deleted by hand, or removed with the member) is made again from the member's branch.
     if (member.worktree) steps.push({ kind: 'create-worktree', run, member, mode: 'again' });
     const how = id ? `resuming session ${id}` : 'as a new session';
     steps.push({
       kind: 'start-session',
       member,
-      lang: run.options.lang,
+      lang: recordedLang(run.options),
       network: run.options.network,
       repoOnly: run.options.repoOnly,
       hostId,
       // The member process makes the same resume-or-new choice itself (sessionResumeId).
-      spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
+      spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(recordedLang(run.options)) },
       note: `${member.name}: ${action} (${state}), ${how}`,
       shows: () =>
         member.program !== undefined
@@ -209,7 +210,7 @@ export function planResumeSteps(
     if (!latest.stoppedAt) Object.assign(latest, before);
     return true;
   };
-  return { ...plan, takeBack: { run: run.run, lang: run.options.lang, change } };
+  return { ...plan, takeBack: { run: run.run, lang: recordedLang(run.options), change } };
 }
 
 /** Whether a specs folder holds anything but the `.gitignore` rein puts there. */
@@ -251,7 +252,7 @@ interface Asked {
 /** The first stage: the folder's account and the profiles, and what a session needs of them. With `printCmd`, nothing is asked. */
 function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
   // Before anything else: the folder, its account, and the question about what the terminal exports (ADR 0012, section 10).
-  const about = { cwd: given.cwd, lang: given.options.lang, run: given, leadRuns: () => isLeadInTmux(given, ports) };
+  const about = { cwd: given.cwd, lang: recordedLang(given.options), run: given, leadRuns: () => isLeadInTmux(given, ports) };
   let run = given;
   let source: AccountSource;
   let network: Record<string, string> | undefined;
@@ -275,7 +276,7 @@ function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
   const moved = checkTeamProfiles(run, profileNames(run), ports, printCmd);
   run = withHosts(run, moved);
   if (!printCmd) {
-    refuseHooksOff(quotaOf(run) !== undefined, run.cwd, run.options.lang, ports.env, run.options.profile?.dir, undefined, run.options.repoOnly);
+    refuseHooksOff(quotaOf(run) !== undefined, run.cwd, recordedLang(run.options), ports.env, run.options.profile?.dir, undefined, run.options.repoOnly);
     // The meter's status line too: on Windows it cannot name a path with a quote (team/quota.ts).
     meterSettings(run, 'lead', ports);
     const unmeasured = nodeMissing(run, ports);
@@ -328,7 +329,7 @@ function withoutOtherPrograms(run: TeamRun, planned: ResumePlan, printCmd: boole
   const down = planned.members.filter((p) => p.member.program !== undefined && p.action !== 'keep');
   const cleared = (name: string): boolean => checked?.has(name) === true && checked.get(name) === undefined;
   const leftDown = down.filter((p) => !cleared(p.member.name));
-  const t = opencodeTexts(run.options.lang);
+  const t = opencodeTexts(recordedLang(run.options));
   const notes = leftDown.map(({ member: { name } }) => {
     const why = checked?.get(name);
     return why === undefined ? t.leftDown(name) : t.staysDown(name, why);
@@ -372,7 +373,7 @@ function prepareResume(asked: Asked, catalog: PersonaCatalog, opts: ResumeOption
 /** `--print-cmd`: what the resume would do. */
 function describeResume({ run, source, decision, plan, leadId, change, retuned }: Resume, catalog: PersonaCatalog, opts: ResumeOptions, ports: TeamPorts): void {
   const { out } = ports;
-  if (retuned) out.info(comment(textsFor(run.options.lang).change.tier(run.run, change!.tier!, retuned.was)));
+  if (retuned) out.info(comment(recordedTexts(run.options).change.tier(run.run, change!.tier!, retuned.was)));
   if (change?.worktrees !== undefined) out.info(comment(`worktrees for new members: ${change.worktrees ? 'on' : 'off'}`));
   for (const { member, state, action } of decision.members) if (action === 'keep') out.info(comment(`${member.name}: keep (${shownState(state)})`));
   for (const line of describePlan(plan, ports)) out.info(line);
@@ -389,7 +390,7 @@ function describeResume({ run, source, decision, plan, leadId, change, retuned }
   const id = leadSessionId(run.run);
   // As the start would find it: a session of the lead's name that is not the lead stays, and nothing is started over it.
   if (lead.way === 'tmux' && ports.host.probe(id) !== 'absent' && !isLeadThere(run.run, ports.host)) {
-    out.info(comment(textsFor(run.options.lang).leadTmux.notOurs(id)));
+    out.info(comment(recordedTexts(run.options).leadTmux.notOurs(id)));
     return;
   }
   const label = `${run.lead.persona} persona + team`;
@@ -418,7 +419,7 @@ function askProject({ run, source, plan }: Resume, interactive: boolean, ports: 
     checkConnection(ports, step.spec.cwd, step.lang, step.network, step.repoOnly);
   }
   // With no terminal the lead is not opened, and neither is one that is open elsewhere.
-  if (interactive && leadWay(run, source, interactive, ports).way !== 'elsewhere') checkConnection(ports, run.cwd, run.options.lang, run.options.network, run.options.repoOnly);
+  if (interactive && leadWay(run, source, interactive, ports).way !== 'elsewhere') checkConnection(ports, run.cwd, recordedLang(run.options), run.options.network, run.options.repoOnly);
 }
 
 /** Whether this terminal can hold the lead. */
@@ -450,7 +451,7 @@ function writeResume(resume: Resume, catalog: PersonaCatalog, opts: ResumeOption
 
 /** What follows the writing of an accepted account: said when nobody was asked, or when sessions keep the old address. */
 function tellAccepted(written: TeamRun, before: TeamRun, decision: ResumePlan, { mark, unasked }: Accepted, ports: TeamPorts): void {
-  const t = textsFor(written.options.lang).connection;
+  const t = recordedTexts(written.options).connection;
   if (unasked) ports.out.show(attention(t.unrecordedNote(written.run, t.accountOf(mark.kind, mark.origin))));
   if (before.options.profile?.kind === undefined) return;
   // A session left open keeps the address it started with, where its key helper now gives it no key. One with a profile,
@@ -493,7 +494,7 @@ function bringBack(written: TeamRun, resume: Resume, catalog: PersonaCatalog, op
     ports.out.show(resumedMessage(run, { ...brought, swept, hasLead, quota: quotaNote(run) }, ports));
     hasRows = true;
     // Restarted as `rein team set` does, or told when they are busy.
-    const words = textsFor(run.options.lang).change;
+    const words = recordedTexts(run.options).change;
     if (tier) restartForTier(run.run, onOldTier, words, catalog, ports, tier.restarts);
     isCutShort = false;
     return { run, resumed: brought.resumed, fresh: brought.fresh };
@@ -524,13 +525,13 @@ function whoIsBack(run: TeamRun, { decision, revive, resumeIds }: Resume, result
 /** The team's quota level, when it is not the ordinary one. */
 function quotaNote(run: TeamRun): string | undefined {
   const level = quotaOf(run) && cleanState(run.quotaState)?.level;
-  const t = textsFor(run.options.lang).quota;
+  const t = recordedTexts(run.options).quota;
   return level && level !== 'ok' ? t.atLevel(t.levels[level]) : undefined;
 }
 
 /** What the resume changed of the team, and why a member that stayed up did not restart with it. */
 function sayChanged(run: TeamRun, done: SetDone, ports: TeamPorts): void {
-  const texts = textsFor(run.options.lang);
+  const texts = recordedTexts(run.options);
   ports.out.show(setMessage(run, done, texts.teamSet));
   // Said in the message itself when the restarts were cut short.
   if (!done.tier || done.isCutShort) return;
@@ -542,12 +543,12 @@ function sayChanged(run: TeamRun, done: SetDone, ports: TeamPorts): void {
 /** The last stage: the lead is opened here, attached to in tmux, or left where it is, and said either way. */
 function reopenLead({ run, resumed, fresh }: Brought, resume: Resume, catalog: PersonaCatalog, opts: ResumeOptions, ports: TeamPorts): void {
   const { source, decision, resumeIds, leadId, resumedAt } = resume;
-  const t = textsFor(run.options.lang).teamStart;
+  const t = recordedTexts(run.options).teamStart;
   // Asked again right before opening: another terminal may have opened it meanwhile.
   const interactive = isInteractive(opts);
   const lead = leadWay(run, source, interactive, ports);
   if (lead.way === 'elsewhere') {
-    ports.out.show({ title: { shown: t.leadOpen(textsFor(run.options.lang).teamStatus.stateWords.states[shownState(lead.state)] ?? shownState(lead.state)), piped: `${t.leadOpen(shownState(lead.state))} ${run.lead.session}` } });
+    ports.out.show({ title: { shown: t.leadOpen(recordedTexts(run.options).teamStatus.stateWords.states[shownState(lead.state)] ?? shownState(lead.state)), piped: `${t.leadOpen(shownState(lead.state))} ${run.lead.session}` } });
     return;
   }
   // Without a terminal (a member running resume through its Bash tool) claude would hang the tool: rein says how to open it.
@@ -618,10 +619,10 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     sayRepoOnlyTeam(written, catalog, ports);
     ports.out.show(attention(isolation!.say!));
     // Both are said once, and the lead may take the whole terminal next: with a person there, rein waits until they read them.
-    ports.ask?.(textsFor(written.options.lang).isolation.readNotice, 'Enter', []);
+    ports.ask?.(recordedTexts(written.options).isolation.readNotice, 'Enter', []);
   } else if (converts) {
     // Somebody came up while the resume was asking, or another resume decided otherwise: the team goes on as its record says.
-    if (written.options.repoOnly === undefined) ports.out.show(attention(textsFor(written.options.lang).isolation.teamStillUp(written.run)));
+    if (written.options.repoOnly === undefined) ports.out.show(attention(recordedTexts(written.options).isolation.teamStillUp(written.run)));
     catalog = catalogFor(written, given);
     // The specs folder and the board stay where this resume found them (`followMoves`): the plan writes them.
     const { specs, board } = resume.run.options;

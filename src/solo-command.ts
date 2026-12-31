@@ -12,8 +12,8 @@ import { withPromptRefresh } from './claude-cli.js';
 import { flagValue, formatCommand, forwardsFlag, modeOf, PROMPT_FILE_PREFIX, resumesConversation, shouldNameSession, terminalShell } from './command.js';
 import { dropTypedInput } from './typed-input.js';
 import { launch, type LaunchHooks, prepare } from './launch.js';
-import { menuLanguage } from './menu-language.js';
-import { textsFor, type MenuTexts } from './menu-texts.js';
+import { menuLanguage, recordedLang, recordedTexts } from './menu-language.js';
+import type { MenuTexts } from './menu-texts.js';
 import type { LaunchOptions, PermissionMode } from './options.js';
 import type { ActionOf } from './args.js';
 import type { PersonaCatalog } from './personas.js';
@@ -239,7 +239,7 @@ async function keepResumed(parsed: ActionOf<'launch'>, lastDir: string, texts: M
 export async function choseOwnSetup(options: LaunchOptions, resume: boolean, opencode?: () => Promise<boolean>): Promise<boolean> {
   if (!options.repoOnly) return false;
   const { firstStart } = await import('./bring-screen.js');
-  const chosen = await firstStart({ cwd: process.cwd(), texts: textsFor(options.lang), passthrough: options.passthrough, resume, opencode });
+  const chosen = await firstStart({ cwd: process.cwd(), texts: recordedTexts(options), passthrough: options.passthrough, resume, opencode });
   if (chosen !== 'own') return false;
   options.repoOnly = false;
   return true;
@@ -272,8 +272,8 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
   if (note) printWhole(comment(note));
   // Only a session with a persona has project context; --print-cmd records nothing about the project.
-  if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name }, repoOnly: parsed.options.repoOnly });
-  if (parsed.options.repoOnly && !parsed.printCmd) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: parsed.options.lang, drop: dropTypedInput });
+  if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, recordedLang(parsed.options), { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name }, repoOnly: parsed.options.repoOnly });
+  if (parsed.options.repoOnly && !parsed.printCmd) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: recordedLang(parsed.options), drop: dropTypedInput });
   if (!parsed.printCmd) noteRepoOnly(parsed.options, resumed, texts);
   const notes = soloSession(parsed.options.persona, parsed.options.lang, undefined, undefined, parsed.options.passthrough);
   const extras = {

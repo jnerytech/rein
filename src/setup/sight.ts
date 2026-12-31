@@ -35,7 +35,8 @@ interface SightInput {
   showing: Showing;
   written: readonly Written[];
   /** The copies brought for everyone: checked and named, what is personal in them being said with them. */
-  copies: readonly { path: string; text: string }[];
+  /** `isAddedTo`: what the file has now stays in it. */
+  copies: readonly { path: string; text: string; isAddedTo?: true }[];
   moves: readonly StorageMove[];
   /** Private files the person is asked about: their lines with something personal are said before the yes. */
   offered: readonly StorageMove[];
@@ -52,7 +53,7 @@ export function sightOf({ root, env, showing, written, copies, moves, offered }:
   const rein = join(root, REIN_DIR);
   const moved = new Set(moves.map((move) => move.from));
   // What becomes visible where it is, and is not written over by the plan: the new text is what is read then.
-  const rewritten = new Set([...written, ...copies].map((file) => file.path));
+  const rewritten = new Set([...written, ...copies.filter((copy) => !copy.isAddedTo)].map((file) => file.path));
   const already = newlySeen(root, showing).filter((file) => !moved.has(file) && !rewritten.has(file));
   const arriving = moves.filter((move) => move.to.startsWith(rein) && !rewritten.has(move.to) && seenAfter(root, move.to, showing));
   const read = [
@@ -67,7 +68,7 @@ export function sightOf({ root, env, showing, written, copies, moves, offered }:
     const where = at ? `:${at}` : '';
     return [`  ${shown(root, path)}${where}`];
   });
-  if (secrets.length) throw refused((texts) => texts.storage.showsSecret(secrets.join('\n')));
+  if (secrets.length) throw refused((texts) => texts.storage.showsSecret([...new Set(secrets)].join('\n')));
   const asked = offered.filter((move) => !moved.has(move.from) && !rewritten.has(move.to)).map((move) => ({ path: move.to, text: () => textOf(move.from) }));
   const who = read.length || asked.length ? thisMachine(root) : undefined;
   const personal = [...read, ...asked].flatMap(({ path, text }) => personalLines(text(), who!).map((one) => ({ path, ...one })));

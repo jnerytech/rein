@@ -1,4 +1,5 @@
 import { confirm, intro, note, outro, select, text } from './clack.js';
+import { userConfigFile } from './worktrees-choice.js';
 import { addPlugin, INSTALL_LINE, offersPluginRow } from './setup/plugin.js';
 import { logState, setLogSwitch } from './log-place.js';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
@@ -18,8 +19,8 @@ import { plain, writeFileAtomic } from './fs-util.js';
 import { home, reinConfigDir } from './locations.js';
 import { tildePath } from './file-place.js';
 import { clean } from './shared/clean-text.js';
-import type { MenuTexts } from './menu-texts.js';
-import { menuLanguage, type MenuLanguage } from './menu-language.js';
+import { textsFor, type MenuTexts } from './menu-texts.js';
+import { keepScreens, keptScreens, LANG_LABELS, menuLanguage, type MenuLanguage } from './menu-language.js';
 import { ask, askStep, BACK, walk, wordKeyHints, type Step } from './prompts.js';
 import {
   DEFAULT_LANG,
@@ -131,12 +132,12 @@ function hasProfilesFile(cwd: string): boolean {
   return read.choice.project !== undefined || [read.profiles, read.refused, read.errors].some((found) => found.length > 0);
 }
 
-type SettingsItem = 'isolation' | 'bring' | 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'log' | 'claudeLog' | 'translation' | 'memory' | 'profiles';
+type SettingsItem = 'isolation' | 'bring' | 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'log' | 'claudeLog' | 'translation' | 'memory' | 'profiles' | 'screens';
 
 /** What the settings screen shows, and what choosing an item switches from. */
 function settingsState(cwd: string, t: MenuTexts) {
   const state = storageState(cwd, process.env, t.storage);
-  return { ...state, specs: specsTracked(state.root), board: readBoardMode(state.root).mode, logs: logState(cwd), translation: !translationChoice(cwd).off, memory: memoryChoice(cwd), isolated: isProjectIsolated(cwd, process.env) };
+  return { ...state, specs: specsTracked(state.root), board: readBoardMode(state.root).mode, logs: logState(cwd), translation: !translationChoice(cwd).off, memory: memoryChoice(cwd), isolated: isProjectIsolated(cwd, process.env), screens: keptScreens()?.lang ?? DEFAULT_LANG };
 }
 
 type SettingsState = ReturnType<typeof settingsState>;
@@ -229,9 +230,23 @@ async function changeFiles(state: SettingsState, t: MenuTexts): Promise<void> {
   note(messagesText(setStorage(state.root, other, { activeRuns, texts: t.storage, share })), t.settings.done);
 }
 
+/** The language of rein's own screens, for every project: a choice here is not replaced by a later setup. */
+async function changeScreens(now: string, t: MenuTexts): Promise<void> {
+  const picked = await askStep(
+    select<string>({ message: t.settings.screensAsk, options: Object.entries(LANG_LABELS).map(([value, label]) => ({ value, label })), initialValue: now }),
+    t,
+  );
+  if (picked === BACK) return;
+  if (keepScreens(process.env, picked, true)) note(textsFor(picked).settings.screensKept(LANG_LABELS[picked]!), t.settings.done);
+  else note(t.settings.screensNotKept(plain(tildePath(userConfigFile(process.env), homedir()))), t.settings.refused);
+}
+
 /** Does what the chosen item of the settings is for. */
 async function changeSetting(item: SettingsItem, state: SettingsState, cwd: string, t: MenuTexts, userPersonas?: number): Promise<void> {
   switch (item) {
+    case 'screens':
+      await changeScreens(state.screens, t);
+      break;
     case 'profiles':
       await profilesMenu({ cwd, env: process.env, texts: t, screen: clackScreen(t) });
       break;
@@ -303,6 +318,7 @@ function askSettings(cwd: string, state: SettingsState, { profilesHere, translat
         // The person's own choice: a session that opened the menu gets none.
         ...(person ? [{ value: 'memory' as const, label: t.settings.memoryState(state.memory) }] : []),
         ...(translates ? [{ value: 'translation' as const, label: t.settings.translationState(state.translation) }] : []),
+        ...(person ? [{ value: 'screens' as const, label: t.settings.screensState(LANG_LABELS[state.screens]!) }] : []),
         // With `REIN_LOG=0` both are off whatever is chosen here, so there is nothing to switch.
         ...(process.env.REIN_LOG === '0'
           ? []

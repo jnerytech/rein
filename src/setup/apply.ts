@@ -188,7 +188,7 @@ function teamPreview(name: string, filesIn: StorageMode | undefined, root: strin
 }
 
 /** The copies the plan brings for everyone, as the files of the repository they become, each with the text that goes into it. */
-function sharedCopies({ bring }: Preview): { path: string; text: string }[] {
+function sharedCopies({ bring }: Preview): { path: string; text: string; isAddedTo?: true }[] {
   const textOf = (path: string): string => {
     const read = safeRead(path, MAX_COPIED_BYTES);
     return 'text' in read ? read.text : '';
@@ -198,7 +198,8 @@ function sharedCopies({ bring }: Preview): { path: string; text: string }[] {
     if (kind === 'skill' || kind === 'account-skill') return (files ?? []).map(({ path }) => ({ path: join(to, path), text: textOf(join(thing.from, path)) }));
     // A server is one entry of a file of theirs, and a CLAUDE.md goes after what is there.
     if (kind === 'server') return [{ path: to, text: text ?? '' }];
-    return [{ path: to, text: kind === 'claude-md' ? `${textOf(to)}\n${textOf(thing.from)}` : textOf(thing.from) }];
+    if (kind !== 'claude-md') return [{ path: to, text: textOf(thing.from) }];
+    return [{ path: to, text: `${textOf(to)}\n${textOf(thing.from)}`, isAddedTo: true }];
   });
 }
 

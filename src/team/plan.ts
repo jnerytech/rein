@@ -1,3 +1,4 @@
+import { recordedLang } from '../menu-language.js';
 import { existsSync } from 'node:fs';
 import { logSession } from './session-log.js';
 import { dirname } from 'node:path';
@@ -207,7 +208,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     run: run.run,
     session: run.lead.session,
     cwd: run.cwd,
-    lang: run.options.lang,
+    lang: recordedLang(run.options),
     network: run.options.network,
     repoOnly: run.options.repoOnly,
     bin,
@@ -228,7 +229,7 @@ export function leadOpen(run: TeamRun, env: NodeJS.ProcessEnv, start: LeadStart 
     hostId: leadSessionId(run.run),
     spec: leadSpec(run, env, start),
     cwd: run.cwd,
-    lang: run.options.lang,
+    lang: recordedLang(run.options),
     network: run.options.network,
     repoOnly: run.options.repoOnly,
     shows,

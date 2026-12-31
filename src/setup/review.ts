@@ -15,7 +15,9 @@ import { UsageError } from '../errors.js';
 import { tildePath } from '../file-place.js';
 import { plain } from '../fs-util.js';
 import type { Message } from '../message.js';
-import { textsFor, type MenuTexts } from '../menu-texts.js';
+import { matchLang } from '../lang.js';
+import { keepScreens, keptScreens, LANG_LABELS } from '../menu-language.js';
+import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG, DEFAULT_TIER } from '../options.js';
 import { resolveVariant } from '../personas.js';
 import { quoted, wrapped, type Part, type Question } from '../question-screen.js';
@@ -376,10 +378,11 @@ function deleted(world: PlanWorld, raw: string | undefined, { show, texts }: Rev
 const committedSteps = (message: Message): Message => ({ ...message, next: message.next?.filter((step) => !step.commands.includes('git commit')) });
 
 /** What was written, and what stopped it. */
-function sayApplied({ written, storage, stopped }: Applied, world: PlanWorld, { show, texts }: ReviewPorts, isCommitted: boolean): void {
+function sayApplied({ written, storage, stopped }: Applied, world: PlanWorld, { show, texts }: ReviewPorts, isCommitted: boolean, keptLang?: string): void {
   const t = texts.setup;
   const rows = written.map((path) => ({ cells: [pathOf(path, world.cwd)] }));
-  if (!stopped) show({ mark: 'done', title: t.done(basename(checkoutRoot(world.cwd))), rows });
+  const stays = keptLang === undefined ? {} : { text: [t.screensStay(LANG_LABELS[keptLang]!)] };
+  if (!stopped) show({ mark: 'done', title: t.done(basename(checkoutRoot(world.cwd))), rows, ...stays });
   // What `rein project store` says of the files it moved.
   for (const message of storage) show(isCommitted ? committedSteps(message) : message);
   if (!stopped) return;
@@ -410,6 +413,18 @@ function sayCommitted(done: Committed, { cwd }: PlanWorld, { show, texts }: Revi
   show({ mark: 'attention', title: t.notCommitted, text: [...(done.isSlow ? [t.tooSlow] : []), ...why, ...(done.lock ? [t.lockLeft(done.lock)] : []), ...left] });
 }
 
+/**
+ * rein's screens go on in the language the person has just read the plan in (ADR 0009, note of 2026-12-30): the one kept
+ * now, or undefined when nothing changes. Not where rein was told a language, so the screen was in that one, and never
+ * over a choice the person made in Project settings.
+ */
+function keepLang(spoken: string | undefined, { env }: PlanWorld, { keepTexts }: ReviewPorts): string | undefined {
+  const lang = spoken === undefined || keepTexts ? undefined : matchLang(spoken, Object.keys(MENU_TEXTS));
+  const was = keptScreens(env);
+  if (lang === undefined || was?.chosen || lang === (was?.lang ?? DEFAULT_LANG)) return undefined;
+  return keepScreens(env, lang) ? lang : undefined;
+}
+
 /** Writes what was on the screen, commits it when that was chosen, and says what came of it. */
 async function carryOut(preview: Preview, { share, isCommit }: Yes, raw: string, world: PlanWorld, ports: ReviewPorts): Promise<Reviewed> {
   const applied = applyPlan(preview, world, ports, share);
@@ -419,8 +434,9 @@ async function carryOut(preview: Preview, { share, isCommit }: Yes, raw: string,
   // After everything is written and before a team starts: its members work from the last commit.
   const moved = (preview.storage?.exposed ?? []).filter(({ from }) => share.includes(from)).map(({ to }) => to);
   const committed = isCommit && !applied.stopped && commit && 'files' in commit ? await commitFiles(world, { files: [...new Set([...commit.files, ...moved])] }) : undefined;
+  const keptLang = applied.stopped ? undefined : keepLang(preview.plan.conversation, world, ports);
   // With a file left out, the person still has the steps to commit it.
-  sayApplied(applied, world, ports, committed?.kind === 'done' && !committed.out.length);
+  sayApplied(applied, world, ports, committed?.kind === 'done' && !committed.out.length && commit !== undefined && 'out' in commit && !commit.out.length, keptLang);
   if (committed) sayCommitted(committed, world, ports);
   return applied.stopped ? { kind: 'stopped' } : { kind: 'applied', plan: preview.plan };
 }

@@ -11,7 +11,7 @@ import { MenuCancelled } from './errors.js';
 import { languageName } from './lang.js';
 import { endLike, prepare, runSession } from './launch.js';
 import { noteOwnPrompt } from './memory/history-record.js';
-import { menuLanguage, type MenuLanguage } from './menu-language.js';
+import { menuLanguage, type MenuLanguage, recordedLang } from './menu-language.js';
 import { terminalAsk } from './ask-sync.js';
 import { claudeConfigDir } from './claude-store.js';
 import type { MenuTexts } from './menu-texts.js';
@@ -80,7 +80,7 @@ async function isolateSetup(options: LaunchOptions, texts: MenuTexts): Promise<v
   isolate(options, { isPlain: false }, texts);
   // Each time: the session before may have changed the project's settings.
   checkSoloProject([], texts, false, options.repoOnly);
-  if (options.repoOnly) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: options.lang, drop: dropTypedInput });
+  if (options.repoOnly) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: recordedLang(options), drop: dropTypedInput });
   noteRepoOnly(options, options.session === 'resume' ? { id: options.resumeId!, dir: claudeConfigDir() } : undefined, texts);
 }
 

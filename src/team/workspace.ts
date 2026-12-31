@@ -1,3 +1,4 @@
+import { recordedTexts, recordedLang } from '../menu-language.js';
 import { existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { RefusedError } from '../errors.js';
@@ -56,7 +57,7 @@ export function runWorktreesDir(run: TeamRun, env: NodeJS.ProcessEnv = process.e
   const dir: unknown = run.options.worktrees?.dir;
   if (dir === undefined) return physical(worktreesDir(run.run, env));
   if (typeof dir === 'string' && isAbsolute(dir) && resolve(dir) === dir && basename(dir) === run.run) return dir;
-  throw new WorktreeError(textsFor(run.options.lang).place.badFolder(plain(typeof dir === 'string' ? dir : JSON.stringify(dir))));
+  throw new WorktreeError(recordedTexts(run.options).place.badFolder(plain(typeof dir === 'string' ? dir : JSON.stringify(dir))));
 }
 
 /** The branch of a member, for its whole life in the run. */
@@ -134,7 +135,7 @@ export function worktreeSpec(run: TeamRun, member: RunMember, ports: TeamPorts):
   if (!worktrees || !member.worktree) return undefined;
   const spec = { repo: repoRootOf(run.cwd, ports), path: member.worktree.root, branch: member.worktree.branch, base: worktrees.base };
   const own = ownSpecOf(run, member, ports.env);
-  return own ? { ...spec, own: ownFolder(own, ports.env, run.options.lang) } : spec;
+  return own ? { ...spec, own: ownFolder(own, ports.env, recordedLang(run.options)) } : spec;
 }
 
 /** A worktree rein could not make: refused like a usage error, for the person to fix, with no pointer to the help. */
@@ -182,7 +183,7 @@ function unavailableText(why: Unavailable, folder: string, texts: MenuTexts['pla
 export function requireFolder(run: TeamRun, folder: string, ports: TeamPorts, who?: string): void {
   const place = placeState(run, folder, ports);
   if (place.state !== 'unavailable') return;
-  const why = unavailableText(place, folder, textsFor(run.options.lang).place);
+  const why = unavailableText(place, folder, recordedTexts(run.options).place);
   throw new WorktreeError(who === undefined ? why : `${who}: ${why}`);
 }
 
@@ -400,7 +401,7 @@ export function discardDoubt(run: TeamRun, member: string, spec: WorktreeSpec, p
  * 9.5). Asked before a reset, a removal or a discard, and before git's entry is dropped. A member can write
  * the record, so it is not enough that the record agrees with itself.
  */
-export function ownWorktree(run: TeamRun, member: string, spec: WorktreeSpec, ports: TeamPorts, git: Git, lang = 'en'): string | undefined {
+export function ownWorktree(run: TeamRun, member: string, spec: WorktreeSpec, ports: TeamPorts, git: Git, lang = recordedLang(run.options)): string | undefined {
   const texts = textsFor(lang).place;
   let dir: string;
   try {
@@ -426,21 +427,21 @@ export function startRefusal(run: TeamRun, member: RunMember, ports: TeamPorts):
   const spec = worktreeSpec(run, member, ports);
   if (!spec) return undefined;
   const why = existsSync(spec.path) && !spec.own
-    ? deniedByGit(run, spec, ports.git, run.options.lang)
-    : (ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang) ?? makingRefusal(run, member, spec, ports).refusal);
+    ? deniedByGit(run, spec, ports.git, recordedLang(run.options))
+    : (ownWorktree(run, member.name, spec, ports, ports.git, recordedLang(run.options)) ?? makingRefusal(run, member, spec, ports).refusal);
   return why && `${member.name}: ${why}`;
 }
 
 /** Why rein would not make the worktree `spec` now (ADR 0005, section 9.6), and what to warn of when it does. */
 function makingRefusal(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: TeamPorts): { refusal?: string; warnings: string[] } {
-  const texts = textsFor(run.options.lang).place;
+  const texts = recordedTexts(run.options).place;
   const folder = dirname(spec.path);
   // In the project's `.rein/worktrees`: asked of the path as it is, which a link there would change.
   const inRepo = isBelow(repoPlace(physical(spec.repo)), folder) ? repoPlaceRefusal(spec.repo, texts) : undefined;
   if (inRepo) return { refusal: inRepo, warnings: [] };
   // git would record another path than the one the run has, and rein refuses that one afterwards.
   if (throughLink(folder)) return { refusal: texts.linked(plain(folder)), warnings: [] };
-  const at = { lang: run.options.lang, cwds: [member.worktree!.cwd], repo: spec.repo, claude: run.options.profile?.dir };
+  const at = { lang: recordedLang(run.options), cwds: [member.worktree!.cwd], repo: spec.repo, claude: run.options.profile?.dir };
   return judgeRunFolder(folder, at, ports);
 }
 
@@ -451,7 +452,7 @@ function makingRefusal(run: TeamRun, member: RunMember, spec: WorktreeSpec, port
 function makeRunFolder(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: TeamPorts): { exposed: boolean; windowsDrive: boolean } {
   // Native Windows has no modes for these rules to read.
   if ((ports.platform ?? process.platform) === 'win32') return { exposed: false, windowsDrive: false };
-  const texts = textsFor(run.options.lang).place;
+  const texts = recordedTexts(run.options).place;
   const machine = machineOf(ports.machine);
   const folder = dirname(spec.path);
   const repo = physical(spec.repo);
@@ -482,7 +483,7 @@ export function keepWorktreesIgnored(run: TeamRun, ports: TeamPorts): void {
     const place = repoPlace(repo);
     // Never through a link, and nothing where the folder itself is gone.
     if (!isBelow(place, runWorktreesDir(run, ports.env)) || !existsSync(place)) return;
-    if (!repoPlaceRefusal(repo, textsFor(run.options.lang).place)) ignoreWorktrees(place);
+    if (!repoPlaceRefusal(repo, recordedTexts(run.options).place)) ignoreWorktrees(place);
   } catch (err) {
     ports.out.show(attention(`${run.run}: ${(err as Error).message}`));
   }
@@ -498,10 +499,10 @@ export function mayReadFolder(run: TeamRun, member: RunMember, ports: TeamPorts)
 /** Refuses to copy from a member's worktree, at `root`, where git may not run or has nothing to take. */
 function requireCopyable(run: TeamRun, root: string, spec: WorktreeSpec | undefined, ports: TeamPorts): void {
   // Its repository opens only inside its isolation, so there is nothing for git to take here.
-  if (spec?.own) throw new WorktreeError(opencodeTextsFor(run.options.lang).noCopyOfOwnFolder(plain(root), spec.branch));
+  if (spec?.own) throw new WorktreeError(opencodeTextsFor(recordedLang(run.options)).noCopyOfOwnFolder(plain(root), spec.branch));
   const refused = spec && gitRefusal(ports.git, spec);
   if (refused) {
-    const texts = textsFor(run.options.lang).place;
+    const texts = recordedTexts(run.options).place;
     const folder = plain(root);
     throw new WorktreeError(refused.kind === 'files' ? texts.changed(folder) : texts.ownSettings(folder, plain(refused.file), refused.keys.map(plain).join(', ')));
   }
@@ -537,7 +538,7 @@ export function requireWorktreeStillThere(run: TeamRun, member: RunMember, ports
   const spec = worktreeSpec(run, member, ports);
   if (!spec || !existsSync(join(spec.path, '.git'))) return;
   // Left behind by a worktree discarded while its disk was away: a member started in it could not use git.
-  if (!spec.own && isListed(ports.git, spec.repo, spec.path) === false) throw new WorktreeError(`${member.name}: ${textsFor(run.options.lang).place.stale(plain(spec.path))}`);
+  if (!spec.own && isListed(ports.git, spec.repo, spec.path) === false) throw new WorktreeError(`${member.name}: ${recordedTexts(run.options).place.stale(plain(spec.path))}`);
   requireOwnFolder(run, member, ports);
 }
 
@@ -546,7 +547,7 @@ export type EnsureMode = 'new' | 'again';
 
 /** Says which ignored files were not copied into a member's folder, or were into one that others could read. */
 function warnOfFiles(run: TeamRun, member: string, { copied, skipped }: { copied: string[]; skipped: string[] }, at: { exposed: boolean; windowsDrive: boolean; folder: string }, ports: TeamPorts): void {
-  const texts = textsFor(run.options.lang).place;
+  const texts = recordedTexts(run.options).place;
   const where: [folder: string, why: string] = [plain(at.folder), at.windowsDrive ? texts.onWindowsDrive : texts.keepsNoModes];
   const named = (files: string[]): string => files.map(plain).join(', ');
   if (skipped.length) ports.out.show(attention(texts.ignoredSkipped(member, named(skipped), ...where)));
@@ -555,7 +556,7 @@ function warnOfFiles(run: TeamRun, member: string, { copied, skipped }: { copied
 
 /** Drops what git still lists of a worktree whose folder was deleted by hand, so it can be made again. */
 function forgetDeleted(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: TeamPorts): void {
-  const why = ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang);
+  const why = ownWorktree(run, member.name, spec, ports, ports.git, recordedLang(run.options));
   if (why) throw new WorktreeError(`${member.name}: ${why}`);
   if (!spec.own) {
     // Only this member's entry: `git worktree prune` would drop the user's own worktrees with a missing folder too.
@@ -601,7 +602,7 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
     const why = (err as Error).message;
     // The folder made for this worktree does not stay behind with nothing in it (ADR 0005, section 9.10).
     removeRunFolder(run, ports);
-    const texts = textsFor(run.options.lang).place;
+    const texts = recordedTexts(run.options).place;
     throw new WorktreeError(mode === 'again' ? texts.notMadeAgain(member.name, why) : texts.notMade(member.name, why));
   }
   return 'created';
@@ -616,7 +617,7 @@ export function removeRunFolder(run: TeamRun, ports: TeamPorts): void {
     const dir = runWorktreesDir(run, ports.env);
     const link = [dir, worktreesDir(run.run, ports.env)].find((at) => lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink());
     if (link !== undefined) {
-      ports.out.show(attention(`${run.run}: ${textsFor(run.options.lang).place.linkKept(plain(link))}`));
+      ports.out.show(attention(`${run.run}: ${recordedTexts(run.options).place.linkKept(plain(link))}`));
       return;
     }
     rmdirSync(dir);
@@ -633,7 +634,7 @@ export function removeRunFolder(run: TeamRun, ports: TeamPorts): void {
 export function undoWorktree(run: TeamRun, member: RunMember, ports: TeamPorts): void {
   const spec = worktreeSpec(run, member, ports);
   if (!spec) return;
-  const words = textsFor(run.options.lang).sweep;
+  const words = recordedTexts(run.options).sweep;
   const kept = (why: string): void => ports.out.show(attention(words.undoKept(member.name, spec.path, spec.branch, why)));
   if (placeState(run, spec.path, ports).state === 'unavailable') {
     kept(words.undoFolderGone);

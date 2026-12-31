@@ -4,6 +4,7 @@
  * Code puts above the repository's files, at the start and during the session. A credential is never
  * in the JSON, since arguments are visible to other processes: its variable is left alone.
  */
+import { insideSession } from './locations.js';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -266,13 +267,7 @@ export function switchedOn(settings: Record<string, unknown>, name: string): boo
   return isSwitchOn((env as Record<string, unknown>)[name]);
 }
 
-/**
- * True inside an agent's session, where nothing that only a person may do is done: Claude Code's `Bash` tool and what a
- * hook runs have `CLAUDECODE`, and a team's session has the run's id and, on another program, the member's name.
- */
-export function insideSession(env: NodeJS.ProcessEnv): boolean {
-  return Boolean(env.CLAUDECODE || env.REIN_TEAM_MEMBER || env.REIN_TEAM_RUN);
-}
+export { insideSession } from './locations.js';
 
 /** The other spelling of a proxy variable (`HTTPS_PROXY` and `https_proxy`), which Claude Code and the agents' tools read too. */
 export function otherCase(name: string): string {

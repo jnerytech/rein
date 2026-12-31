@@ -3,6 +3,8 @@
  * what would refuse the member, the user's consent to its provider, and what the member will not be able to do. They
  * are for the person, who sees why in the terminal; those that protect are made again by the member's own process.
  */
+import { textsFor } from './opencode/texts.js';
+import { recordedLang } from '../menu-language.js';
 import { plain } from '../fs-util.js';
 import { textsFor as menuTexts } from '../menu-texts.js';
 import { attention } from '../message.js';
@@ -11,7 +13,6 @@ import { ownRepositoryFor, requireOpencodeMember, resolveAddTarget, type AddOpti
 import { allowProvider, type AllowOptions } from './opencode/allow.js';
 import { acceptUnisolated, canIsolate, isolationReasons, unfinished, type Reason } from './opencode/isolation.js';
 import { installedOpencode } from './opencode/login.js';
-import { textsFor } from './opencode/texts.js';
 import { openState } from './member-row.js';
 import { requireSessionsForOtherPrograms } from './other-programs.js';
 import { memberHost, type TeamPorts } from './ports.js';
@@ -25,7 +26,7 @@ import { catalogFor, catalogForAdd } from './repo-only.js';
 async function askFor(run: TeamRun, model: string, command: string, missing: readonly Reason[], ports: TeamPorts, allow: (options: AllowOptions) => Promise<void>): Promise<void> {
   const { cwd } = run;
   const { env, ask } = ports;
-  const { lang } = run.options;
+  const lang = recordedLang(run.options);
   if (!canIsolate(missing)) acceptUnisolated({ cwd, env, lang, ask, command }, missing);
   await allow({ cwd, provider: model.split('/')[0]!, env, lang, ask, command });
 }
@@ -50,10 +51,11 @@ export async function prepareOpencodeMember(
   // What this system can hide decides the folder the member gets: settled before anything is recorded.
   const missing = reasons();
   const isolated = ownRepositoryFor(latest, target, missing);
-  const { permission, lang } = latest.options;
+  const { permission } = latest.options;
+  const lang = recordedLang(latest.options);
   if (permission !== 'yolo') ports.out.show(attention(menuTexts(lang).summary.modeNotOpencode(permission)));
   await askFor(latest, model, command, missing, ports, allow);
-  if (target === 'devops') ports.out.show(attention(textsFor(latest.options.lang).devopsWarning));
+  if (target === 'devops') ports.out.show(attention(textsFor(recordedLang(latest.options)).devopsWarning));
   return { ownRepository: isolated };
 }
 
@@ -63,7 +65,7 @@ function folderRefusal(run: TeamRun, member: RunMember, missing: readonly Reason
   // A folder that the sweep took is made again as this system asks.
   const own = member.worktree ? member.worktree.own === true : member.workedIn !== undefined && isolated;
   if (own === isolated) return undefined;
-  const t = textsFor(run.options.lang);
+  const t = textsFor(recordedLang(run.options));
   return own ? t.repositoryNeedsIsolation(plain(member.name)) : t.needsRepository(plain(member.name));
 }
 
@@ -72,7 +74,7 @@ export function unaskedRefusal(run: TeamRun, member: RunMember, ports: TeamPorts
   const missing = reasons();
   const { cwd } = run;
   const { env } = ports;
-  const { lang } = run.options;
+  const lang = recordedLang(run.options);
   try {
     requireSessionsForOtherPrograms(run, ports);
     if (!canIsolate(missing)) acceptUnisolated({ cwd, env, lang, command: `rein team resume ${run.run}` }, missing);
@@ -108,7 +110,7 @@ async function checkStarts(
   };
   for (const member of members) {
     // The folder was made for one of the two, as the member's guards find too. A trial that ran out of time tells neither.
-    const folder = unfinished(missing, run.options.lang, command) ?? folderRefusal(run, member, missing);
+    const folder = unfinished(missing, recordedLang(run.options), command) ?? folderRefusal(run, member, missing);
     if (folder !== undefined) {
       checked.set(member.name, folder);
       continue;

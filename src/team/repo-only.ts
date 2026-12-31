@@ -1,4 +1,5 @@
 /** What a team that takes its context from its repository alone reads differently (ADR 0028, ADR 0036). */
+import { recordedTexts, definedLang, recordedLang } from '../menu-language.js';
 import { randomUUID } from 'node:crypto';
 import { bypassWarning, type BypassWarning } from '../claude-settings.js';
 import { claudeConfigDir } from '../claude-store.js';
@@ -98,9 +99,9 @@ export function bypassUnderRepoOnly(claudeDir: string, cwd: string, folder: stri
 /** `def` for a start in `cwd`: isolated unless the person said otherwise (ADR 0036, section 2). Says why it is not where they did not choose that. */
 export function isolatedDef(def: TeamDef, withMySetup: boolean | undefined, cwd: string, ports: Pick<TeamPorts, 'env' | 'out'>): TeamDef {
   const why = whyNotIsolated({ cwd, env: folderEnv(ports.env, teamFolder(ports.env)), withMySetup });
-  if (why === 'own-folder') ports.out.show(attention(textsFor(def.lang ?? DEFAULT_LANG).isolation.ownFolder));
+  if (why === 'own-folder') ports.out.show(attention(textsFor(definedLang(def)).isolation.ownFolder));
   // `true` is what it gets anyway. A file cannot bring the person's setup in, whoever wrote it.
-  if (why === undefined && def.repoOnly === false) ports.out.show(attention(textsFor(def.lang ?? DEFAULT_LANG).isolation.fileSaysNo));
+  if (why === undefined && def.repoOnly === false) ports.out.show(attention(textsFor(definedLang(def)).isolation.fileSaysNo));
   return { ...def, repoOnly: why === undefined };
 }
 
@@ -115,7 +116,7 @@ export function noteTeamSession(run: TeamRun, resumeId: string | undefined, port
   try {
     recordRepoOnly(run.options.profile?.dir ?? claudeConfigDir(ports.env), id, ports.env);
   } catch (error) {
-    ports.out.show(attention(textsFor(run.options.lang).repoOnly.notRecorded(error instanceof Error ? error.message : String(error))));
+    ports.out.show(attention(recordedTexts(run.options).repoOnly.notRecorded(error instanceof Error ? error.message : String(error))));
   }
   return resumeId === undefined ? id : undefined;
 }
@@ -126,7 +127,7 @@ export function sayRepoOnlyTeam(run: TeamRun, catalog: PersonaCatalog, ports: Te
   const profile = run.options.profile ?? teamFolder(ports.env);
   const [session] = sessionsIn(ports, profile, [run.cwd]);
   const team = { personas: personasOf(run), catalog };
-  const start = { cwd: run.cwd, env: folderEnv(ports.env, profile), lang: run.options.lang, quiet: atTerminal([], printCmd) };
+  const start = { cwd: run.cwd, env: folderEnv(ports.env, profile), lang: recordedLang(run.options), quiet: atTerminal([], printCmd) };
   for (const said of repoOnlyTeamMessages(session!, start, team)) ports.out.show(said);
 }
 
@@ -137,7 +138,7 @@ export function sayRepoOnlyTeam(run: TeamRun, catalog: PersonaCatalog, ports: Te
 export function sayLeftOutServers(run: TeamRun, member: RunMember, ports: TeamPorts): void {
   if (!run.options.repoOnly || member.program !== undefined) return;
   const [session] = sessionsIn(ports, run.options.profile ?? teamFolder(ports.env), [memberCwd(run, member)]);
-  const t = textsFor(run.options.lang);
+  const t = recordedTexts(run.options);
   const servers = session!.leftOutServers(t);
   if (servers.length) ports.out.show(attention(t.repoOnly.serversOut(member.name), ...servers));
 }

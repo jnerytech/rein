@@ -369,7 +369,7 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
 - **Configurações do projeto**: onde o rein guarda os arquivos deste projeto, se o git ignora o `.rein/` e versiona as
   specs, se as equipes dividem um board, se os inícios são [isolados](isolation.md) da sua configuração pessoal e
   [o que entra](isolation.md#trazer-as-suas-coisas), o que faz o [curador da memória](team-notes.md#o-que-você-digita-numa-sessão),
-  se o rein guarda os seus dois [logs](logs.md) e, em português, se os documentos
+  se o rein guarda os seus dois [logs](logs.md), o idioma das telas do rein em todos os projetos e, em português, se os documentos
   são [traduzidos para você ler](read.md#ler-em-português) (veja
   [Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)). Quando a única regra que ignora o `.rein/`
   vale só nesta máquina (`.git/info/exclude`, ou um `core.excludesFile` global), o item mostra `Git ignora
@@ -410,10 +410,18 @@ modos de permissão e flags são os mesmos em todo idioma. O menu usa o primeiro
    `memory`, `context`, `persona`, `profile`, `project` ou `opencode`: `rein memory status --pt`. Em `context new` ela dá
    o idioma da [cópia para ler](project-context.md#uma-cópia-para-ler) (`rein context new --pt`);
 2. `REIN_LANG`;
-3. `en`.
+3. o idioma que o rein guarda para as próprias telas;
+4. `en`.
 
-O `rein` puro abre em inglês sempre: o rein não lembra o idioma. Para ter o menu em português sem a flag,
-defina `REIN_LANG=pt-BR`; para ter certeza do inglês, deixe `REIN_LANG` sem definir.
+O rein guarda um idioma depois que uma [configuração com o Claude](project-files.md#numa-configuração) é aplicada:
+aquele em que o plano foi mostrado. Ele é mudado, ou definido sem configuração, em **Configurações do projeto**,
+"Idioma das telas do rein", e uma escolha feita ali não é trocada por uma configuração posterior. Fica em
+`~/.config/rein/config.json`, nunca num repositório, e muda só as palavras do próprio rein: nem o idioma em que as
+sessões respondem, nem uma persona ou uma equipe. Vale para uma pessoa num terminal: uma sessão, um pipe, um arquivo e
+`--json` e `-p` leem o que leriam sem nada guardado. Para uma execução em inglês, `--lang en`.
+
+O que o rein pergunta e diz quando inicia ou retoma uma persona ou uma equipe também o segue, a não ser que você
+tenha escolhido um idioma para aquela sessão ou equipe: aí vale esse.
 
 Com uma tag que o menu não tem, ele aparece em inglês, com um aviso, e a tag ainda vale para as respostas do Claude.
 
@@ -435,15 +443,15 @@ Um idioma dado por `--pt`, `--lang` ou `REIN_LANG` é uma escolha: é a resposta
 é o idioma em que o Claude responde, também nas equipes salvas sem idioma. Código, comentários, mensagens de
 commit e arquivos continuam no idioma que o projeto já usa.
 
-Fora dos menus, o que o terminal diz depois que uma equipe começa ou é retomada está no idioma da equipe, e
-a pergunta sobre um projeto que mudou de lugar está no da sessão. A pergunta **Qual equipe?** e o erro de um
+Fora dos menus, o que o terminal diz sobre uma equipe ou sessão para a qual você escolheu um idioma sai nesse
+idioma. A pergunta **Qual equipe?** e o erro de um
 `REIN_AUTOCOMPACT` inválido escolhem o idioma como o menu. A maioria dos erros e dos relatórios, o
 `rein --help` e o `rein team --help` também saem nesse idioma, e uma equipe em execução responde no dela.
 Ficam em inglês: o `rein mcp`, as linhas `Usage:`, as mensagens do próprio git, as palavras de estado do `rein team status` num pipe, o relatório do `rein team copy`, e alguns erros e
 motivos, como os do `rein team tell` fora de uma equipe.
 
 As suas últimas escolhas, inclusive Persona ou Equipe na etapa Começar, são guardadas em `~/.config/rein/last.json`
-(`$XDG_CONFIG_HOME` é respeitado) e oferecidas como padrão na próxima vez (o idioma não é uma delas). Se o `last.json` for um link
+(`$XDG_CONFIG_HOME` é respeitado) e oferecidas como padrão na próxima vez (nenhum idioma é uma delas). Se o `last.json` for um link
 simbólico, o rein o lê, não escreve nele e avisa. Um `last.json` que não seja um objeto
 JSON simples é ignorado, como se não existisse.
 

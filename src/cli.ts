@@ -14,7 +14,8 @@ import { version } from './version.js';
 /** The language of what the entry itself says: its modules hold every text, so they are loaded only to say something. */
 async function menuTexts() {
   const [{ languageFlag }, { menuLanguage }] = await Promise.all([import('./args.js'), import('./menu-language.js')]);
-  return menuLanguage(languageFlag(process.argv.slice(2))).texts;
+  // Used for what goes to the error output, so that is the terminal looked at.
+  return menuLanguage(languageFlag(process.argv.slice(2)), process.env, 'err').texts;
 }
 
 /** Said once, before anything reads a folder of rein's. The names alone: a value may hold anything. */

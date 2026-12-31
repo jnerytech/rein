@@ -7,7 +7,7 @@ import { contextNewLaunch, contextNewSession, maintainerOffer, parseContextNew }
 import { reviewPending, terminalReviewIo } from './context-review.js';
 import { finishPendingReview, openGuided, runPersonaCopy, runPersonaReviewed, runReviewed } from './context-session.js';
 import { endLike, launch, type LaunchHooks } from './launch.js';
-import { menuLanguage } from './menu-language.js';
+import { menuLanguage, recordedLang } from './menu-language.js';
 import type { MenuTexts } from './menu-texts.js';
 import type { LaunchOptions } from './options.js';
 import { parsePersonaCopy } from './persona-copy.js';
@@ -39,7 +39,7 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
   const profile = await soloProfile(flags, options.passthrough, options.permission, texts);
   options = { ...options, profile };
   checkSoloProject(options.passthrough, texts);
-  await openSessionProject(process.cwd(), catalog, options.lang, { passthrough: options.passthrough, guided: true });
+  await openSessionProject(process.cwd(), catalog, recordedLang(options), { passthrough: options.passthrough, guided: true });
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
   await openGuided({ bin, catalog, options, guard, refreshPrompt: true, userFlags: options.passthrough }, (args, hooks) =>
     runOpened(bin, args, hooks, target, catalog, texts, options.permission),

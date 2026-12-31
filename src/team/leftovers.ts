@@ -3,7 +3,7 @@
  * the brake of the quota (ADR 0013): a server whose supervisor is gone, and a supervisor that is stuck, its session
  * gone and its server still running.
  */
-import { textsFor } from '../menu-texts.js';
+import { recordedTexts } from '../menu-language.js';
 import { saidIn } from '../say.js';
 import { availableHost } from './member-row.js';
 import { endLeftover } from './opencode/leftover.js';
@@ -43,7 +43,7 @@ export async function endLeftoverServers(
       if (left.kept && (!left.running || waitMs > 0 || gone())) ports.out.warn(`rein: ${member.name}: ${left.kept}`);
     } catch (err) {
       // A stop and a removal must work.
-      const texts = textsFor(run.options.lang);
+      const texts = recordedTexts(run.options);
       ports.out.warn(`rein: ${texts.removeMember.notLookedFor(member.name, saidIn(err, texts))}`);
     }
   }

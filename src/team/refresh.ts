@@ -1,3 +1,4 @@
+import { recordedTexts, recordedLang } from '../menu-language.js';
 import { existsSync } from 'node:fs';
 import { logSession } from './session-log.js';
 import type { HostProbe } from '../shared/host-probe.js';
@@ -20,7 +21,7 @@ import { canRefreshPrompt, forwardedEnv, memberCommand, sessionResumeId } from '
 import { requireCanStart } from './start-checks.js';
 import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
 import { drawnRefusal, refused as refusal, saidIn, drawnRefused } from '../say.js';
-import { type MenuTexts, textsFor } from '../menu-texts.js';
+import { type MenuTexts } from '../menu-texts.js';
 import { catalogFor } from './repo-only.js';
 
 /** How long a stopped member's Claude Code may take to leave the live sessions. */
@@ -49,7 +50,7 @@ export type RestartOutcome =
   | { kind: 'busy' | 'gone' | 'failed'; refused: string; startFailed?: true };
 
 /** What this file says of a team: in its language, as the refusals of its worktrees are. */
-const teamTexts = (run: TeamRun) => textsFor(run.options.lang);
+const teamTexts = (run: TeamRun) => recordedTexts(run.options);
 const words = (run: TeamRun) => teamTexts(run).teamErrors;
 
 /** The members `names` mean, checked before any session is touched. */
@@ -140,7 +141,7 @@ function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog,
 
 /** The yes a Claude member's folder needs for the connection it sends through; another program sends through its own. */
 function requireConnection(run: TeamRun, member: RunMember, ports: TeamPorts): void {
-  if (member.program === undefined) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network, run.options.repoOnly);
+  if (member.program === undefined) checkConnection(ports, memberCwd(run, member), recordedLang(run.options), run.options.network, run.options.repoOnly);
 }
 
 interface RestartHow {
@@ -261,7 +262,7 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
   if (refused) return refused;
   const host = memberHost(member, ports);
   const { id } = member.host;
-  const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run, member, ports.env), '--refreshed'], env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) };
+  const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run, member, ports.env), '--refreshed'], env: forwardedEnv(ports.env), view: viewOfMember(recordedLang(run.options)) };
   try {
     if (host.start(id, spec) === 'exists') return elsewhere;
     logSession(run, member, 'restart', 'tmux', ports.env);
@@ -294,7 +295,7 @@ export function restartMembers(
   const run = ports.runs.read(runId);
   // A member whose disk is not there is not stopped, and neither is any other (ADR 0005, section 9.4).
   // For this command the account check asks nothing and writes nothing; first, so that a wrong account is what is told.
-  checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
+  checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: recordedLang(run.options), run });
   // A member on another program is left to `refreshMember`, which says so and goes on with the others.
   requireCanStart(run, members, ports, ['program']);
   // The profiles of these members are read again; an address that changed is asked about, and recorded before any member restarts (ADR 0018, item 8).

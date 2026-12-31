@@ -2,7 +2,7 @@
  * The automatic resume of a team's quota limit (ADR 0013, decision 6): bringing back the members whose session was
  * closed, once a held team's window has reset. Whether the rein may free the team by itself is in `quota-verdict.ts`.
  */
-import { textsFor } from '../menu-texts.js';
+import { recordedTexts, recordedLang } from '../menu-language.js';
 import { loadPersonas, projectPersonaDir } from '../personas.js';
 import { privatePersonasOf } from '../project.js';
 import { checkTeamAccount } from './account.js';
@@ -29,7 +29,7 @@ function keepReasons(runId: string, refusals: ReadonlyMap<string, string>, ports
 export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: string) => void): string[] {
   const run = ports.runs.read(runId);
   if (run.stoppedAt) return [];
-  const t = textsFor(run.options.lang).quota.notice;
+  const t = recordedTexts(run.options).quota.notice;
   const whole = planResume(run, undefined, ports);
   // One on another program that a check with no question refuses stays down (ADR 0021, step 2a). Nobody typed a command
   // that could show why, so the lead is told, and `rein team status` keeps it.
@@ -55,7 +55,7 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
     const catalog = catalogFor(run, loadPersonas(undefined, undefined, projectPersonaDir(run.cwd), privatePersonasOf(run.cwd)));
     checkPersonas(run, catalog);
     // No terminal to answer in: a question that would be asked fails here instead.
-    checkTeamAccount({ ...ports, ask: undefined }, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });
+    checkTeamAccount({ ...ports, ask: undefined }, { kind: 'resume', cwd: run.cwd, lang: recordedLang(run.options), run });
     ports.host.check?.();
     requireNoQuestions(run, down.map((p) => p.member), ports);
     const ids = new Map(down.map((p) => [p.member.name, conversationOf(run, p.member, ports)]));
