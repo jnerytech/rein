@@ -122,12 +122,14 @@ it again with what changed, once the lead's turn is over. Your terminal leaves t
 
 Then rein closes the lead, restarts the idle members whose context changed (it names a busy one, with the command for
 later) and opens the lead with the same conversation. When nothing waits, it asks whether to open the lead again or to go
-on as it is. `rein team attach` asks the same before it takes the terminal, when something waits; of the memory, only the
+on as it is, and Enter opens it again. `rein team attach` asks the same before it takes the terminal, when something waits; of the memory, only the
 preferences you did not put off in the last 14 days. A member reads what you kept when it next starts. Another terminal
 attached to the same lead says that it was opened again, and how to come back to it.
 
 Where the lead runs in a plain terminal, `/restart` ends the session and the `rein` that runs there opens it again. There
-a plain `/exit` also shows a setup that waits, before it ends.
+a plain `/exit` also shows a setup that waits, before it ends. Where a changed file got no yes, rein asks there whether
+to open the lead all the same, since it loads that file: Enter leaves it closed, and the screen gives the command to open
+it later.
 
 With no rein waiting in this terminal, `/restart` ends nothing and says so. That is so after a `tmux attach` of your own,
 or when you ran rein from inside tmux: leave with `/leave` and run `rein team attach`. If you have a command of your own
@@ -138,9 +140,13 @@ named `/restart`, yours stays and rein's is `/rein-restart`. A lead opened by an
 While rein [looks after the project's memory](team-notes.md#facts-and-their-review), a line under the members, or under
 the line of a single session, says how far it is, with its time and what its finished calls cost at list price:
 
-- `memory: curating, 3 of 6 · 1m20s`
-- `memory: reviewing · 1m35s · $0.34`
-- `memory: 2 facts added, 1 discarded, 1 waits for you: /restart · $0.40`; in a single session it names `rein memory`
+- `memory   curating, 3 of 6 · 1m20s`
+- `memory   reviewing · 1m35s · $0.34`
+- `memory   1 waits for your yes · /restart · 2 added · 1 discarded · $0.40`; in a single session it names `rein memory`
+- `memory   2 added · 1 discarded · $0.40`, all dimmed, when nothing waits
+
+What waits for you comes first and is the only part in colour, so a narrow terminal cuts figures and not that. In the
+team's table a blank line sets the line apart from the members, where there are rows to spare.
 
 The last one stays for ten minutes, and counts the preferences and facts that wait for you, those of earlier runs too.
 rein writes these figures in a private file; no model does.

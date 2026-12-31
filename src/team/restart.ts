@@ -114,13 +114,16 @@ const askMemory = ({ run, texts, ports, occasion }: Asking): Promise<Answer> => 
 /** What can wait for the person, asked in this order: one more is one more entry. */
 const ASKERS: readonly ((asking: Asking) => Promise<Answer>)[] = [askDraft, askMemory, askContext];
 
-/** Whether to open the lead again, asked where nothing was approved. In a plain terminal the lead has closed already. */
-async function askOpenAgain({ texts }: Asking, isClosed: boolean, question: string): Promise<'restart' | 'stay' | 'cancel'> {
+/**
+ * Whether to open the lead again, asked where nothing was approved. In a plain terminal the lead has closed already. `first`
+ * is what Enter picks: to leave it, where opening it loads what got no yes.
+ */
+async function askOpenAgain({ texts }: Asking, isClosed: boolean, parts: string[], first: 'open' | 'stay'): Promise<'restart' | 'stay' | 'cancel'> {
   const t = texts.restart;
   const answer = await askOnScreen<'open' | 'stay'>({
-    parts: wrapped(question),
+    parts,
     options: [{ value: 'open', label: t.open, hint: t.openHint }, { value: 'stay', label: isClosed ? t.leaveClosed : t.goOn }],
-    initialValue: 'stay',
+    initialValue: first,
     keys: t.keys,
     about: 'restart',
   });
@@ -145,14 +148,14 @@ async function askWhatWaits(asking: Asking, from: RestartFrom): Promise<Verdict>
     asking.ports.out.show(attention(t.held));
     if (!isClosed || from.occasion !== 'asked') return 'stay';
     // A closed lead has to come back somehow: the question says that it loads them, and no member restarts.
-    const answer = await askOpenAgain(asking, isClosed, t.again);
+    const answer = await askOpenAgain(asking, isClosed, [...wrapped(t.again), ...wrapped(t.openLater), `  rein team resume ${asking.run.run}`], 'stay');
     return answer === 'restart' ? 'lead' : answer;
   }
   if (answers.has('yes')) return 'restart';
   if (from.occasion !== 'asked') return 'stay';
   // "Later" to all: a lead in tmux is only attached to again, and one that closed is opened again.
   if (answers.has('later')) return isClosed ? 'restart' : 'stay';
-  return askOpenAgain(asking, isClosed, t.nothing);
+  return askOpenAgain(asking, isClosed, wrapped(t.nothing), 'open');
 }
 
 /** Waits until Claude Code has closed the lead's conversation. */

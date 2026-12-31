@@ -176,28 +176,40 @@ describe('a lead in tmux', () => {
     expect(w.ports.host.attached).toEqual([]);
   });
 
-  it('with nothing to approve, asks, and goes on as it is by default', async () => {
+  it('with nothing to approve, Enter opens it again, after closing it', async () => {
     const w = world();
+    const stopped = vi.spyOn(w.ports.host, 'stop');
     const { type, screen } = person();
     const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
     await type('\r');
     await done;
     expect(screen()).toContain('Nothing waits for you. Open the lead again?');
-    expect(w.ports.host.starts).toEqual([]);
-    expect(w.ports.host.attached).toEqual([LEAD]);
-  });
-
-  it('opens it again on a yes, after closing it', async () => {
-    const w = world();
-    const stopped = vi.spyOn(w.ports.host, 'stop');
-    const { type } = person();
-    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
-    await type('\u001b[A', '\r');
-    await done;
     expect(stopped).toHaveBeenCalledWith(LEAD);
     expect(w.ports.host.starts.map((s) => s.id)).toEqual([LEAD]);
     expect(w.ports.host.starts[0]!.spec.argv).toContain('--resumed');
     expect(w.ports.host.attached).toEqual([LEAD]);
+  });
+
+  it('goes on as it is when that is picked, and attaches again', async () => {
+    const w = world();
+    const { type } = person();
+    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
+    await type(DOWN, '\r');
+    await done;
+    expect(w.ports.host.starts).toEqual([]);
+    expect(w.ports.host.attached).toEqual([LEAD]);
+  });
+
+  it('Esc restarts nothing, and the terminal says how to come back to the lead that goes on', async () => {
+    const w = world();
+    const stopped = vi.spyOn(w.ports.host, 'stop');
+    const { type } = person();
+    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
+    await type('\u001b');
+    await done;
+    expect(stopped).not.toHaveBeenCalled();
+    expect(w.ports.host.starts).toEqual([]);
+    expect(w.said()).toContain(`rein team attach lead --run ${RUN}`);
   });
 
   it('shows the difference of a changed file, and a yes restarts the idle member whose instructions changed', async () => {
@@ -428,7 +440,10 @@ describe('a lead in this terminal', () => {
     const { type, screen, input } = person();
     const done = restartLead({ run: RUN, occasion: 'asked' }, w.ports);
     await type('\r');
-    await vi.waitFor(() => expect(screen()).toContain('It loads the context files as they are now.'));
+    // Never the question that starts on "Open it again": two Enters load nothing that got no yes.
+    await vi.waitFor(() => expect(screen()).toContain('It loads the context files as they are now'));
+    expect(screen()).toContain(`rein team resume ${RUN}`);
+    expect(screen()).not.toContain('Nothing waits for you');
     input.write('\u001b[A');
     input.write('\r');
     await done;
@@ -481,20 +496,40 @@ describe('a lead in this terminal', () => {
     expect(w.said()).toContain(`rein team resume ${RUN}`);
   });
 
-  it('with nothing to approve, stays closed by default and opens again on a yes', async () => {
+  it('after "Not now", two Enters leave the lead closed and say how to come back', async () => {
+    const w = world({ inTerminal: true });
+    changedContext(w, 'Ask first.', 'Never ask.');
+    const before = w.ports.execs.length;
+    const { type, screen, input } = person();
+    const done = restartLead({ run: RUN, occasion: 'asked' }, w.ports);
+    await type('\r');
+    await vi.waitFor(() => expect(screen()).toContain('To open it later:'));
+    input.write('\r');
+    await done;
+    expect(w.ports.execs).toHaveLength(before);
+    expect(w.said()).toContain(`rein team resume ${RUN}`);
+  });
+
+  it('with nothing to approve, Enter opens the lead again', async () => {
     const w = world({ inTerminal: true });
     const before = w.ports.execs.length;
     const { type, screen } = person();
-    const closed = restartLead({ run: RUN, occasion: 'asked' }, w.ports);
+    const done = restartLead({ run: RUN, occasion: 'asked' }, w.ports);
     await type('\r');
-    await closed;
-    expect(screen()).toContain('Leave it closed');
-    expect(w.ports.execs).toHaveLength(before);
-    expect(w.said()).toContain(`rein team resume ${RUN}`);
-    const opened = restartLead({ run: RUN, occasion: 'asked' }, w.ports);
-    await person().type('\u001b[A', '\r');
-    await opened;
+    await done;
+    expect(screen()).toContain('Nothing waits for you. Open the lead again?');
     expect(w.ports.execs).toHaveLength(before + 1);
     expect(w.ports.host.starts).toEqual([]);
+  });
+
+  it('Esc leaves it closed and says how to come back', async () => {
+    const w = world({ inTerminal: true });
+    const before = w.ports.execs.length;
+    const { type } = person();
+    const done = restartLead({ run: RUN, occasion: 'asked' }, w.ports);
+    await type('\u001b');
+    await done;
+    expect(w.ports.execs).toHaveLength(before);
+    expect(w.said()).toContain(`rein team resume ${RUN}`);
   });
 });

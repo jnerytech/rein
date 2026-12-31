@@ -121,13 +121,16 @@ novo com o que mudou, quando o turno da líder termina. O seu terminal sai da l�
   Sem ele, nada reinicia.
 
 Depois o rein fecha a líder, reinicia os membros ociosos cujo contexto mudou (e nomeia um ocupado, com o comando para
-depois) e abre a líder na mesma conversa. Quando nada espera, ele pergunta se abre a líder de novo ou segue como está. O
+depois) e abre a líder na mesma conversa. Quando nada espera, ele pergunta se abre a líder de novo ou segue como está, e
+o Enter abre de novo. O
 `rein team attach` pergunta o mesmo antes de tomar o terminal, quando algo espera; da memória, só as preferências que
 você não adiou nos últimos 14 dias. Um membro lê o que você guardou quando começar de novo. Outro terminal ligado à mesma líder diz
 que ela foi aberta de novo, e como voltar.
 
 Onde a líder roda num terminal comum, o `/restart` encerra a sessão e o `rein` que roda ali a abre de novo. Lá, um `/exit`
-sozinho também mostra uma configuração que espera, antes de encerrar.
+sozinho também mostra uma configuração que espera, antes de encerrar. Onde um arquivo alterado ficou sem um sim, o rein
+pergunta ali se abre a líder mesmo assim, já que ela carrega esse arquivo: o Enter a deixa fechada, e a tela dá o comando
+para abrir depois.
 
 Sem nenhum rein esperando neste terminal, o `/restart` não encerra nada e diz isso. É o caso depois de um `tmux attach`
 seu, ou quando você rodou o rein de dentro do tmux: saia com `/leave` e rode `rein team attach`. Se você tem um comando
@@ -140,9 +143,13 @@ Enquanto o rein [cuida da memória do projeto](team-notes.md#os-fatos-e-a-revis�
 abaixo da linha de uma sessão avulsa, diz em que ponto ele está, com o tempo e o que as chamadas já terminadas custaram
 no preço de tabela:
 
-- `memória: curando, 3 de 6 · 1m20s`
-- `memória: revisando · 1m35s · $0.34`
-- `memória: 2 fatos adicionados, 1 descartado, 1 espera por você: /restart · $0.40`; numa sessão avulsa ela diz `rein memory`
+- `memória   curando, 3 de 6 · 1m20s`
+- `memória   revisando · 1m35s · $0.34`
+- `memória   1 espera o seu sim · /restart · 2 adicionados · 1 descartado · $0.40`; numa sessão avulsa ela diz `rein memory`
+- `memória   2 adicionados · 1 descartado · $0.40`, toda esmaecida, quando nada espera
+
+O que espera por você vem primeiro e é a única parte colorida, então um terminal estreito corta os números e não isso.
+Na tabela da equipe uma linha em branco separa essa linha dos membros, quando há linhas sobrando.
 
 A última fica por dez minutos, e conta as preferências e os fatos que esperam por você, também os de execuções
 anteriores. É o rein que escreve esses números num arquivo privado; nenhum modelo os escreve.

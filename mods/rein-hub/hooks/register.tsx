@@ -17,7 +17,7 @@ import { writeStatus } from './status'
 import { asHint, isReins, nameOf, offerCommand } from './commands'
 import type { Offered } from './commands'
 import { leadPlace, leaveLead, offerLeave } from './leave'
-import { memoryRow, offerCurate, readMemory, registerCurate } from './memory'
+import { memoryRows, offerCurate, readMemory, registerCurate } from './memory'
 import { restartLead } from './restart'
 import { registerPause, teamOf } from './pause'
 import { readWaits, tellWaits, waitLines } from './waits'
@@ -315,7 +315,7 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const place = await leadPlaceLine($, s, ctx.leaveWay)
     const team = nameOf(offered, 'team')
-    const memory = await memoryRow($, wordsFor(s.lang), offered.get('restart'))
+    const memory = await memoryRows($, wordsFor(s.lang), e.props.bodyColumns, offered.get('restart'))
 
     if (!isOpen) {
       const now = await $.clock.now()
@@ -325,7 +325,7 @@ export const register: Register = on => {
         <Box flexDirection="column">
           {waiting.map(l => line(Text, l))}
           {teamLine(Text, s, now, team)}
-          {memory && line(Text, memory)}
+          {memory?.map(l => line(Text, l))}
           {place !== undefined && placeLine(Text, place)}
         </Box>
       )
@@ -352,7 +352,7 @@ function openTable(
   { Box, Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>,
   s: HubSnapshot,
   now: number,
-  { columns, maxRows, viewport, place, team, memory }: { columns: number; maxRows: number; viewport?: RenderViewport; place?: string; team?: string; memory?: Segment[] },
+  { columns, maxRows, viewport, place, team, memory }: { columns: number; maxRows: number; viewport?: RenderViewport; place?: string; team?: string; memory?: Segment[][] },
 ) {
   const w = wordsFor(s.lang)
   const max = s.max !== undefined ? `/${s.max}` : ''
@@ -385,8 +385,9 @@ function openTable(
   // what it left out: never a silent cut.
   const totals = modelLines(s.models)
   // The lines of the memory and of how to leave keep their room: the table gives up its own first.
-  const kept = [place, memory].filter(one => one !== undefined).length
-  const fitted = fitBand(orderRows(shownRows(s)), roomFor(maxRows, viewport) - (top.length - 1) - waiting.length - kept, totals)
+  const kept = [place, ...(memory ?? [])].filter(one => one !== undefined).length
+  // A blank line parts the memory's from the members, one more of those that go first.
+  const fitted = fitBand(orderRows(shownRows(s)), roomFor(maxRows, viewport) - (top.length - 1) - waiting.length - kept, totals, Number(memory !== undefined))
   const t = table(fitted.rows, now, columns, w)
   const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
   const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
@@ -404,8 +405,8 @@ function openTable(
       <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
         {line(Text, t.header)}
         {lines.map(l => line(Text, l))}
-        {memory && line(Text, memory)}
       </Box>
+      {memoryBlock({ Box, Text }, memory, fitted.hasGaps)}
       {perModel && (
         <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
           {line(Text, perModel.header)}
@@ -423,6 +424,17 @@ function openTable(
       </Box>
       {place !== undefined && placeLine(Text, place)}
     </Box>
+  )
+}
+
+/** The memory's lines, parted from the members by a blank line where the table has its blank lines. */
+function memoryBlock({ Box, Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>, memory: Segment[][] | undefined, hasGaps: boolean) {
+  return (
+    memory && (
+      <Box marginTop={hasGaps ? 1 : 0} flexDirection="column">
+        {memory.map(l => line(Text, l))}
+      </Box>
+    )
   )
 }
 
