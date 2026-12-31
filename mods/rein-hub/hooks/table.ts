@@ -510,10 +510,10 @@ export type BandFit = {
  * first, then the rule under the lead, then the totals per model, then the last rows (exited, then the longest idle; the lead
  * and busy ones last of all), and the last line counts those left out.
  */
-export function fitBand(rows: readonly HubRow[], room: number, models = 0): BandFit {
+export function fitBand(rows: readonly HubRow[], room: number, models = 0, moreGaps = 0): BandFit {
   // Only with someone to set the lead apart from.
   const isLed = rows.length > 1 && rows[0]!.isLead
-  if (bandRows(rows.length, models) <= room) return { rows: [...rows], hidden: 0, hasGaps: true, hasRule: isLed, hasModels: models > 0 }
+  if (bandRows(rows.length, models) + moreGaps <= room) return { rows: [...rows], hidden: 0, hasGaps: true, hasRule: isLed, hasModels: models > 0 }
   const fits = Math.max(0, room - BAND_FRAME)
   // The totals give way after the rule and before a member: without room for every member, the rule
   // and them, they go.

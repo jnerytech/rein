@@ -134,11 +134,8 @@ const EN = {
     reviewing: 'reviewing',
     failed: 'the run failed',
     noLook: 'the curator did not look: rein memory status',
-    done: (facts: number, discarded: number): string => {
-      const word = facts === 1 ? 'fact' : 'facts'
-      return facts || discarded ? `${facts} ${word} added, ${discarded} discarded` : 'nothing changed'
-    },
-    left: (n: number, command: string): string => `${n} ${n === 1 ? 'waits' : 'wait'} for you: ${command}`,
+    done: (facts: number, discarded: number): string => (facts || discarded ? `${facts} added · ${discarded} discarded` : 'nothing changed'),
+    left: (n: number, command: string): string => `${n} ${n === 1 ? 'waits' : 'wait'} for your yes · ${command}`,
     notStarted: 'rein: the look at the memory did not start. In a terminal: rein memory curate.',
     answers: {
       started: 'rein: looking after the memory. The line above the prompt says how far it is.',
@@ -279,11 +276,11 @@ const PT: Words = {
     failed: 'a execução falhou',
     noLook: 'o curador não olhou: rein memory status',
     done: (facts, discarded) => {
-      const added = facts === 1 ? 'fato adicionado' : 'fatos adicionados'
+      const added = facts === 1 ? 'adicionado' : 'adicionados'
       const gone = discarded === 1 ? 'descartado' : 'descartados'
-      return facts || discarded ? `${facts} ${added}, ${discarded} ${gone}` : 'nada mudou'
+      return facts || discarded ? `${facts} ${added} · ${discarded} ${gone}` : 'nada mudou'
     },
-    left: (n, command) => `${n} ${n === 1 ? 'espera' : 'esperam'} por você: ${command}`,
+    left: (n, command) => `${n} ${n === 1 ? 'espera' : 'esperam'} o seu sim · ${command}`,
     notStarted: 'rein: o cuidado da memória não começou. Num terminal: rein memory curate.',
     answers: {
       started: 'rein: cuidando da memória. A linha acima do prompt diz em que ponto está.',

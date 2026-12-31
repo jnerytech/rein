@@ -1,7 +1,7 @@
 import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { memoryLine } from '../hooks/memory'
+import { memoryLines } from '../hooks/memory'
 import { wordsFor } from '../hooks/words'
 import { parseMemoryProgress, type MemoryProgress } from '../shared/memory-progress.js'
 import { slashed } from './slashed'
@@ -11,19 +11,36 @@ const FILE = '/home/u/.config/rein/projects/shop-1/review/progress.json'
 const RUN: MemoryProgress = { startedAt: NOW - 80_000, at: NOW, stage: 'look', items: 6, dealt: 3, usd: 0 }
 const DONE: MemoryProgress = { ...RUN, stage: 'done', endedAt: NOW - 1000, usd: 0.4, result: { facts: 2, discarded: 1, left: 1 } }
 
-const text = (p: MemoryProgress, lang = 'en') => memoryLine(p, NOW, wordsFor(lang)).map(s => s.text).join('')
+const text = (p: MemoryProgress, lang = 'en', width = 120, restart?: string) =>
+  memoryLines(p, NOW, wordsFor(lang), width, restart).map(line => line.map(s => s.text).join('')).join('\n')
 
 test('the line says how far a run is, and then what it did and cost', () => {
-  expect(text(RUN)).toBe('memory: curating, 3 of 6 · 1m20s')
-  expect(text({ ...RUN, stage: 'review', usd: 0.34 })).toBe('memory: reviewing · 1m20s · $0.34')
-  expect(text(DONE)).toBe('memory: 2 facts added, 1 discarded, 1 waits for you: rein memory · $0.40')
+  expect(text(RUN)).toBe('memory   curating, 3 of 6 · 1m20s')
+  expect(text({ ...RUN, stage: 'review', usd: 0.34 })).toBe('memory   reviewing · 1m20s · $0.34')
+  // What waits for the person comes first.
+  expect(text(DONE)).toBe('memory   1 waits for your yes · rein memory · 2 added · 1 discarded · $0.40')
   // In a lead, by the name its `/restart` got.
-  expect(memoryLine(DONE, NOW, wordsFor('en'), 'rein-restart').map(s => s.text).join('')).toBe('memory: 2 facts added, 1 discarded, 1 waits for you: /rein-restart · $0.40')
-  expect(text({ ...DONE, result: { facts: 0, discarded: 0, left: 0 } })).toBe('memory: nothing changed · $0.40')
-  expect(text({ ...DONE, result: undefined, usd: 0 })).toBe('memory: the run failed')
-  expect(text({ ...DONE, noLook: true, result: { facts: 1, discarded: 0, left: 0 } })).toBe('memory: 1 fact added, 0 discarded, the curator did not look: rein memory status · $0.40')
-  expect(text({ ...DONE, noLook: true, result: undefined, usd: 0 }, 'pt-BR')).toContain(', o curador não olhou: rein memory status')
-  expect(text(DONE, 'pt-BR')).toBe('memória: 2 fatos adicionados, 1 descartado, 1 espera por você: rein memory · $0.40')
+  expect(text(DONE, 'en', 120, 'rein-restart')).toBe('memory   1 waits for your yes · /rein-restart · 2 added · 1 discarded · $0.40')
+  expect(text({ ...DONE, result: { facts: 0, discarded: 0, left: 2 } })).toBe('memory   2 wait for your yes · rein memory · $0.40')
+  expect(text({ ...DONE, result: { facts: 0, discarded: 0, left: 0 } })).toBe('memory   nothing changed · $0.40')
+  expect(text({ ...DONE, result: undefined, usd: 0 })).toBe('memory   the run failed')
+  expect(text({ ...DONE, noLook: true, result: { facts: 1, discarded: 0, left: 0 } })).toBe('memory   the curator did not look: rein memory status · 1 added · 0 discarded · $0.40')
+  expect(text({ ...DONE, noLook: true, result: undefined, usd: 0 }, 'pt-BR')).toContain('o curador não olhou: rein memory status')
+  expect(text(DONE, 'pt-BR')).toBe('memória   1 espera o seu sim · rein memory · 2 adicionados · 1 descartado · $0.40')
+})
+
+test('only what waits for the person is in colour, and a narrow terminal cuts none of it', () => {
+  const colours = (p: MemoryProgress) => memoryLines(p, NOW, wordsFor('en'), 120).flat().filter(s => s.color).map(s => s.text)
+  expect(colours(DONE)).toEqual(['1 waits for your yes · rein memory'])
+  expect(colours({ ...DONE, result: { facts: 2, discarded: 1, left: 0 } })).toEqual([])
+  expect(memoryLines({ ...DONE, result: { facts: 2, discarded: 1, left: 0 } }, NOW, wordsFor('en'), 120).flat().every(s => s.dim)).toBe(true)
+  // Two things to act on that one line would cut: a line each, and only the figures may go past the edge.
+  const both = { ...DONE, noLook: true }
+  expect(text(both, 'en', 80).split('\n')).toEqual(['memory   1 waits for your yes · rein memory', '         the curator did not look: rein memory status · 2 added · 1 discarded · $0.40'])
+  expect(text(both, 'en', 130).split('\n')).toHaveLength(1)
+  for (const line of memoryLines(both, NOW, wordsFor('pt-BR'), 80)) {
+    expect(line.filter(s => !s.dim || s.text.trim() === '').map(s => s.text).join('').length).toBeLessThanOrEqual(80)
+  }
 })
 
 test('a file that is not one of rein’s, a run that died and an end of long ago say nothing', () => {
@@ -81,13 +98,13 @@ test('a single session shows the run under its line, follows it, and lets it go'
   const { clock, w } = world(on, { file: JSON.stringify(RUN) })
   await start($)
   const ui = await $.ui.mount(BAND)
-  const line = async () => (await ui.find({ type: 'Text', text: /^memory: / }))?.text
-  expect(await line()).toBe('memory: curating, 3 of 6 · 1m20s')
+  const line = async () => (await ui.find({ type: 'Text', text: /^memory   / }))?.text
+  expect(await line()).toBe('memory   curating, 3 of 6 · 1m20s')
   await clock.advance(5000)
-  expect(await line()).toBe('memory: curating, 3 of 6 · 1m25s')
+  expect(await line()).toBe('memory   curating, 3 of 6 · 1m25s')
   w.file = JSON.stringify({ ...DONE, endedAt: NOW + 6000 })
   await clock.advance(5000)
-  expect(await line()).toBe('memory: 2 facts added, 1 discarded, 1 waits for you: rein memory · $0.40')
+  expect(await line()).toBe('memory   1 waits for your yes · rein memory · 2 added · 1 discarded · $0.40')
   w.file = JSON.stringify({ ...DONE, endedAt: NOW - 10 * 60_000 })
   await clock.advance(5000)
   expect(await line()).toBeUndefined()
@@ -98,7 +115,7 @@ test('a link in the place of the file is not read', async ($, on) => {
   world(on, { file: JSON.stringify(RUN), isLink: true })
   await start($)
   const ui = await $.ui.mount(BAND)
-  expect(await ui.find({ type: 'Text', text: /^memory: / })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^memory   / })).toBeUndefined()
   await ui.unmount()
 })
 

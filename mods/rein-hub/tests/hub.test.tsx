@@ -2573,3 +2573,35 @@ test('/restart from a phone ends nothing', async ($, on) => {
     Reflect.deleteProperty(FILES, WAITING)
   }
 })
+
+const MEMORY_FILE = '/home/u/.config/rein/projects/shop-1/review/progress.json'
+const ended = (left: number) => JSON.stringify({ startedAt: NOW - 80_000, at: NOW, stage: 'done', endedAt: NOW - 1000, items: 6, dealt: 6, usd: 0.21, result: { facts: 3, discarded: 2, left } })
+
+for (const [waiting, said] of [
+  [1, 'memory   1 waits for your yes · rein memory · 3 added · 2 discarded · $0.21'],
+  [0, 'memory   3 added · 2 discarded · $0.21'],
+] as const) {
+  test(`the memory has its line under the members, after a blank one: ${waiting} waiting`, async ($, on) => {
+    await withFiles({ [MEMORY_FILE]: ended(waiting) }, async () => {
+      world(on, { ...TEAM_ENV, REIN_HUB_MEMORY: MEMORY_FILE })
+      await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+      for (const bodyColumns of [80, 130]) {
+        const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns }, surface: 'terminal' })
+        const { lines } = await tableLines(ui)
+        const at = lines.indexOf(said)
+        expect(at).toBeGreaterThan(lines.findIndex(l => /sdd-01/.test(l)))
+        const box = (await ui.findAll({ type: 'Box' })).filter(b => b.text.startsWith('memory   ')).at(0)
+        expect(box?.props.marginTop).toBe(1)
+        const coloured = (await ui.findAll({ type: 'Text' })).filter(t => t.props.color === 'warning' && t.text.includes('for your yes'))
+        expect(coloured.map(t => t.text)).toEqual(waiting ? ['1 waits for your yes · rein memory'] : [])
+        await ui.unmount()
+      }
+      // Short of room the blank lines go first.
+      const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, maxRows: 7 }, surface: 'terminal' })
+      const box = (await ui.findAll({ type: 'Box' })).filter(b => b.text.startsWith('memory   ')).at(0)
+      expect(box?.props.marginTop).toBe(0)
+      expect((await tableLines(ui)).height).toBeLessThanOrEqual(7)
+      await ui.unmount()
+    })
+  })
+}

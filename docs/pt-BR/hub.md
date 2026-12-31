@@ -140,9 +140,13 @@ Enquanto o rein [cuida da memória do projeto](team-notes.md#os-fatos-e-a-revis�
 abaixo da linha de uma sessão avulsa, diz em que ponto ele está, com o tempo e o que as chamadas já terminadas custaram
 no preço de tabela:
 
-- `memória: curando, 3 de 6 · 1m20s`
-- `memória: revisando · 1m35s · $0.34`
-- `memória: 2 fatos adicionados, 1 descartado, 1 espera por você: /restart · $0.40`; numa sessão avulsa ela diz `rein memory`
+- `memória   curando, 3 de 6 · 1m20s`
+- `memória   revisando · 1m35s · $0.34`
+- `memória   1 espera o seu sim · /restart · 2 adicionados · 1 descartado · $0.40`; numa sessão avulsa ela diz `rein memory`
+- `memória   2 adicionados · 1 descartado · $0.40`, toda esmaecida, quando nada espera
+
+O que espera por você vem primeiro e é a única parte colorida, então um terminal estreito corta os números e não isso.
+Na tabela da equipe uma linha em branco separa essa linha dos membros, quando há linhas sobrando.
 
 A última fica por dez minutos, e conta as preferências e os fatos que esperam por você, também os de execuções
 anteriores. É o rein que escreve esses números num arquivo privado; nenhum modelo os escreve.

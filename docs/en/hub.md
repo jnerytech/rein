@@ -138,9 +138,13 @@ named `/restart`, yours stays and rein's is `/rein-restart`. A lead opened by an
 While rein [looks after the project's memory](team-notes.md#facts-and-their-review), a line under the members, or under
 the line of a single session, says how far it is, with its time and what its finished calls cost at list price:
 
-- `memory: curating, 3 of 6 · 1m20s`
-- `memory: reviewing · 1m35s · $0.34`
-- `memory: 2 facts added, 1 discarded, 1 waits for you: /restart · $0.40`; in a single session it names `rein memory`
+- `memory   curating, 3 of 6 · 1m20s`
+- `memory   reviewing · 1m35s · $0.34`
+- `memory   1 waits for your yes · /restart · 2 added · 1 discarded · $0.40`; in a single session it names `rein memory`
+- `memory   2 added · 1 discarded · $0.40`, all dimmed, when nothing waits
+
+What waits for you comes first and is the only part in colour, so a narrow terminal cuts figures and not that. In the
+team's table a blank line sets the line apart from the members, where there are rows to spare.
 
 The last one stays for ten minutes, and counts the preferences and facts that wait for you, those of earlier runs too.
 rein writes these figures in a private file; no model does.

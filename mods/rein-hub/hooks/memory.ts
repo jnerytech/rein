@@ -51,30 +51,45 @@ function elapsed(ms: number): string {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
 }
 
-/** The line of a run, while it goes on and for some minutes after. `restart` is the name of `/restart` where it is there: it asks what waits. */
-export function memoryLine(p: MemoryProgress, now: number, w: Words, restart?: string): Segment[] {
-  const cost = p.usd >= 0.005 ? ` · ${fmtUsd(p.usd)}` : ''
+/** What parts the line's name from the rest. */
+const AFTER_NAME = '   '
+
+/**
+ * The line of a run, while it goes on and for some minutes after. What waits for the person comes first and alone is in colour;
+ * the figures follow, dim, where a narrow terminal may cut them. It is more than one line only where `width` would cut what the
+ * person must act on. `restart` is the name of `/restart` where it is there: it asks what waits.
+ */
+export function memoryLines(p: MemoryProgress, now: number, w: Words, width: number, restart?: string): Segment[][] {
+  const name = `${w.memory.name}${AFTER_NAME}`
+  const cost = p.usd >= 0.005 ? fmtUsd(p.usd) : undefined
+  const joined = (parts: (string | undefined)[]): string => parts.filter(Boolean).join(' · ')
   if (p.stage !== 'done') {
     const what = p.stage === 'look' ? w.memory.looking(p.dealt, p.items) : w.memory.reviewing
-    return [{ text: `${w.memory.name}: `, dim: true }, { text: what }, { text: ` · ${elapsed(now - p.startedAt)}${cost}`, dim: true }]
+    return [[{ text: name, dim: true }, { text: what }, { text: ` · ${joined([elapsed(now - p.startedAt), cost])}`, dim: true }]]
   }
-  const noLook: Segment[] = p.noLook ? [{ text: `, ${w.memory.noLook}`, color: 'warning' }] : []
-  if (!p.result) return [{ text: `${w.memory.name}: `, dim: true }, { text: w.memory.failed, color: 'warning' }, ...noLook, { text: cost, dim: true }]
-  const { left } = p.result
-  const command = restart ? `/${restart}` : 'rein memory'
-  return [
-    { text: `${w.memory.name}: `, dim: true },
-    { text: w.memory.done(p.result.facts, p.result.discarded) },
-    ...(left ? [{ text: `, ${w.memory.left(left, command)}`, color: 'warning' }] : []),
-    ...noLook,
-    { text: cost, dim: true },
+  const { facts, discarded, left } = p.result ?? { facts: 0, discarded: 0, left: 0 }
+  const asks = [
+    ...(p.result ? [] : [w.memory.failed]),
+    ...(left ? [w.memory.left(left, restart ? `/${restart}` : 'rein memory')] : []),
+    ...(p.noLook ? [w.memory.noLook] : []),
   ]
+  // With something waiting, that nothing changed is no news.
+  const changed = facts || discarded || asks.length === 0
+  const figures = joined([p.result && changed ? w.memory.done(facts, discarded) : undefined, cost])
+  if (asks.length === 0) return [[{ text: name, dim: true }, { text: figures, dim: true }]]
+  const whole = joined(asks)
+  const rows = name.length + whole.length > width ? asks : [whole]
+  return rows.map((ask, at) => [
+    { text: at === 0 ? name : ' '.repeat(name.length), dim: true },
+    { text: ask, color: 'warning' },
+    ...(at === rows.length - 1 && figures ? [{ text: ` · ${figures}`, dim: true }] : []),
+  ])
 }
 
-/** The line above the prompt, when there is a run to tell of. */
-export async function memoryRow($: EngineInterface, w: Words, restart?: string): Promise<Segment[] | undefined> {
+/** The lines above the prompt, when there is a run to tell of. */
+export async function memoryRows($: EngineInterface, w: Words, width: number, restart?: string): Promise<Segment[][] | undefined> {
   const p = await read($, progress)
-  return p ? memoryLine(p.run, p.at, w, restart) : undefined
+  return p ? memoryLines(p.run, p.at, w, width, restart) : undefined
 }
 
 export async function offerCurate($: EngineInterface, offered: Offered, w: Words): Promise<void> {

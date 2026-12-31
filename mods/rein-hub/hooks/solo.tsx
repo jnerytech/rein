@@ -10,7 +10,7 @@ import { modelWindow } from './format'
 import { asHint, isReins, nameOf, offerCommand } from './commands'
 import type { Offered } from './commands'
 import { COMMAND, soloBand, soloLines, STALE_MS } from './solo-view'
-import { memoryRow, offerCurate, readMemory } from './memory'
+import { memoryRows, offerCurate, readMemory } from './memory'
 import type { Segment } from './table'
 import { wordsFor } from './words'
 
@@ -140,14 +140,14 @@ export async function soloBandRow($: EngineInterface, e: RenderInput<'AbovePromp
   const { Box, Text } = $.ui.resolve(e)
   const columns = e.props.bodyColumns
   const command = nameOf(offered, COMMAND)
-  const memory = await memoryRow($, wordsFor(s.lang))
+  const memory = await memoryRows($, wordsFor(s.lang), columns)
   if (await read($, isOpen)) {
     const now = Math.max(await read($, clock), await $.clock.now())
     const age = `${Math.max(0, Math.round((now - s.at) / 1000))}s`
     return (
       <Box flexDirection="column" marginTop={1}>
         {soloLines(s, now, columns).map(l => line(Text, l))}
-        {memory && line(Text, memory)}
+        {memory?.map(l => line(Text, l))}
         <Text dimColor wrap="truncate-end">{`${wordsFor(s.lang).updated(age)}${asHint(command)}`}</Text>
       </Box>
     )
@@ -160,7 +160,7 @@ export async function soloBandRow($: EngineInterface, e: RenderInput<'AbovePromp
   return (
     <Box flexDirection="column">
       {band}
-      {line(Text, memory)}
+      {memory.map(l => line(Text, l))}
     </Box>
   )
 }
